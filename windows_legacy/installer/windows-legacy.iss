@@ -115,11 +115,11 @@ begin
       mbInformation, MB_OK, IDOK);
 end;
 
-{ ── ÖNCEKİ SÜRÜME DÖNÜŞ ──
-  Inno Setup yarıda kalan kurulumda yalnız YENİ eklediği dosyaları siler;
-  üzerine yazdığı eski sürümü geri getirmez. Bu yüzden dosyalar değişmeden önce
-  mevcut kurulum {app}.onceki klasörüne kopyalanır; kurulum tamamlanmazsa
-  (hata / iptal) geri yüklenir, tamamlanırsa yedek silinir. }
+// ── ÖNCEKİ SÜRÜME DÖNÜŞ ──
+// Inno Setup yarıda kalan kurulumda yalnız YENİ eklediği dosyaları siler;
+// üzerine yazdığı eski sürümü geri getirmez. Bu yüzden dosyalar değişmeden önce
+// mevcut kurulum <kurulum klasörü>.onceki klasörüne kopyalanır; kurulum
+// tamamlanmazsa (hata / iptal) geri yüklenir, tamamlanırsa yedek silinir.
 var
   KurulumBitti: Boolean;
   YedekAlindi: Boolean;
@@ -131,7 +131,7 @@ begin
   Exec(ExpandConstant('{sys}\robocopy.exe'),
     '"' + Kaynak + '" "' + Hedef + '" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NP',
     '', SW_HIDE, ewWaitUntilTerminated, Kod);
-  { robocopy: 0-7 başarı, 8+ hata }
+  // robocopy: 0-7 başarı, 8+ hata
   Result := (Kod >= 0) and (Kod < 8);
 end;
 
