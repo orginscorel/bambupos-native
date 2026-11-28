@@ -20,24 +20,37 @@ GECICI=$(mktemp -d)
 trap 'rm -rf "${GECICI:?}"' EXIT
 
 api() { curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+# Dosya indirme: TEK Accept başlığı (octet-stream). api()'nin JSON başlığıyla
+# birlikte gönderilirse GitHub dosya yerine JSON döndürür.
+indir() { curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream" -o "$1" "$2"; }
 api "https://api.github.com/repos/$R/releases/tags/$ETIKET" > "$GECICI/rel.json"
 for ad in Windows-Legacy-x64-Setup.exe Windows-Legacy-x64-Portable.zip Windows-Legacy-x64-Setup.exe.sha256 Windows-Legacy-x64-Portable.zip.sha256; do
   id=$(python3 -c "import json,sys; print(next(a['id'] for a in json.load(open(sys.argv[1]))['assets'] if a['name']==sys.argv[2]))" "$GECICI/rel.json" "$ad")
-  api -H "Accept: application/octet-stream" -o "$GECICI/$ad" "https://api.github.com/repos/$R/releases/assets/$id"
+  indir "$GECICI/$ad" "https://api.github.com/repos/$R/releases/assets/$id"
 done
-( cd "$GECICI" && sha256sum -c Windows-Legacy-x64-Setup.exe.sha256 && sha256sum -c Windows-Legacy-x64-Portable.zip.sha256 )
+# Özet karşılaştırması elle: CI'nın .sha256 dosyasında satır sonu yok; eski
+# coreutils `sha256sum -c` bunu biçimsiz sayıyor.
+dogrula() { # <dosya> <beklenen>
+  local g; g=$(sha256sum "$1" | cut -d' ' -f1)
+  [[ "$g" == "$2" ]] || { echo "SHA-256 TUTMUYOR: $1 ($g != $2)"; exit 1; }
+  echo "SHA-256 doğru: $(basename "$1")"
+}
+SHA_KUR=$(tr -d '\r\n' < "$GECICI/Windows-Legacy-x64-Setup.exe.sha256" | cut -d' ' -f1)
+SHA_ZIP=$(tr -d '\r\n' < "$GECICI/Windows-Legacy-x64-Portable.zip.sha256" | cut -d' ' -f1)
+[[ "$SHA_KUR" =~ ^[0-9a-f]{64}$ && "$SHA_ZIP" =~ ^[0-9a-f]{64}$ ]] || { echo "geçersiz .sha256"; exit 1; }
+dogrula "$GECICI/Windows-Legacy-x64-Setup.exe" "$SHA_KUR"
+dogrula "$GECICI/Windows-Legacy-x64-Portable.zip" "$SHA_ZIP"
 
 mkdir -p "$HEDEF"
 KUR="BamBumPOS-POS-$SURUM-Windows7-x64-Kurulum.exe"
 ZIP="BamBumPOS-POS-$SURUM-Windows7-x64-Tasinabilir.zip"
-SHA_KUR=$(cut -d' ' -f1 "$GECICI/Windows-Legacy-x64-Setup.exe.sha256")
-SHA_ZIP=$(cut -d' ' -f1 "$GECICI/Windows-Legacy-x64-Portable.zip.sha256")
 \cp "$GECICI/Windows-Legacy-x64-Setup.exe" "$HEDEF/$KUR"
 \cp "$GECICI/Windows-Legacy-x64-Portable.zip" "$HEDEF/$ZIP"
 # Uygulama indirdiği dosyayı <adres>.sha256 ile doğrular.
 printf '%s  %s\n' "$SHA_KUR" "$KUR" > "$HEDEF/$KUR.sha256"
 printf '%s  %s\n' "$SHA_ZIP" "$ZIP" > "$HEDEF/$ZIP.sha256"
-( cd "$HEDEF" && sha256sum -c "$KUR.sha256" && sha256sum -c "$ZIP.sha256" )
+dogrula "$HEDEF/$KUR" "$SHA_KUR"
+dogrula "$HEDEF/$ZIP" "$SHA_ZIP"
 
 python3 - "$HEDEF/surum.json.yeni" "$SURUM" "$NOT" "$KUR" "$ZIP" "$SHA_KUR" "$SHA_ZIP" "$SITE" "$ETIKET" \
   "$(stat -c %s "$HEDEF/$KUR")" "$(stat -c %s "$HEDEF/$ZIP")" <<'PY'
