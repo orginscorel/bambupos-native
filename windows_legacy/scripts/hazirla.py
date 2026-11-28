@@ -35,7 +35,7 @@ DEPO = os.path.dirname(KOK)
 KAYNAK = os.path.join(DEPO, 'pos-app')
 YAPI = os.path.join(KOK, 'yapi')
 
-UYUM_IMPORT = "// ignore: unused_import\nimport 'package:bambumpos_pos/bb_uyum.dart';\n"
+UYUM_IMPORT = "import 'package:bambumpos_pos/bb_uyum.dart'; // ignore: unused_import\n"
 
 
 class HazirlikHatasi(Exception):
@@ -408,6 +408,9 @@ def kucuk_api(src: str) -> str:
     parca.append(src[son:])
     src = ''.join(parca)
 
+    # TickerMode.getValuesNotifier (3.22+) → BbTickerMode (bb_uyum.dart)
+    src = _kodda_degistir(src, r'(?<![A-Za-z0-9_.])TickerMode\.getValuesNotifier\(', 'BbTickerMode.getValuesNotifier(')
+
     # onPopInvokedWithResult: (a, b) → onPopInvoked: (a)
     src = re.sub(r'onPopInvokedWithResult:\s*\(\s*([A-Za-z_]\w*)\s*,\s*[A-Za-z_]\w*\s*\)', r'onPopInvoked: (\1)', src)
 
@@ -429,6 +432,18 @@ def kucuk_api(src: str) -> str:
             return src
 
 
+def _kodda_degistir(src: str, desen: str, yeni: str) -> str:
+    """Deseni yalnız kod konumlarında (dizgi/yorum dışı) değiştirir."""
+    m = kod_maskesi(src)
+    parca, son = [], 0
+    for e in re.finditer(desen, src):
+        if m[e.start()]:
+            parca.append(src[son:e.start()] + yeni)
+            son = e.end()
+    parca.append(src[son:])
+    return ''.join(parca)
+
+
 # ───────────────────── 5) çapalı yamalar ─────────────────────
 
 YAMALAR: list[tuple[str, str, str]] = [
@@ -447,6 +462,24 @@ YAMALAR: list[tuple[str, str, str]] = [
      "      await yaz.close();\n      istemci.close();\n"
      "      // Windows Legacy: kurulum dosyası SHA-256 ile doğrulanmadan çalıştırılmaz.\n"
      "      if (Platform.isWindows) await BbLegacy.dogrula(dosya, adres);\n"),
+]
+
+YAMALAR += [
+    # Flutter 3.19: PageTransitionsBuilder süre belirleyemez (3.22+). Geçiş
+    # rotanın varsayılan süresiyle oynar; görünüm aynıdır.
+    ('lib/app/hareket.dart',
+     "  const PosSayfaGecisi();\n\n  @override\n  Duration get transitionDuration => Hareket.uzun;\n\n"
+     "  @override\n  Duration get reverseTransitionDuration => Hareket.orta;",
+     "  const PosSayfaGecisi();\n\n  Duration get transitionDuration => Hareket.uzun;\n\n"
+     "  Duration get reverseTransitionDuration => Hareket.orta;"),
+    # 3.19'da CupertinoPageTransitionsBuilder material.dart'tan gelir.
+    ('lib/app/hareket.dart',
+     "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n",
+     ""),
+    # Kanal artık BbLegacy.platform; eskiWindows burada kullanılmıyor.
+    ('lib/ekranlar/guncelleme.dart',
+     "import '../core/eski_windows.dart';\n",
+     ""),
 ]
 
 IMPORT_EK = {
@@ -530,8 +563,8 @@ def hazirla(yapi_no: int, surum_esitligi_zorunlu: bool = True) -> str:
     open(os.path.join(YAPI, 'pubspec.yaml'), 'w', encoding='utf-8', newline='\n').write(pub)
 
     bb = os.path.join(YAPI, 'lib', 'bb_legacy.dart')
-    open(bb, 'w', encoding='utf-8', newline='\n').write(
-        open(bb, encoding='utf-8').read().replace('@@YAYIN@@', yayin))
+    bb_metin = open(bb, encoding='utf-8').read().replace('@@YAYIN@@', yayin)
+    open(bb, 'w', encoding='utf-8', newline='\n').write(bb_metin)
 
     sayi = 0
     for kok_ad in ('lib', 'test'):

@@ -64,10 +64,28 @@ class KucukApi(unittest.TestCase):
     def test_pop(self):
         self.assertEqual(h.kucuk_api('onPopInvokedWithResult: (bitti, _) {'), 'onPopInvoked: (bitti) {')
 
+    def test_ticker(self):
+        self.assertEqual(h.kucuk_api("TickerMode.getValuesNotifier(this).value.enabled; 'TickerMode.getValuesNotifier('"),
+                         "BbTickerMode.getValuesNotifier(this).value.enabled; 'TickerMode.getValuesNotifier('")
+
     def test_dropdown(self):
         s = "DropdownButtonFormField<int>(initialValue: a, items: [TextFormField(initialValue: 'x')])"
         self.assertEqual(h.kucuk_api(s),
                          "DropdownButtonFormField<int>(value: a, items: [TextFormField(initialValue: 'x')])")
+
+
+class Uretim(unittest.TestCase):
+    def test_bb_legacy_bos_degil(self):
+        h.hazirla(1, surum_esitligi_zorunlu=False)
+        metin = open(os.path.join(h.YAPI, 'lib', 'bb_legacy.dart'), encoding='utf-8').read()
+        self.assertIn('class BbLegacy', metin)
+        self.assertNotIn('@@YAYIN@@', metin)
+
+    def test_uyum_importu_tek_satir(self):
+        h.hazirla(1, surum_esitligi_zorunlu=False)
+        metin = open(os.path.join(h.YAPI, 'lib', 'ekranlar', 'guncelleme.dart'), encoding='utf-8').read()
+        self.assertIn("import 'package:bambumpos_pos/bb_uyum.dart'; // ignore: unused_import", metin)
+        self.assertNotIn('eski_windows', metin)
 
 
 class Surum(unittest.TestCase):

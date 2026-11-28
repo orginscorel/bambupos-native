@@ -37,6 +37,10 @@ jobs:
   denetim:
     name: Hazırlık + analiz + test (Flutter 3.19.6)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # pipefail: `| tee` analiz/test hatasını YUTMASIN (adım kırmızı olmalı).
+        shell: bash
     outputs:
       yayin: ${{ steps.hazir.outputs.yayin }}
     steps:
@@ -110,8 +114,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force ..\yapi\cikti | Out-Null
           flutter pub get
-          flutter build windows --release -t lib/main_legacy.dart 2>&1 | Tee-Object -FilePath cikti\derleme.log
-          if ($LASTEXITCODE -ne 0) { throw "flutter build başarısız" }
+          flutter build windows --release -t lib/main_legacy.dart *>&1 | Tee-Object -FilePath cikti\derleme.log
+          if ($LASTEXITCODE -ne 0) { throw "flutter build başarısız (çıkış $LASTEXITCODE)" }
 
       - name: Paketle (VC++ / Universal CRT / d3dcompiler uygulama klasörüne)
         working-directory: windows_legacy/yapi

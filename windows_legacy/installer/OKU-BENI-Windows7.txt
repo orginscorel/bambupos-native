@@ -1,29 +1,31 @@
-﻿BamBumPOS POS — Windows 7 SP1 x64 sürümü (taşınabilir ZIP)
-===========================================================
+﻿BamBumPOS POS — Windows 7 / 8.1 sürümü (Windows Legacy, x64)
+=============================================================
 
-Bu paket Windows 7 SP1 64 bit için AYRI derlenmiştir (Flutter 3.19.6 —
-Windows 7'yi resmen destekleyen son Flutter). Windows 10/11'de normal
-"Windows" paketini kullanın.
+Bu paket Windows 7 SP1 64 bit ve Windows 8.1 64 bit için AYRI derlenmiştir
+(Flutter 3.19.6 — Windows 7'yi resmen destekleyen son Flutter). Windows 10/11'de
+normal Windows paketini kullanın. 32 bit Windows desteklenmez.
 
 KURULUM
-  1. ZIP'i bir klasöre çıkarın (ör. C:\BamBumPOS). ZIP'in içinden ÇALIŞTIRMAYIN.
-  2. BamBumPOS.exe'yi açın. Masaüstü kısayolunu exe'ye sağ tık → Gönder →
-     Masaüstü ile oluşturabilirsiniz.
+  Windows-Legacy-x64-Setup.exe'yi çalıştırın. Bilgisayarda daha önce kurulmuş
+  BamBumPOS varsa aynı klasöre yükseltilir; ayarlar ve oturum korunur.
+  Taşınabilir ZIP: bir klasöre çıkarın (ör. C:\BamBumPOS), BamBumPOS.exe'yi açın.
+  ZIP'in içinden ÇALIŞTIRMAYIN.
 
 GEREKLİ WINDOWS GÜNCELLEMELERİ
   • Service Pack 1 (zorunlu)
-  • KB2670838 — Windows 7 Platform Update (Direct3D 11.1; Flutter çizimi
-    için gerekli; yoksa uygulama açılmayabilir ya da yazılımla yavaş çizer)
-  • KB2533623 (ya da KB3063858) — güvenli DLL yükleme (önerilir)
-  • Ekran kartı sürücüsü güncel olmalı (Direct3D 11 / DirectX 11 desteği)
+  • KB2670838 — Windows 7 Platform Update (önerilir; yoksa ekran çizimi
+    yazılımla yapılır ve yavaşlar)
+  • Ekran kartı sürücüsü güncel olmalı (Direct3D 11)
   Uygulama klasöründe zaten bulunanlar (ayrıca kurmanız GEREKMEZ):
-  • Visual C++ 2015-2022 x64 çalışma kütüphaneleri (vcruntime140*.dll, msvcp140*.dll)
-  • Universal C Runtime (ucrtbase.dll + api-ms-win-crt-*.dll; KB2999226 yerine)
+  • Visual C++ 2015-2022 x64 çalışma kütüphaneleri
+  • Universal C Runtime (KB2999226 yerine)
   • d3dcompiler_47.dll (KB4019990 yerine)
+  İnternet bağlantısı güvenliği (TLS 1.2+) uygulamanın kendi içindedir;
+  Windows 7'de ayrıca TLS ayarı yapmanız gerekmez.
 
 AÇILMIYORSA
-  • baslat.bat'ı çift tıklayın: Windows sürümü, güncellemeler, eksik dosyalar
-    ve uygulamanın çıkış kodu ekrana ve günlüğe yazılır.
+  • Başlat menüsü › BamBumPOS — açılış denetimi (baslat.bat): Windows sürümü,
+    güncellemeler, eksik dosyalar ve çıkış kodu ekrana ve günlüğe yazılır.
   • Günlükler: %LOCALAPPDATA%\BamBumPOS\logs\
       baslangic.log        açılış adımları (native + Dart), hatalar
       baslat-denetim.txt   baslat.bat raporu
@@ -31,10 +33,11 @@ AÇILMIYORSA
     Bu dosyaları destek ekibine gönderin.
   • w7-denetim.txt: derleme sırasında yapılan içe aktarma (DLL/işlev) denetimi.
 
-BU SÜRÜMDEKİ FARKLAR (Windows 10/11 paketine göre)
+WINDOWS 10/11 PAKETİNDEN FARKLAR
   • Windows sistem bildirimi (toast) yok — Windows 7'de bu altyapı yok.
     Uygulama içi bildirim baloncukları, bip sesi ve görev çubuğu yanıp
     sönmesi çalışır.
-  • Otomatik güncelleme "windows7_legacy" kanalını izler; bu kanal
-    yayımlanmadıkça güncelleme önerilmez.
-  • Görünüm ve tüm kasa / adisyon / yazıcı / USB / kart POS işlevleri aynıdır.
+  • Güncellemeler ayrı kanaldan gelir (bambumpos.com/indir/pos-legacy);
+    Windows 10/11 paketi bu bilgisayara gönderilmez. İndirilen güncelleme
+    SHA-256 ile doğrulanmadan kurulmaz.
+  • Ekranlar, kasa / adisyon / yazıcı / USB / kart POS işlevleri aynıdır.

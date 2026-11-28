@@ -11,6 +11,7 @@
 //
 // Bu dosya yalnız windows_legacy/ içindedir; ana uygulamaya kopyalanmaz.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Flutter 3.27: Color.withValues / a / r / g / b / toARGB32.
@@ -191,4 +192,31 @@ class BbRadioListTile<T> extends StatelessWidget {
       controlAffinity: controlAffinity,
     );
   }
+}
+
+/// Flutter 3.22: TickerMode.getValuesNotifier(context).value.enabled.
+/// 3.19'da karşılığı TickerMode.getNotifier(context) (ValueListenable<bool>).
+/// hazirla.py `TickerMode.getValuesNotifier(` → `BbTickerMode.getValuesNotifier(`.
+class BbTickerModeData {
+  const BbTickerModeData(this.enabled);
+  final bool enabled;
+}
+
+abstract final class BbTickerMode {
+  static ValueListenable<BbTickerModeData> getValuesNotifier(BuildContext context) =>
+      _BbTickerDinleyici(TickerMode.getNotifier(context));
+}
+
+class _BbTickerDinleyici implements ValueListenable<BbTickerModeData> {
+  _BbTickerDinleyici(this._asil);
+  final ValueListenable<bool> _asil;
+
+  @override
+  BbTickerModeData get value => BbTickerModeData(_asil.value);
+
+  @override
+  void addListener(VoidCallback listener) => _asil.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _asil.removeListener(listener);
 }
