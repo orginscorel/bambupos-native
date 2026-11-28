@@ -24,6 +24,7 @@ menüler, düğmeler, geçişler, kısayollar ve yetki denetimleri ana uygulamay
 | Raporlar, geçmiş | aynı | analiz | sınanmadı |
 | Ekran klavyesi (dokunmatik kasa) | aynı | analiz | sınanmadı |
 | Açık / koyu tema, marka renkleri, Poppins yazı tipi | aynı | analiz | sınanmadı |
+| Sayfa geçiş animasyonu | aynı görünüm; süre 240 ms yerine Flutter 3.19 varsayılanı (300 ms) | analiz | sınanmadı |
 
 ## Altyapı
 

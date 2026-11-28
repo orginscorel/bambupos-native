@@ -74,6 +74,16 @@ class KucukApi(unittest.TestCase):
                          "DropdownButtonFormField<int>(value: a, items: [TextFormField(initialValue: 'x')])")
 
 
+class TestBulucu(unittest.TestCase):
+    def test_dugme(self):
+        self.assertEqual(h.test_bulucular("find.widgetWithText(TextButton, 'Notu düzenle')"),
+                         "find.ancestor(of: find.text('Notu düzenle'), matching: find.bySubtype<TextButton>())")
+
+    def test_diger_tur_dokunulmaz(self):
+        s = "find.widgetWithText(ListTile, 'x')"
+        self.assertEqual(h.test_bulucular(s), s)
+
+
 class Uretim(unittest.TestCase):
     def test_bb_legacy_bos_degil(self):
         h.hazirla(1, surum_esitligi_zorunlu=False)

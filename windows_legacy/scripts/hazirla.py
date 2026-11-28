@@ -444,6 +444,37 @@ def _kodda_degistir(src: str, desen: str, yeni: str) -> str:
     return ''.join(parca)
 
 
+# ───────────────────── 4b) test bulucuları ─────────────────────
+# Flutter 3.19'da TextButton.icon / ElevatedButton.icon … özel bir ALT SINIF
+# döndürür (_TextButtonWithIcon). find.widgetWithText(TextButton, 'x') türü
+# birebir eşlediği için bulamaz. Eşdeğeri: aynı ata araması, alt türleri de
+# kapsayan bySubtype ile. Yalnız test/ dosyalarına uygulanır.
+
+_DUGMELER = ('TextButton', 'ElevatedButton', 'OutlinedButton', 'FilledButton', 'IconButton')
+
+
+def test_bulucular(src: str) -> str:
+    while True:
+        m = kod_maskesi(src)
+        degisti = False
+        for e in re.finditer(r'(?<![A-Za-z0-9_.])find\.widgetWithText\(', src):
+            if not m[e.start()]:
+                continue
+            ac = e.end() - 1
+            kapa = eslesen_kapanis(src, m, ac)
+            virgul = ust_seviye_virgul_sonu(src, m, ac + 1)
+            tur = src[ac + 1:virgul].strip()
+            if tur not in _DUGMELER or virgul >= kapa:
+                continue
+            metin = src[virgul + 1:kapa].strip().rstrip(',').strip()
+            yeni = f'find.ancestor(of: find.text({metin}), matching: find.bySubtype<{tur}>())'
+            src = src[:e.start()] + yeni + src[kapa + 1:]
+            degisti = True
+            break
+        if not degisti:
+            return src
+
+
 # ───────────────────── 5) çapalı yamalar ─────────────────────
 
 YAMALAR: list[tuple[str, str, str]] = [
@@ -574,7 +605,10 @@ def hazirla(yapi_no: int, surum_esitligi_zorunlu: bool = True) -> str:
                     continue
                 yol = os.path.join(kok, d)
                 metin = open(yol, encoding='utf-8').read()
-                yeni = import_ekle(donustur(metin), UYUM_IMPORT)
+                yeni = donustur(metin)
+                if kok_ad == 'test':
+                    yeni = test_bulucular(yeni)
+                yeni = import_ekle(yeni, UYUM_IMPORT)
                 open(yol, 'w', encoding='utf-8', newline='\n').write(yeni)
                 sayi += 1
     yamalari_uygula(YAPI)
