@@ -1,0 +1,249 @@
+name: POS — Windows Legacy (Windows 7 SP1 / 8.1 x64, Flutter 3.19.6)
+
+# BAĞIMSIZ derleme. Yalnız windows_legacy/ klasörünü derler. pos-app/ kaynağını
+# OKUR ama değiştirmez; diğer iş akışlarına (pos-app.yml, macOS, Android…)
+# dokunmaz. Etiketi `pos-legacy-v*` — ana sürümün `pos-v*` etiketiyle çakışmaz,
+# ayrı GitHub Release açar. bambumpos.com'a yayın sunucudaki
+# windows_legacy/scripts/legacy-yayinla.sh ile ayrıca yapılır.
+#
+# Neden Flutter 3.19.6: Windows 7/8'i resmen destekleyen SON Flutter sürümü
+# (3.22'de destek kalktı). Kaynak, scripts/hazirla.py ile 3.19'a çevrilir.
+#
+# UYARI: Bu derlemenin başarılı olması Windows 7'de çalıştığının KANITI DEĞİLDİR.
+# Runner Windows Server'dır; içe aktarma denetimi statik bir denetimdir.
+# Gerçek Windows 7 SP1 testi: windows_legacy/tests/WIN7-TEST.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      surum_uyarisi:
+        description: 'pos-app sürümü surum.yaml ile farklıysa durma (yalnız deneme)'
+        type: boolean
+        default: false
+  push:
+    branches: [main, windows-legacy]
+    paths: ['windows_legacy/**', '.github/workflows/windows-legacy-build.yml']
+    tags: ['pos-legacy-v*']
+
+concurrency:
+  group: windows-legacy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.19.6'
+  PYTHONUTF8: '1'
+
+jobs:
+  denetim:
+    name: Hazırlık + analiz + test (Flutter 3.19.6)
+    runs-on: ubuntu-latest
+    outputs:
+      yayin: ${{ steps.hazir.outputs.yayin }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dönüşüm aracı testleri
+        run: python3 -m unittest discover -v windows_legacy/tests
+      - name: Kaynağı hazırla
+        id: hazir
+        run: |
+          ek=""
+          if [ "${{ inputs.surum_uyarisi }}" = "true" ]; then ek="--surum-uyarisi"; fi
+          python3 windows_legacy/scripts/hazirla.py --yapi-no ${{ github.run_number }} --yayin-yaz yayin.txt $ek
+          echo "yayin=$(cat yayin.txt)" >> "$GITHUB_OUTPUT"
+      - name: Etiket ↔ sürüm
+        if: startsWith(github.ref, 'refs/tags/pos-legacy-v')
+        run: |
+          beklenen="pos-legacy-v${{ steps.hazir.outputs.yayin }}"
+          if [ "${GITHUB_REF_NAME}" != "$beklenen" ]; then
+            echo "::error::Etiket ${GITHUB_REF_NAME}, surum.yaml'a göre $beklenen olmalı"; exit 1
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - name: pub get
+        working-directory: windows_legacy/yapi
+        run: flutter pub get
+      - name: analyze
+        working-directory: windows_legacy/yapi
+        run: flutter analyze --no-fatal-infos 2>&1 | tee ../analiz.log
+      - name: test
+        working-directory: windows_legacy/yapi
+        run: flutter test 2>&1 | tee ../test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-denetim-loglari
+          path: |
+            windows_legacy/analiz.log
+            windows_legacy/test.log
+            windows_legacy/yapi/pubspec.lock
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows 7 x64 — derleme, denetim, kurulum
+    needs: denetim
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kaynağı hazırla
+        run: |
+          $ek = @()
+          if ("${{ inputs.surum_uyarisi }}" -eq "true") { $ek = @("--surum-uyarisi") }
+          python windows_legacy\scripts\hazirla.py --yapi-no ${{ github.run_number }} @ek
+          if ($LASTEXITCODE -ne 0) { throw "hazırlık durdu" }
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Derle
+        working-directory: windows_legacy/yapi
+        run: |
+          New-Item -ItemType Directory -Force ..\yapi\cikti | Out-Null
+          flutter pub get
+          flutter build windows --release -t lib/main_legacy.dart 2>&1 | Tee-Object -FilePath cikti\derleme.log
+          if ($LASTEXITCODE -ne 0) { throw "flutter build başarısız" }
+
+      - name: Paketle (VC++ / Universal CRT / d3dcompiler uygulama klasörüne)
+        working-directory: windows_legacy/yapi
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paket = "paket\BamBumPOS"
+          New-Item -ItemType Directory -Force paket | Out-Null
+          Copy-Item "build\windows\x64\runner\Release" $paket -Recurse
+
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Recurse -Directory -Filter "Microsoft.VC*.CRT" |
+            Where-Object { $_.FullName -match '\\MSVC\\[0-9.]+\\x64\\Microsoft\.VC[0-9]+\.CRT$' } |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "VC++ CRT redist bulunamadı" }
+          Write-Host "VC++ CRT: $($crt.FullName)"
+          Copy-Item "$($crt.FullName)\*.dll" $paket
+          # vccorlib140.dll (C++/CX, WinRT) kullanılmaz; Windows 7'de olmayan API kümelerini ister.
+          Remove-Item "$paket\vccorlib140.dll" -ErrorAction SilentlyContinue
+
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\Redist"
+          $ucrt = Get-ChildItem $kits -Recurse -Filter ucrtbase.dll |
+            Where-Object { $_.FullName -match '\\ucrt\\DLLs\\x64\\ucrtbase\.dll$' } |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $ucrt) { throw "Universal CRT redist bulunamadı" }
+          Copy-Item "$($ucrt.DirectoryName)\*.dll" $paket
+
+          $d3d = Get-ChildItem $kits -Recurse -Filter d3dcompiler_47.dll |
+            Where-Object { $_.FullName -match '\\x64\\d3dcompiler_47\.dll$' } |
+            Sort-Object FullName | Select-Object -Last 1
+          if ($d3d) { Copy-Item $d3d.FullName $paket } else { Write-Warning "d3dcompiler_47.dll bulunamadı" }
+
+          Copy-Item "..\installer\baslat.bat", "..\installer\OKU-BENI-Windows7.txt" $paket
+          Get-ChildItem $paket | Format-Table Name, Length -AutoSize | Out-String -Width 200 | Write-Host
+
+      - name: İçe aktarma denetimi (Windows 7'de olmayan DLL / işlev)
+        id: ice
+        working-directory: windows_legacy/yapi
+        run: |
+          python -m pip install --quiet pefile
+          python -X utf8 -I ..\scripts\w7_denetim.py "paket\BamBumPOS" "cikti\w7-denetim.txt"
+          "kod=$LASTEXITCODE" >> $env:GITHUB_OUTPUT
+          Copy-Item cikti\w7-denetim.txt paket\BamBumPOS\
+          exit 0
+
+      - name: Açılış ve kararlılık sınaması (Windows Server 2022, 60 sn)
+        working-directory: windows_legacy/yapi
+        run: |
+          $exe = "paket\BamBumPOS\BamBumPOS.exe"
+          $p = Start-Process $exe -PassThru
+          $bellek = @()
+          foreach ($i in 1..6) {
+            Start-Sleep 10
+            if ($p.HasExited) { break }
+            $p.Refresh(); $bellek += [math]::Round($p.WorkingSet64 / 1MB, 1)
+          }
+          $ayakta = -not $p.HasExited
+          if ($ayakta) { Stop-Process $p -Force } else { Write-Host "çıkış kodu $($p.ExitCode)" }
+          Write-Host "Ayakta: $ayakta  Bellek (MB, 10 sn arayla): $($bellek -join ', ')"
+          "Bellek MB: $($bellek -join ', ')" | Out-File cikti\bellek.txt
+          $log = Join-Path $env:LOCALAPPDATA "BamBumPOS\logs\baslangic.log"
+          if (Test-Path $log) { Get-Content $log -Encoding UTF8 | Write-Host; Copy-Item $log cikti\ci-baslangic.log }
+          if (-not $ayakta) { throw "Uygulama runner üzerinde açılmadı" }
+
+      - name: Kurulum (Inno Setup 6.2.2) + taşınabilir ZIP + SHA-256
+        working-directory: windows_legacy/yapi
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --version=6.2.2 -y --no-progress --allow-downgrade
+          $yayin = (Select-String -Path lib\bb_legacy.dart -Pattern "static const surum = '([0-9.]+)'").Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSurum=$yayin" "..\installer\windows-legacy.iss"
+          if ($LASTEXITCODE -ne 0) { throw "kurulum üretilemedi" }
+          Compress-Archive -Path "paket\BamBumPOS" -DestinationPath "cikti\Windows-Legacy-x64-Portable.zip"
+          foreach ($f in @("cikti\Windows-Legacy-x64-Setup.exe", "cikti\Windows-Legacy-x64-Portable.zip")) {
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            "$h  $(Split-Path $f -Leaf)" | Out-File -Encoding ascii -NoNewline "$f.sha256"
+            Write-Host "$h  $f"
+          }
+          $yayin | Out-File -Encoding ascii -NoNewline cikti\SURUM.txt
+          Get-ChildItem cikti | Format-Table Name, Length -AutoSize | Out-String | Write-Host
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-legacy-x64
+          path: |
+            windows_legacy/yapi/cikti/Windows-Legacy-x64-*
+            windows_legacy/yapi/cikti/SURUM.txt
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-legacy-tani
+          path: |
+            windows_legacy/yapi/cikti/*.log
+            windows_legacy/yapi/cikti/*.txt
+          if-no-files-found: ignore
+
+      - name: Denetim sonucu
+        if: steps.ice.outputs.kod != '0'
+        run: throw "Windows 7 içe aktarma denetimi geçmedi — windows-legacy-tani/w7-denetim.txt"
+
+  yayin:
+    name: GitHub Release (legacy kanalı)
+    if: startsWith(github.ref, 'refs/tags/pos-legacy-v')
+    needs: [denetim, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-legacy-x64
+          path: cikti
+      - name: Doğrula
+        working-directory: cikti
+        run: |
+          for f in *.sha256; do sha256sum -c "$f"; done
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: BamBumPOS POS ${{ needs.denetim.outputs.yayin }} — Windows 7 / 8.1 (Legacy)
+          prerelease: false
+          make_latest: false
+          body: |
+            Windows 7 SP1 x64 / Windows 8.1 x64 için ayrı derleme (Flutter 3.19.6).
+            Windows 10/11'de normal `pos-v*` sürümünü kullanın.
+
+            | Dosya | |
+            |---|---|
+            | `Windows-Legacy-x64-Setup.exe` | Kurulum (önceki sürümün üstüne kurulur, ayarlar korunur) |
+            | `Windows-Legacy-x64-Portable.zip` | Taşınabilir (kurulumsuz) |
+            | `*.sha256` | SHA-256 doğrulama |
+          files: |
+            cikti/Windows-Legacy-x64-Setup.exe
+            cikti/Windows-Legacy-x64-Portable.zip
+            cikti/*.sha256

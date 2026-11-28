@@ -1,0 +1,6 @@
+name: flutter_local_notifications
+description: BamBumPOS Windows Legacy yerel yedeği (Windows 7'de sistem bildirimi altyapısı yok).
+version: 0.0.0-bb
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'

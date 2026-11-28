@@ -1,0 +1,6 @@
+name: ota_update
+description: BamBumPOS Windows Legacy yerel yedeği (APK güncellemesi yalnız Android).
+version: 0.0.0-bb
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'

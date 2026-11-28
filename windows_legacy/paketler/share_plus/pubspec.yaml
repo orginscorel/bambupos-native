@@ -1,0 +1,6 @@
+name: share_plus
+description: BamBumPOS Windows Legacy yerel yedeği (paylaşım Windows'ta kullanılmaz).
+version: 0.0.0-bb
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'

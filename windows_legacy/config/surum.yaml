@@ -1,0 +1,11 @@
+# Windows Legacy sürüm bilgisi — ana uygulamadan BAĞIMSIZ.
+#
+# temel  : hangi pos-app sürümünden derlendiği. hazirla.py pos-app/pubspec.yaml'dan
+#          okur ve burada yazanla aynı değilse derlemeyi DURDURUR (yanlış kaynak
+#          sürümüyle paket çıkmasın). Yeni ana sürüm alınınca elle güncellenir.
+# paket  : aynı temel sürüm üstündeki legacy düzeltme sayacı. Yalnız legacy
+#          değişince artırılır; temel değişince 1'e döner.
+#
+# Yayın sürümü = temel.paket  (ör. 1.2.53.1). Etiket: pos-legacy-v1.2.53.1
+temel: 1.2.53
+paket: 1
