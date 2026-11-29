@@ -6,6 +6,7 @@ import '../app/hareket.dart';
 import '../core/ajan.dart';
 import '../core/api.dart';
 import '../core/modeller.dart';
+import '../core/online_merkezi.dart';
 import 'cerceve.dart';
 import 'borclar_ekrani.dart';
 import 'gecmis_ekrani.dart';
@@ -13,6 +14,7 @@ import 'gorevler_ekrani.dart';
 import 'giderler_ekrani.dart';
 import 'guncelleme.dart';
 import 'gun_sonu_ekrani.dart';
+import 'hizli_satis_ekrani.dart';
 import 'kasa_ekrani.dart';
 import 'kasa_kapanisi.dart';
 import 'kds_ekrani.dart';
@@ -23,7 +25,9 @@ import 'mesai_qr_ekrani.dart';
 import 'raporlar_ekrani.dart';
 import 'self_ekrani.dart';
 import 'teslimat_ekrani.dart';
+import 'tezgah_ekrani.dart';
 import 'usb_cihazlar.dart';
+import 'online_siparis.dart';
 import 'ortak.dart';
 
 /// Panelin OPERASYON ekranları — web resources/js/config/navigation.ts ile
@@ -32,6 +36,12 @@ import 'ortak.dart';
 /// yok — onlar İşletme Yönetimi'nde (kullanıcı kararı 2026-10-26).
 /// Raporlar 2026-10-27'de sahip isteğiyle POS'a eklendi.
 enum PosEkrani {
+  /// KAFE TEZGÂHI (2026-11-29): yalnız işletme türü self servis kafe olan
+  /// işletmede (isletme_turu.tezgah) — diğerlerinde hiç görünmez.
+  tezgah('tezgah', 'Tezgâh', 'Kafe tezgâhı', Icons.storefront_outlined, '/panel/tezgah', izin: null),
+  /// HIZLI SATIŞ (2026-11-29): market / manav / bakkal — yalnız işletme
+  /// türünün akışı hizli_satis ise.
+  hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.point_of_sale_rounded, '/panel/hizli-satis', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
   masalar('tables', 'Masalar', 'Masalar', Icons.qr_code_2_rounded, '/panel/masalar', izin: 'tables.view'),
@@ -88,7 +98,21 @@ enum PosEkrani {
 const _cekmeceGizli = {'inventory', 'wifi', 'discounts', 'catalog', 'runner', 'barista', 'kds', 'tables', 'staff', 'shifts', 'tasks', 'mesailer', 'settings', 'self'};
 
 /// Cihazın istasyonu → açılışta gelen ana ekran.
-PosEkrani anaEkran(Oturum o) => switch (o.istasyon) {
+PosEkrani anaEkran(Oturum o) {
+  // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
+  if (o.tezgahTuru && tezgahYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.tezgah;
+  // Market / manav: satış cihazı hızlı satışla açılır (web acilis_ekrani).
+  if (o.hizliSatisTuru && hizliSatisYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.hizliSatis;
+  return _istasyonEkrani(o);
+}
+
+/// Web HizliSatisController::kapi ile aynı: satış yapan tahsil eder.
+bool hizliSatisYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create');
+
+/// Web TezgahController::kapi ile aynı: ödeme alan, sipariş giren ya da hazırlayan.
+bool tezgahYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create') || o.yetki('kds.view');
+
+PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
       'kasa' => PosEkrani.kasa,
       'kitchen' => PosEkrani.mutfak,
       'barista' => PosEkrani.barista,
@@ -99,6 +123,8 @@ PosEkrani anaEkran(Oturum o) => switch (o.istasyon) {
 
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
+  if (e == PosEkrani.tezgah) return o.tezgahTuru && tezgahYetkisi(o);
+  if (e == PosEkrani.hizliSatis) return o.hizliSatisTuru && hizliSatisYetkisi(o);
   if (e.izin != null && !o.yetki(e.izin!)) return false;
   final ist = o.istasyonlar;
   if (e.istasyonlar.isNotEmpty && ist.isNotEmpty && !e.istasyonlar.any(ist.contains)) return false;
@@ -122,6 +148,10 @@ List<PosEkrani> cekmeceEkranlari(Oturum o) => PosEkrani.values
         ekranGorunur(o, e) &&
         (!_cekmeceGizli.contains(e.anahtar) || (e.anahtar == 'tasks' && o.istasyon == 'kasa')))
     .toList();
+
+/// Online sipariş / çağrı / kurye eklentilerinden biri AÇIK mı (varsayılan
+/// kapalı: liste gelmezse ya da anahtar yoksa hiçbir şey değişmez).
+bool onlineAcik(Oturum o) => OnlineMerkezi.eklentiler.any((k) => o.eklenti(k, varsayilan: false));
 
 /// Başka bir ekrandan (ör. adisyon "Kasaya git") kabuğa ekran değiştirme isteği.
 final ekranIstegi = ValueNotifier<PosEkrani?>(null);
@@ -178,6 +208,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     ],
     // Uygulamanın kendi sürümü; dokununca sürüm notları (uygulama + panel).
     surum: durum.surum,
+    ek: onlineAcik(o) ? OnlineDugmesi(merkez: durum.online) : null,
   );
 }
 
@@ -330,6 +361,15 @@ class _KabukState extends State<Kabuk> {
 
   late final _bildirim = context.durum.bildirim;
   late final _senkron = context.durum.senkron;
+  late final _online = context.durum.online;
+
+  /// Eklentiler oturum yenilemesiyle açılıp kapanabilir: kare sonunda eşitle.
+  void _onlineEsitle() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final o = mounted ? context.durum.oturum : null;
+      _online.ayarla(o != null && onlineAcik(o));
+    });
+  }
 
   @override
   void initState() {
@@ -339,6 +379,7 @@ class _KabukState extends State<Kabuk> {
       ..adresAc = _adresAc
       ..baslat();
     _senkron.baslat();
+    _onlineEsitle();
   }
 
   /// Bildirimin adresi bir POS ekranıysa oraya geç (açık adisyonu kapatarak).
@@ -357,6 +398,7 @@ class _KabukState extends State<Kabuk> {
       ..adresAc = null
       ..durdur();
     _senkron.durdur();
+    _online.durdur();
     super.dispose();
   }
 
@@ -371,6 +413,9 @@ class _KabukState extends State<Kabuk> {
         final ekranlar = ekranlariHesapla(o);
         final ekran = ekranlar.contains(_secili) ? _secili! : ekranlar.first;
         final sube = (o.seritKimlik['sube'] as String?) ?? o.sube;
+        final online = onlineAcik(o);
+        if (online != _online.calisiyor) _onlineEsitle();
+        final govde = EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran));
 
         return Scaffold(
           appBar: UstCubuk(
@@ -383,7 +428,7 @@ class _KabukState extends State<Kabuk> {
           body: Column(children: [
             const GuncellemeSeridi(),
             if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
-            Expanded(child: EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran))),
+            Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
           ]),
         );
       },
@@ -391,6 +436,8 @@ class _KabukState extends State<Kabuk> {
   }
 
   Widget _govde(PosEkrani e) => switch (e) {
+        PosEkrani.tezgah => const TezgahEkrani(),
+        PosEkrani.hizliSatis => const HizliSatisEkrani(),
         PosEkrani.siparis => const MasaPanosu(),
         PosEkrani.kasa => const KasaEkrani(),
         PosEkrani.masalar => const MasalarEkrani(),

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ajan.dart';
 import 'bildirim_merkezi.dart';
+import 'online_merkezi.dart';
 import 'api.dart';
 import 'kalici_dosya.dart';
 import 'modeller.dart';
@@ -49,6 +50,10 @@ class UygulamaDurumu extends ChangeNotifier {
 
   /// Zil + baloncuk + ses + sistem bildirimi (kabuk açıkken yoklar).
   late final BildirimMerkezi bildirim = BildirimMerkezi(api, _tercih);
+
+  /// Online sipariş / çağrı / kurye yoklaması — yalnız eklentisi açık
+  /// işletmede kabuk açıkken çalışır (kapalıyken hiç istek yok).
+  late final OnlineMerkezi online = OnlineMerkezi(api, _tercih);
 
   /// Adisyon değişim akışı (uzun yoklama + bu cihazın yazmaları). Kabuk
   /// açıkken çalışır; pano/adisyon/kasa ekranları abone olur.

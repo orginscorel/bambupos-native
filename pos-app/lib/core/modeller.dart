@@ -31,6 +31,17 @@ class Oturum {
   /// Personel başka bir cihazda PIN girdiği için bu cihazdan düştü (1.2.44).
   bool get baskaCihazdaGirdi => !operatorVar && ham['operator_dusme'] == 'baska_cihaz';
   String get operatorAd => _metin(_operator?['name']) ?? '';
+  int get operatorId => tamSayi(_operator?['id']);
+
+  /// İŞLETME TÜRÜ (sunucu IsletmeTuru::apiPaketi). Bilinmiyorsa (eski
+  /// sunucu / alan yok) restoran akışı — bugünkü davranış aynen.
+  Json get isletmeTuru => _json(ham['isletme_turu']);
+
+  /// Self servis kafe tezgâhı (yalnız 'tezgah' => true gelirse).
+  bool get tezgahTuru => isletmeTuru['tezgah'] == true;
+
+  /// Market / manav / bakkal hızlı satış akışı.
+  bool get hizliSatisTuru => isletmeTuru['akis'] == 'hizli_satis';
   String get operatorRol => _metin(_operator?['rol']) ?? '';
 
   late final Set<String> yetkiler =
@@ -427,11 +438,13 @@ class Urun {
   int get minAdet => tamSayi(ham['min_order_qty'], 1).clamp(1, 100);
   int get maxAdet => ham['max_order_qty'] == null ? 99 : tamSayi(ham['max_order_qty'], 99);
 
-  /// Web: kanal fiyatı (kiosk / paket–gel al / qr), yoksa indirimli ya da liste fiyatı.
+  /// Web: kanal fiyatı (kiosk / paket / qr), yoksa indirimli ya da liste fiyatı.
+  /// Gel-al (pickup, Self satış) sunucuda LİSTE fiyatıyla satılır
+  /// (OrderChannel::Pickup → null); paket fiyatı gösterilmez.
   int kanalFiyati(String kanal) {
     final alan = switch (kanal) {
       'kiosk' => 'kiosk_price_minor',
-      'package' || 'pickup' => 'package_price_minor',
+      'package' => 'package_price_minor',
       'qr' => 'qr_price_minor',
       _ => null,
     };

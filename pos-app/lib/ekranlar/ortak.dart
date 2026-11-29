@@ -329,3 +329,45 @@ class UrunAdi extends StatelessWidget {
         textAlign: textAlign,
       );
 }
+
+/// Seçim hapı (kategori / sekme / süre seçimi): renkleri temadan bağımsız
+/// açıkça verilir — seçili: marka zemin + beyaz yazı; değil: yüzey + kenar.
+class SecimHapi extends StatelessWidget {
+  const SecimHapi({super.key, required this.etiket, required this.secili, required this.bas, this.ikon, this.kapat, this.vurgu});
+  final String etiket;
+  final bool secili;
+  final VoidCallback bas;
+  final IconData? ikon;
+  final VoidCallback? kapat;
+
+  /// Seçili renk (varsayılan marka; ör. ret nedeni için hata rengi).
+  final Color? vurgu;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = vurgu ?? Renk.marka;
+    final yazi = secili ? Colors.white : Renk.yazi;
+    return Material(
+      color: secili ? r : Renk.yuzey,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999), side: BorderSide(color: secili ? r : Renk.cizgi)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: bas,
+        child: Container(
+          height: 38,
+          padding: EdgeInsets.only(left: 14, right: kapat == null ? 14 : 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (ikon != null) ...[Icon(ikon, size: 16, color: yazi), const SizedBox(width: 6)],
+            Text(etiket, style: TextStyle(fontSize: 13.5, fontWeight: secili ? FontWeight.w800 : FontWeight.w600, color: yazi)),
+            if (kapat != null)
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: kapat,
+                child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.close_rounded, size: 15, color: yazi)),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

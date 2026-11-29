@@ -20,18 +20,19 @@ class UrunSecimi {
 /// Ürün yapılandırma penceresi — web Detail.vue §4.1 birebir:
 /// "Boyut / Porsiyon" varyantları, seçenek grupları (tek seçim / en çok n /
 /// çoklu), ücretsiz seçenek limiti, adet sınırları, not.
-Future<UrunSecimi?> urunSecimiAc(BuildContext context, Urun urun, {String kanal = 'table', String? ilkNot}) {
+Future<UrunSecimi?> urunSecimiAc(BuildContext context, Urun urun, {String kanal = 'table', String? ilkNot, String onay = 'Adisyona ekle'}) {
   return pencereAc<UrunSecimi>(
     context: context,
     builder: (_) => Dialog(
       insetPadding: const EdgeInsets.all(16),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 512, maxHeight: 760), child: _UrunSecimi(urun: urun, kanal: kanal, ilkNot: ilkNot)),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 512, maxHeight: 760), child: _UrunSecimi(urun: urun, kanal: kanal, ilkNot: ilkNot, onay: onay)),
     ),
   );
 }
 
 class _UrunSecimi extends StatefulWidget {
-  const _UrunSecimi({required this.urun, required this.kanal, this.ilkNot});
+  const _UrunSecimi({required this.urun, required this.kanal, this.ilkNot, this.onay = 'Adisyona ekle'});
+  final String onay;
   final Urun urun;
   final String kanal;
 
@@ -253,7 +254,7 @@ class _UrunSecimiState extends State<_UrunSecimi> {
                     );
                   },
             icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Adisyona ekle'),
+            label: Text(widget.onay),
           ),
         ]),
       ),

@@ -11,12 +11,16 @@ import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
+import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -740,4 +744,256 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
   }
+
+  // Mutfak / Bar / Nargile v2 (web Kitchen.vue 2026-11-28 ile aynı düzen).
+  String kdsKuyrugu() {
+    final simdi = DateTime.now().toUtc();
+    String once(int dk) => simdi.subtract(Duration(minutes: dk)).toIso8601String();
+    Map<String, dynamic> kalem(int id, String ad, {int qty = 1, String status = 'sent_to_station', int dk = 3, List<String> options = const [], String? variant, String? note, List<Map<String, String>> recete = const [], List<Map<String, String>> alerjen = const [], String? recipe}) => {
+          'id': id, 'qty': qty, 'name': ad, 'variant_name': variant, 'image_url': null, 'note': note, 'status': status,
+          'station': 'kitchen', 'station_label': 'Mutfak', 'target_minutes': 15, 'created_at': once(dk), 'updated_at': once(dk),
+          'allergens': alerjen, 'diets': <String>[], 'recipe': recipe, 'recete_satirlari': recete, 'options': options,
+        };
+    Map<String, dynamic> kart(int id, String masa, List<Map<String, dynamic>> ks, {String? alan, String? garson, String? servis, String? servisAd, String? not, int dk = 3}) => {
+          'id': id, 'version': 1, 'table_name': masa, 'area_name': alan, 'waiter': garson, 'service_type': servis, 'service_type_label': servisAd,
+          'channel_label': 'Masa', 'note': not, 'placed_at': once(dk), 'items': ks,
+        };
+    return jsonEncode({
+      'server_time': simdi.toIso8601String(),
+      'cursor': 10,
+      'orders': [
+        kart(301, 'Bahçe 3', [
+          kalem(1, 'Izgara Köfte', qty: 2, dk: 2, options: ['Acılı', 'Ekstra pilav'], recete: [
+            {'ad': 'Dana kıyma', 'miktar': '360 g'}, {'ad': 'Soğan', 'miktar': '40 g'}, {'ad': 'Pilav', 'miktar': '2 adet'},
+          ]),
+          kalem(2, 'Mercimek Çorbası', dk: 2, note: 'Limon ayrı gelsin'),
+        ], alan: 'Bahçe', garson: 'Ayşe Yıldız', dk: 2),
+        kart(300, 'Salon 2', [
+          kalem(3, 'Penne Arabiata', dk: 18, alerjen: [{'name': 'Gluten'}], variant: 'Büyük'),
+        ], alan: 'Salon', garson: 'Mehmet Arslan', dk: 18),
+        kart(292, 'Seda Aydın', [
+          kalem(4, 'Fettuccine Alfredo', qty: 2, dk: 30),
+          kalem(5, 'Sezar Salata', dk: 30, status: 'ready'),
+        ], servis: 'takeaway', servisAd: 'Paket', not: 'Kapıda kartla ödeme', dk: 30),
+        kart(290, 'Masa 7', [kalem(6, 'Kaşarlı Tost', dk: 6, status: 'ready')], alan: 'Salon', garson: 'Ayşe Yıldız', dk: 6),
+      ],
+    });
+  }
+
+  for (final (ad, boyut, serit, recete) in [
+    ('posbank', posbank, 'kitchen', false),
+    ('genis', const Size(1440, 900), 'kitchen', true),
+    ('nargile', const Size(1280, 800), 'nargile', false),
+    ('telefon', const Size(400, 860), 'barista', false),
+  ]) {
+    testWidgets('kds-v2 $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(ek: {
+        '/api/v1/kds/queue': kdsKuyrugu(),
+        '/api/v1/kds/updates': kdsKuyrugu(),
+        '/api/v1/print/targets': '{"printers":[],"agent_online":false,"defaults":{}}',
+      });
+      if (recete) await t.runAsync(() async => (await SharedPreferences.getInstance()).setString('kds_v2_kitchen_recete', '1'));
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, Scaffold(body: KdsEkrani(kip: 'kitchen', serit: serit == 'kitchen' ? null : serit))));
+      await _bekle(t);
+      await _yaz(t, '12-kds-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  String onlineDurumu() {
+    Map<String, dynamic> kalem(String ad, int adet, int birim, {List<String> sec = const [], String? not}) =>
+        {'ad': ad, 'adet': adet, 'birim_minor': birim, 'secenekler': sec, 'secenek_minor': 0, 'not': not};
+    Map<String, dynamic> sip(int id, String durum, String platform, String renk, String kod, String musteri,
+            {String kurye = 'platform', Map<String, dynamic>? kuryeAt, int? kalan, int dk = 4, List<Map<String, dynamic>>? es}) =>
+        {
+          'id': id, 'platform': platform, 'platform_ad': platform, 'renk': renk, 'kod': kod, 'durum': durum, 'durum_ad': durum,
+          'musteri': musteri, 'tel': '0532 *** 45 67', 'adres': 'Atatürk Cd. No:12 D:4, Kadıköy', 'tarif': 'Eczanenin üstü',
+          'lat': null, 'lng': null, 'toplam_minor': 68500, 'indirim_minor': 0, 'odeme': 'kapida_nakit', 'odeme_ad': 'Kapıda nakit',
+          'kurye_tipi': kurye, 'kurye': kuryeAt, 'not': id == 901 ? 'Zili çalmayın, bebek uyuyor' : null, 'saat': '19:42', 'dakika': dk,
+          'hazirlik_dk': 20, 'kalan_dk': kalan, 'test': false, 'hata': null, 'order_id': id, 'red_nedeni': null,
+          'kalemler': [kalem('Izgara Köfte', 2, 24000, sec: ['Acılı', 'Ekstra pilav']), kalem('Ayran', 2, 4500), kalem('Künefe', 1, 11500, not: 'Az şerbet')],
+          'eslesmeler': ?es,
+        };
+    return jsonEncode({
+      'ozellik': {'online': true, 'cagri': false, 'kurye': true},
+      'ayar': {'ses': true, 'cagri_ses': true},
+      'yetki': {'islem': true, 'yonet': false, 'kurye_ata': true},
+      'siparisler': [
+        sip(901, 'yeni', 'Yemeksepeti', '#EA004B', 'YS-4821', 'Elif Kaya', kurye: 'restoran', es: [
+          {'ad': 'Izgara Köfte', 'product_id': 11, 'variant_id': null},
+          {'ad': 'Ayran', 'product_id': 12, 'variant_id': null},
+          {'ad': 'Künefe', 'product_id': null, 'variant_id': null},
+        ]),
+        sip(902, 'kabul', 'Trendyol Yemek', '#F27A1A', 'TY-1190', 'Mert Demir', kurye: 'restoran', kuryeAt: {'id': 3, 'ad': 'Kurye Ali'}, kalan: 12, dk: 9),
+        sip(903, 'hazir', 'Getir', '#5D3EBC', 'GT-7702', 'Zeynep Ak', kalan: -3, dk: 27),
+      ],
+      'kuryeler': [{'id': 3, 'ad': 'Kurye Ali'}, {'id': 4, 'ad': 'Kurye Veli'}],
+      'kurye_bildirimleri': [
+        {'id': 51, 'tur': 'ulasilamiyor', 'not': 'Kapıyı açan yok', 'kurye': 'Kurye Ali', 'saat': '19:51', 'siparis': 'Mert Demir'},
+      ],
+    });
+  }
+
+  // Online sipariş: Kabuk'suz (Kabuk'un senkron uzun yoklaması sahte sunucuda
+  // beklemesiz döner — mevcut kabuk testleri de bu yüzden takılıyor).
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('online-siparis $ad', (t) async {
+      await _boyut(t, boyut);
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final d = await _durum(oturumDegis: {
+        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
+      }, ek: {
+        '/api/v1/online/durum': onlineDurumu(),
+        '/api/v1/online/urunler': jsonEncode({'urunler': [
+          {'id': 11, 'ad': 'Izgara Köfte', 'varyantlar': []},
+          {'id': 12, 'ad': 'Ayran', 'varyantlar': []},
+          {'id': 13, 'ad': 'Künefe', 'varyantlar': []},
+        ]}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      final m = d.online;
+      await t.pumpWidget(_uygulama(
+        d,
+        Scaffold(
+          body: OnlineKatmani(merkez: m, child: const Center(child: Text('Sipariş ekranı'))),
+          bottomNavigationBar: Container(
+            height: 52,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 12),
+            child: OnlineDugmesi(merkez: m),
+          ),
+        ),
+      ));
+      m.ayarla(true);
+      await _bekle(t);
+      await _bekle(t);
+      expect(find.text('Yeni sipariş'), findsOneWidget);
+      await _yaz(t, '13-online-yeni-$ad');
+      await t.tap(find.text('Sonra'));
+      await _bekle(t);
+      await _yaz(t, '13-online-serit-$ad');
+      await t.tap(find.text('Online').last);
+      await _bekle(t);
+      await t.tap(find.textContaining('Aktif').last);
+      await _bekle(t);
+      await _yaz(t, '13-online-cekmece-$ad');
+      m.durdur();
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 3)));
+  }
+
+  // Eklenti anahtarı yok / kapalı → online sistemi hiç başlamaz (mevcut işletmeler aynen).
+  testWidgets('online: eklenti kapalıyken kapalı', (t) async {
+    final d = await _durum();
+    await t.runAsync(d.oturumuYenile);
+    expect(onlineAcik(d.oturum!), isFalse);
+    final d2 = await _durum(oturumDegis: {'eklentiler': {'kurye_takip': true}});
+    await t.runAsync(d2.oturumuYenile);
+    expect(onlineAcik(d2.oturum!), isTrue);
+    d.ajan?.dispose();
+    d2.ajan?.dispose();
+  });
+
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('tezgah $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/tezgah/ayarlar': jsonEncode({
+          'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
+          'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+        }),
+        '/api/v1/tezgah/aktif': jsonEncode({
+          'siradaki_no': 42,
+          'siparisler': [
+            {'id': 1, 'no': 41, 'baslik': 'Sipariş #41 · Elif', 'musteri': 'Elif', 'not': null, 'durum': 'hazir', 'odendi': true, 'toplam_minor': 18500, 'saat': '09:12', 'dakika': 3,
+             'kalemler': [{'id': 1, 'ad': 'Caffè Latte', 'adet': 1, 'durum': 'ready', 'detay': 'Büyük · Yulaf sütü', 'not': 'Az sıcak'}]},
+            {'id': 2, 'no': 40, 'baslik': 'Sipariş #40', 'musteri': null, 'not': null, 'durum': 'hazirlaniyor', 'odendi': true, 'toplam_minor': 9000, 'saat': '09:10', 'dakika': 5,
+             'kalemler': [{'id': 2, 'ad': 'Americano', 'adet': 2, 'durum': 'pending', 'detay': null, 'not': null}]},
+          ],
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      // İki ürünü sepete koy; seçenek penceresi açılırsa varsayılanlarla ekle.
+      for (final ad in ['Türk Kahvesi', 'Latte', 'Latte']) {
+        await t.tap(find.text(ad).first, warnIfMissed: false);
+        await _bekle(t);
+        final ekle = find.text('Sepete ekle');
+        if (ekle.evaluate().isNotEmpty) {
+          await t.tap(ekle.last, warnIfMissed: false);
+          await _bekle(t);
+        }
+      }
+      await _yaz(t, '14-tezgah-$ad');
+      await t.tap(find.byIcon(Icons.receipt_long_outlined).first);
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-siparisler-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('hizli-satis $ad', (t) async {
+      await _boyut(t, boyut);
+      Map<String, dynamic> u(int id, String ad, int kat, int fiyat, {bool tartili = false, String? barkod}) => {
+            'id': id, 'ad': ad, 'kategori_id': kat, 'fiyat_minor': fiyat, 'barkod': barkod, 'kod': null, 'birim': tartili ? 'kg' : 'adet',
+            'tartili': tartili, 'kdv': 1, 'gorsel': null, 'stok_takip': true, 'stok': 12, 'satista': true,
+          };
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'market', 'akis': 'hizli_satis'},
+      }, ek: {
+        '/api/v1/hizli-satis/ayarlar': jsonEncode({
+          'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
+          'veresiye': true, 'fiyat_degistir': false, 'kampanya_var': false,
+          'daralar': [{'ad': 'Poşet', 'gram': 5, 'urun_id': null}, {'ad': 'Kasa', 'gram': 300, 'urun_id': null}],
+        }),
+        '/api/v1/hizli-satis/katalog': jsonEncode({
+          'kategoriler': [{'id': 1, 'ad': 'Meyve Sebze', 'adet': 3}, {'id': 2, 'ad': 'Süt Ürünleri', 'adet': 2}, {'id': 3, 'ad': 'Atıştırmalık', 'adet': 1}],
+          'urunler': [
+            u(1, 'Domates', 1, 3490, tartili: true), u(2, 'Salatalık', 1, 2990, tartili: true), u(3, 'Muz (Yerli)', 1, 6990, tartili: true),
+            u(4, 'Sütaş Süt 1 L', 2, 4250, barkod: '8690000000011'), u(5, 'Beyaz Peynir 500 g', 2, 18900), u(6, 'Ülker Çikolatalı Gofret', 3, 1250, barkod: '8690000000028'),
+          ],
+          'hizli': [1, 4, 6, 5],
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: HizliSatisEkrani())));
+      await _bekle(t);
+      // Barkodla süt (2 adet), dokunarak gofret.
+      await t.enterText(find.byType(TextField).first, '2*8690000000011');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await _bekle(t);
+      await t.tap(find.text('Ülker Çikolatalı Gofret').first);
+      await _bekle(t);
+      // Tartılı ürün: pencere.
+      await t.tap(find.text('Domates').first);
+      await _bekle(t);
+      await t.enterText(find.byType(TextField).last, '1,250');
+      await t.tap(find.text('Poşet 5 g'));
+      await _bekle(t);
+      await _yaz(t, '15-hizli-tarti-$ad');
+      await t.tap(find.text('Sepete ekle').last);
+      await _bekle(t);
+      await _yaz(t, '15-hizli-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
 }

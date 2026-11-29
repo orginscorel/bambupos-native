@@ -596,7 +596,11 @@ class AltCubuk extends StatelessWidget {
     this.cihazlar = const [],
     this.sagMetin,
     this.surum,
+    this.ek,
   });
+
+  /// Şeridin sağına eklenen düğme (online siparişler). Null → şerit aynen.
+  final Widget? ek;
 
   final String isletme;
   final String? cihaz;
@@ -626,6 +630,7 @@ class AltCubuk extends StatelessWidget {
     final sag = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        ?ek,
         if (tumu != null) _TumuDugmesi(bas: tumu!),
         if (sagMetin != null) Text(sagMetin!, style: TextStyle(fontSize: 12.5, color: Kabuk.soft)),
         if (cihazlar.isNotEmpty || tumu != null) ...[const SizedBox(width: 6), for (final c in cihazlar) _CihazSimgesi(c: c, telefon: telefon)],
@@ -680,6 +685,7 @@ class AltCubuk extends StatelessWidget {
                   kisayollar: kisayollar,
                   tumu: tumu,
                   sagMetin: sagMetin,
+                  ek: ek,
                   cihazlar: [for (final c in cihazlar) _CihazSimgesi(c: c, telefon: true)],
                 )
               : SizedBox(
@@ -922,7 +928,8 @@ class KisiMenusuIci extends StatelessWidget {
 /// bölgesinde sekme çubuğu (simge üstte, kısa ad altta) ve sağ uçta "Tümü".
 /// Eskiden kısayollar, künye, "Tümü" ve simgeler iki satıra sıkışıyordu.
 class _TelefonSeridi extends StatelessWidget {
-  const _TelefonSeridi({required this.kim, required this.kisayollar, required this.cihazlar, this.tumu, this.sagMetin});
+  const _TelefonSeridi({required this.kim, required this.kisayollar, required this.cihazlar, this.tumu, this.sagMetin, this.ek});
+  final Widget? ek;
   final Widget kim;
   final List<SeritKisayol> kisayollar;
   final List<Widget> cihazlar;
@@ -940,6 +947,7 @@ class _TelefonSeridi extends StatelessWidget {
       ),
       child: Row(children: [
         Expanded(child: kim),
+        ?ek,
         if (sagMetin != null)
           Flexible(child: Text(sagMetin!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Kabuk.soft))),
         ...cihazlar,
