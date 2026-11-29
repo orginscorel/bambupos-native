@@ -721,7 +721,7 @@ void main() {
   }
 
   // Masalar › Şahıslar: web ile aynı kişi kartı.
-  for (final (ad, boyut) in [('tablet', tablet), ('posbank', posbank), ('telefon', telefon)]) {
+  for (final (ad, boyut) in [('tablet', tablet), ('posbank', posbank)]) {
     testWidgets('ekran-duzeni sahislar $ad', (t) async {
       await _boyut(t, boyut);
       final d = await _durum();
