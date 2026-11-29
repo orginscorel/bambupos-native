@@ -844,6 +844,7 @@ void main() {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
+      WidgetsBinding.instance.addPersistentFrameCallback((_) => File('$_dizin/iz-online.png').writeAsStringSync('  [kare]\n', mode: FileMode.append, flush: true));
       OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
@@ -865,6 +866,7 @@ void main() {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
         File('$_dizin/iz-online.png').writeAsStringSync('p$i\n', mode: FileMode.append, flush: true);
         await t.pump(const Duration(milliseconds: 50));
+        File('$_dizin/iz-online.png').writeAsStringSync('pumped$i\n', mode: FileMode.append, flush: true);
       }
       File('$_dizin/iz-online.png').writeAsStringSync('adim 4\n', mode: FileMode.append, flush: true);
       await _bekle(t);
