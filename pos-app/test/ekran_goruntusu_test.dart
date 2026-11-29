@@ -924,13 +924,13 @@ void main() {
       await t.runAsync(d.oturumuYenile);
       await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
       await _bekle(t);
-      // İlk iki ürünü sepete koy (seçeneksizse doğrudan eklenir).
-      final kartlar = find.byType(InkWell);
-      if (kartlar.evaluate().length > 3) {
-        await t.tap(kartlar.at(1), warnIfMissed: false);
+      // İki ürünü sepete koy; seçenek penceresi açılırsa varsayılanlarla ekle.
+      for (final ad in ['Türk Kahvesi', 'Latte', 'Latte']) {
+        await t.tap(find.text(ad).first, warnIfMissed: false);
         await _bekle(t);
-        if (find.text('Vazgeç').evaluate().isNotEmpty) {
-          await t.tap(find.text('Vazgeç').last);
+        final ekle = find.text('Sepete ekle');
+        if (ekle.evaluate().isNotEmpty) {
+          await t.tap(ekle.last, warnIfMissed: false);
           await _bekle(t);
         }
       }

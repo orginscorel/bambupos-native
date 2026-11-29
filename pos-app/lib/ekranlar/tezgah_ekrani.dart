@@ -323,7 +323,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _pencere(Urun u, {_Satir? duzenle}) async {
-    final s = await urunSecimiAc(context, u, kanal: 'pickup', ilkNot: duzenle?.not);
+    final s = await urunSecimiAc(context, u, kanal: 'pickup', ilkNot: duzenle?.not, onay: duzenle == null ? 'Sepete ekle' : 'Güncelle');
     if (s == null || !mounted) return;
     if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
     _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat);
@@ -407,7 +407,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         ),
         Text('Sıradaki #$_siradaki', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
         const SizedBox(width: 10),
-        FilledButton.tonalIcon(
+        FilledButton.icon(
           onPressed: () => _siparislerCekmecesi(),
           icon: const Icon(Icons.receipt_long_outlined, size: 18),
           label: Text(hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}'),
@@ -468,13 +468,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final secili = s.id == _aktifId;
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: InputChip(
-        selected: secili,
-        showCheckmark: false,
-        onPressed: () => _degis(() => _aktifId = s.id),
-        onDeleted: _sepetler.length > 1 ? () => _sepetiKapat(s) : null,
-        deleteIcon: const Icon(Icons.close_rounded, size: 16),
-        label: Text('${_etiket(s)}${s.adet > 0 ? ' · ${s.adet}' : ''}', style: TextStyle(fontWeight: secili ? FontWeight.w800 : FontWeight.w600)),
+      child: SecimHapi(
+        secili: secili,
+        bas: () => _degis(() => _aktifId = s.id),
+        kapat: _sepetler.length > 1 ? () => _sepetiKapat(s) : null,
+        ikon: Icons.shopping_bag_outlined,
+        etiket: '${_etiket(s)}${s.adet > 0 ? ' · ${s.adet}' : ''}',
       ),
     );
   }
@@ -520,14 +519,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final secili = _kat == id && _ara.text.trim().isEmpty;
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        selected: secili,
-        avatar: ikon == null ? null : Icon(ikon, size: 16),
-        onSelected: (_) => setState(() {
+      child: SecimHapi(
+        secili: secili,
+        ikon: ikon,
+        bas: () => setState(() {
           _kat = id;
           _ara.clear();
         }),
-        label: Text(ad, style: const TextStyle(fontWeight: FontWeight.w700)),
+        etiket: ad,
       ),
     );
   }
@@ -563,7 +562,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               Expanded(
                 child: u.gorsel == null
                     ? Container(color: Renk.ic, child: Icon(Icons.local_cafe_outlined, size: 34, color: Renk.soluk))
-                    : CachedNetworkImage(imageUrl: u.gorsel!, fit: BoxFit.cover, errorWidget: (_, _, _) => Container(color: Renk.ic)),
+                    : CachedNetworkImage(
+                        imageUrl: u.gorsel!,
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => Container(color: Renk.ic),
+                        errorWidget: (_, _, _) => Container(color: Renk.ic, child: Icon(Icons.local_cafe_outlined, size: 34, color: Renk.soluk)),
+                      ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
@@ -759,10 +763,7 @@ Future<int?> _nakitPenceresi(BuildContext context, int toplam) {
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final h in hizli.take(4))
-                  ActionChip(
-                    label: Text('$h ₺', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    onPressed: () => yenile(() => c.text = '$h'),
-                  ),
+                  SecimHapi(etiket: '$h ₺', secili: c.text == '$h', bas: () => yenile(() => c.text = '$h')),
               ]),
               const SizedBox(height: 12),
               if (a > 0)

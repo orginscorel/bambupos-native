@@ -287,11 +287,11 @@ class _CekmeceState extends State<_Cekmece> {
                 for (final (k, ad, n) in [('yeni', 'Yeni', m.yeniler.length), ('aktif', 'Aktif', m.aktifler.length), ('gecmis', 'Geçmiş', 0)])
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      selected: _sekme == k,
-                      onSelected: (_) => setState(() => _sekme = k),
-                      label: Text(n > 0 ? '$ad  $n' : ad,
-                          style: TextStyle(fontWeight: FontWeight.w700, color: k == 'yeni' && n > 0 && _sekme != k ? Renk.hata : null)),
+                    child: SecimHapi(
+                      secili: _sekme == k,
+                      vurgu: k == 'yeni' && n > 0 ? Renk.hata : null,
+                      bas: () => setState(() => _sekme = k),
+                      etiket: n > 0 ? '$ad  $n' : ad,
                     ),
                   ),
                 const Spacer(),
@@ -591,12 +591,8 @@ class _YeniSiparisState extends State<_YeniSiparis> {
     final renk = _renk(s['renk'], Renk.marka);
     final kalemler = _l(s['kalemler']);
     final es = _l(s['eslesmeler']);
-    Widget cip(String ad, bool secili, VoidCallback bas, {bool kirmizi = false}) => ChoiceChip(
-          selected: secili,
-          onSelected: (_) => bas(),
-          selectedColor: kirmizi ? Renk.hataZemin : null,
-          label: Text(ad, style: TextStyle(fontWeight: FontWeight.w700, color: secili && kirmizi ? Renk.hata : null)),
-        );
+    Widget cip(String ad, bool secili, VoidCallback bas, {bool kirmizi = false}) =>
+        SecimHapi(etiket: ad, secili: secili, bas: bas, vurgu: kirmizi ? Renk.hata : null);
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
@@ -759,7 +755,7 @@ Future<String?> _nedenSor(BuildContext context, String baslik, String aciklama, 
           Text(aciklama),
           const SizedBox(height: 12),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final n in nedenler) ChoiceChip(selected: secili == n, onSelected: (_) => yenile(() => secili = n), label: Text(n)),
+            for (final n in nedenler) SecimHapi(etiket: n, secili: secili == n, vurgu: Renk.hata, bas: () => yenile(() => secili = n)),
           ]),
         ]),
         actions: [
