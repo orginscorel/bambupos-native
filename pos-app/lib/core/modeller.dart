@@ -53,6 +53,28 @@ class Oturum {
   /// 'durum_once' → Boş · Açık · alanlar; 'alan_once' → alanlar · Açık · Boş.
   String get masaSekmeSirasi => _metin(_json(ham['ayarlar'])['masa_sekme_sirasi']) ?? 'durum_once';
 
+  /// CİHAZ AYARLARI (2026-11-29): İşletme yönetimi › Cihazlar › Cihaz ayarları.
+  /// Bu cihazın istasyon grubu için (kasa / siparis / hazirlik) işletmenin
+  /// DEĞİŞTİRDİĞİ boşta kilit ayarı. null → ayar yok, bugünkü kural.
+  /// mod: kilitle | hatirlat | kapali (null = değişmedi); dakika: null = 3.
+  ({String? mod, int? dakika})? get cihazKilit {
+    final grup = switch (istasyon) {
+      '' => null,
+      'kasa' => 'kasa',
+      'order_entry' => 'siparis',
+      _ => 'hazirlik',
+    };
+    if (grup == null) return null;
+    final g = _json(_json(_json(ham['ayarlar'])['cihaz_kilit'])[grup]);
+    if (g.isEmpty) return null;
+    final mod = _metin(g['mod']);
+    final dk = tamSayi(g['dakika']);
+    return (
+      mod: const {'kilitle', 'hatirlat', 'kapali'}.contains(mod) ? mod : null,
+      dakika: dk > 0 ? dk : null,
+    );
+  }
+
   /// EKRAN YÖNETİMİ (2026-11-29): İşletme yönetimi › Ekran yönetimi.
   /// Sipariş ekranının ürün ızgarası ekran türüne göre (telefon / küçük /
   /// tablet / geniş). Tür, ekranın mantıksal genişliğinden seçilir; sınırlar
