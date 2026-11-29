@@ -53,6 +53,30 @@ class Oturum {
   /// 'durum_once' → Boş · Açık · alanlar; 'alan_once' → alanlar · Açık · Boş.
   String get masaSekmeSirasi => _metin(_json(ham['ayarlar'])['masa_sekme_sirasi']) ?? 'durum_once';
 
+  /// EKRAN YÖNETİMİ (2026-11-29): İşletme yönetimi › Ekran yönetimi.
+  /// Sipariş ekranının ürün ızgarası ekran türüne göre (telefon / küçük /
+  /// tablet / geniş). Tür, ekranın mantıksal genişliğinden seçilir; sınırlar
+  /// sunucudan gelir (web ile aynı). null → ayar yok, bugünkü düzen.
+  EkranTuru? ekranTuru(double genislik) {
+    final d = _json(_json(ham['ayarlar'])['ekran_duzeni']);
+    final turler = _json(d['turler']);
+    for (final e in _json(d['sinirlar']).entries) {
+      final s = _json(e.value);
+      final enAz = tamSayi(s['min']);
+      final enCok = s['max'] == null ? null : tamSayi(s['max']);
+      if (genislik >= enAz && (enCok == null || genislik < enCok + 1)) {
+        final t = _json(turler[e.key]);
+        if (t.isEmpty) return null;
+        return EkranTuru(
+          sutun: tamSayi(t['sutun']),
+          boyut: _metin(t['boyut']) ?? 'oto',
+          gorsel: _metin(t['gorsel']) ?? 'oto',
+        );
+      }
+    }
+    return null;
+  }
+
   /// İşletme Yönetimi › Eklentiler. Liste hiç gelmediyse (eski sunucu)
   /// varsayılan AÇIK sayılır — sunucu zaten kapalı özelliğin verisini vermez.
   bool eklenti(String anahtar, {bool varsayilan = true}) {
@@ -146,6 +170,20 @@ class Masa {
 
   bool get dolu => adisyonlar.isNotEmpty;
   bool get servisDisi => durum == 'out_of_service';
+}
+
+/// Ekran yönetiminde bir ekran türünün ayarı (bkz. [Oturum.ekranTuru]).
+class EkranTuru {
+  const EkranTuru({required this.sutun, required this.boyut, required this.gorsel});
+
+  /// 0 = otomatik; 3..8 yan yana ürün.
+  final int sutun;
+
+  /// oto | komp | normal | buyuk
+  final String boyut;
+
+  /// oto (eklenti ayarı) | goster | gizle
+  final String gorsel;
 }
 
 class CariKart {

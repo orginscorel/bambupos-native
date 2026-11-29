@@ -319,7 +319,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     final (ikon, metin) = bu
         ? (Icons.check_rounded, 'Bu masa')
         : acik
-            ? (Icons.merge_rounded, 'Masayı birleştir')
+            ? (Icons.call_merge_rounded, 'Masayı birleştir')
             : (Icons.arrow_forward_rounded, 'Buraya taşı');
     return Container(
       height: 30,
@@ -758,48 +758,222 @@ class _MasaPanosuState extends State<MasaPanosu> {
     );
   }
 
+  /* ── ŞAHIS KARTLARI (2026-11-29: "şahıslar bölümündeki adisyon kareleri
+     webdeki gibi görünmüyor"). Web Board.vue ile aynı okuma düzeni: baş
+     harf madalyonu + ad + durum; açık adisyonda tutar, süre, kalem ve borç;
+     adisyonu yoksa borç çipi ve "Adisyon aç". Boş kişi "boş masa" yeşili
+     DEĞİL, marka mavisiyle çizilir — kart tek bakışta "bu bir kişi" der. ── */
   Widget _cariler(List<CariKart> l) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 260, mainAxisExtent: 118, crossAxisSpacing: 8, mainAxisSpacing: 8),
-      itemCount: l.length,
-      itemBuilder: (_, i) {
-        final c = l[i];
-        final acik = c.adisyonlar.isNotEmpty;
-        final r = _renk(acik ? _Durum.dolu : _Durum.bos);
-        return Material(
-          color: r.zemin,
-          borderRadius: kartYuvarlak,
-          child: InkWell(
-            borderRadius: kartYuvarlak,
-            onTap: () => _birlestirModu
-                ? _birlestirCariSec(c)
-                : acik
-                    ? _adisyonuAc(c.adisyonlar.first.id)
-                    : _yeniAdisyon({'receivable_id': c.id}),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(borderRadius: kartYuvarlak, border: Border.all(color: r.kenar)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(Icons.person_outline_rounded, size: 18, color: r.vurgu),
-                  const SizedBox(width: 6),
-                  Expanded(
-                      child: Text(c.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-                ]),
-                const Spacer(),
-                if (acik)
-                  Text(para(c.adisyonlar.first.kalan), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: r.vurgu))
-                else
-                  Text('Adisyon aç', style: TextStyle(fontWeight: FontWeight.w700, color: r.vurgu)),
-                if (c.borc > 0) Text('Borç: ${para(c.borc)}', style: TextStyle(fontSize: 12, color: Renk.hata, fontWeight: FontWeight.w600)),
-              ]),
+    final acikSayi = l.where((c) => c.adisyonlar.isNotEmpty).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, runSpacing: 4, children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.people_alt_outlined, size: 17, color: Renk.marka),
+          ),
+          const Text('Şahıslar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text('· kişiye adisyon aç, kasada tahsil et ya da borcuna yaz', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: Renk.hata, shape: BoxShape.circle)),
+            const SizedBox(width: 5),
+            Text('$acikSayi açık adisyon', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.hata)),
+          ]),
+        ]),
+      ),
+      GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 215,
+          mainAxisExtent: 172 + (_birlestirModu ? 38 : 0),
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+        ),
+        itemCount: l.length,
+        itemBuilder: (_, i) => Belirme(sira: i, child: _cariKarti(l[i])),
+      ),
+    ]);
+  }
+
+  static String _basHarf(String ad) {
+    final p = ad.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (p.isEmpty) return '?';
+    final h = p.first.characters.first + (p.length > 1 ? p.last.characters.first : '');
+    return h.replaceAll('i', 'İ').toUpperCase();
+  }
+
+  Future<void> _cariDokun(CariKart c) async {
+    if (_birlestirModu) return _birlestirCariSec(c);
+    if (c.adisyonlar.isEmpty) return _yeniAdisyon({'receivable_id': c.id});
+    if (c.adisyonlar.length == 1) return _adisyonuAc(c.adisyonlar.first.id);
+    // Bölünmüş adisyon: sessizce ilkine girmek yanlış hesabı açardı (web ile aynı).
+    final secilen = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('${c.ad} · ${c.adisyonlar.length} açık adisyon', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+          for (final a in c.adisyonlar)
+            ListTile(
+              leading: Icon(Icons.receipt_long_outlined, color: Renk.hata),
+              title: Text('Adisyon #${a.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${a.kalemSayisi} kalem · ${sureMetni(gecenDakika(a.acilis, saatFarki: _fark))}'),
+              trailing: Text(para(a.toplam), style: TextStyle(fontWeight: FontWeight.w800, color: Renk.hata)),
+              onTap: () => Navigator.pop(ctx, a.id),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (secilen != null && mounted) await _adisyonuAc(secilen);
+  }
+
+  Widget _cariKarti(CariKart c) {
+    final acik = c.adisyonlar.isNotEmpty;
+    final vurgu = acik ? Renk.hata : Renk.marka;
+    final ilk = acik ? c.adisyonlar.first : null;
+    final toplam = c.adisyonlar.fold<int>(0, (t, a) => t + a.toplam);
+    final kalem = c.adisyonlar.fold<int>(0, (t, a) => t + a.kalemSayisi);
+    final secili = _birlestirModu && ilk != null && ilk.id == _kaynakId;
+
+    Widget etiketDeger(String etiket, Widget deger) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(etiket, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: Renk.soluk)),
+          deger,
+        ]);
+
+    final ust = Container(
+      padding: const EdgeInsets.fromLTRB(8, 9, 8, 7),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: Column(children: [
+        Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: vurgu, borderRadius: BorderRadius.circular(8)),
+          child: Text(_basHarf(c.ad), style: TextStyle(color: Renk.durumUstu, fontSize: 12, fontWeight: FontWeight.w800)),
+        ),
+        const SizedBox(height: 3),
+        Text(c.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        Text(acik ? 'AÇIK ADİSYON' : 'ŞAHIS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .4, color: vurgu)),
+      ]),
+    );
+
+    final Widget alt;
+    if (acik) {
+      alt = Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Row(children: [
+          Expanded(
+            child: etiketDeger(
+              'Adisyon',
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: para(toplam, simge: false)),
+                  TextSpan(text: ' ₺', style: TextStyle(fontSize: 12, color: Renk.hata.withValues(alpha: .7))),
+                ]), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.hata)),
+              ),
             ),
           ),
-        );
-      },
+          Expanded(
+            child: etiketDeger(
+              'Süre',
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(sureMetni(gecenDakika(ilk!.acilis, saatFarki: _fark)), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.only(top: 6),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+          child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 2, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.restaurant_rounded, size: 12, color: Renk.soluk),
+              const SizedBox(width: 3),
+              Text('$kalem', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+            ]),
+            if (c.adisyonlar.length > 1)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.receipt_long_outlined, size: 12, color: Renk.soluk),
+                const SizedBox(width: 3),
+                Text('${c.adisyonlar.length}', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+              ]),
+            if (c.borc > 0)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.account_balance_wallet_outlined, size: 12, color: Renk.uyari),
+                const SizedBox(width: 3),
+                Text('Borç ${para(c.borc)}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.uyari)),
+              ]),
+          ]),
+        ),
+      ]);
+    } else {
+      alt = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (c.borc > 0) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: Renk.uyariZemin,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: Renk.uyariKenar),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.account_balance_wallet_outlined, size: 12, color: Renk.uyari),
+              const SizedBox(width: 4),
+              Text('Borç ${para(c.borc)}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.uyari)),
+            ]),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(8)),
+          child: Icon(Icons.add_rounded, size: 20, color: Renk.marka),
+        ),
+        const SizedBox(height: 3),
+        Text('Adisyon aç', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.marka)),
+      ]);
+    }
+
+    return Material(
+      color: acik ? Renk.hataZemin : Renk.markaAcik.withValues(alpha: .5),
+      borderRadius: kartYuvarlak,
+      child: InkWell(
+        borderRadius: kartYuvarlak,
+        onTap: () => _cariDokun(c),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: kartYuvarlak,
+            border: Border.all(color: acik ? Renk.hataKenar : Renk.marka.withValues(alpha: .45)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ust,
+            Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(8, 6, 8, 8), child: alt)),
+            if (_birlestirModu && acik)
+              Container(
+                height: 30,
+                margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                decoration: BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(8), border: Border.all(color: Renk.cizgi)),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(secili ? Icons.check_rounded : Icons.call_merge_rounded, size: 14),
+                  const SizedBox(width: 5),
+                  Text(secili ? 'Bu adisyon' : 'Birleştir', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }
