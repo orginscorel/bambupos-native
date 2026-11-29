@@ -89,7 +89,7 @@ class _KasaHatirlatmaState extends State<KasaHatirlatma> with SingleTickerProvid
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Kasada girili hesap', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.soluk)),
+                      Text(widget.durum.oturum?.istasyon == 'kasa' ? 'Kasada girili hesap' : 'Bu cihazda girili hesap', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.soluk)),
                       Text(ad.isEmpty ? 'Personel' : ad,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Renk.yazi)),
                       Text('Doğru değilse PIN ekranına dönün.', style: TextStyle(fontSize: 12, color: Renk.ikinci)),

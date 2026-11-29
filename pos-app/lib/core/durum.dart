@@ -107,9 +107,23 @@ class UygulamaDurumu extends ChangeNotifier {
       _sonEtkinlik = DateTime.now();
       return;
     }
-    if (DateTime.now().difference(_sonEtkinlik) >= bostaKilitSuresi) {
-      if (_kilitYerineHatirlat) {
-        _sonEtkinlik = DateTime.now(); // bir sonraki hatırlatma 3 dk sonra
+    // CİHAZ AYARLARI (2026-11-29): işletme bu istasyon grubu için kural
+    // değiştirdiyse o geçer; ayar yoksa (null) aşağıdaki kural AYNEN.
+    final ayar = oturum!.cihazKilit;
+    if (ayar?.mod == 'kapali') {
+      _sonEtkinlik = DateTime.now();
+      kasaHatirlatma.value = null;
+      return;
+    }
+    final sure = ayar?.dakika != null ? Duration(minutes: ayar!.dakika!) : bostaKilitSuresi;
+    final hatirlat = switch (ayar?.mod) {
+      'hatirlat' => true,
+      'kilitle' => false,
+      _ => _kilitYerineHatirlat,
+    };
+    if (DateTime.now().difference(_sonEtkinlik) >= sure) {
+      if (hatirlat) {
+        _sonEtkinlik = DateTime.now(); // bir sonraki hatırlatma aynı süre sonra
         kasaHatirlatma.value = oturum!.operatorAd;
       } else {
         kilitle();
