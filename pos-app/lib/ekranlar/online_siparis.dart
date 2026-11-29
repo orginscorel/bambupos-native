@@ -128,7 +128,8 @@ class _OnlineKatmaniState extends State<OnlineKatmani> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
+  // StackFit.expand: alttaki ekran eskisi gibi SIKI ölçü alır (yerleşim aynen).
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
         widget.child,
         Positioned(
           right: 12,
