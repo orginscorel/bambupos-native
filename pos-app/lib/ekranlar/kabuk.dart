@@ -368,7 +368,7 @@ class _KabukState extends State<Kabuk> {
     OnlineMerkezi.izle?.call('esitle');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final o = mounted ? context.durum.oturum : null;
-      _online.ayarla(o != null && onlineAcik(o));
+      _online.ayarla(o != null && onlineAcik(o) && OnlineMerkezi.baslatDene);
     });
   }
 

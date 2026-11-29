@@ -840,13 +840,14 @@ void main() {
     });
   }
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank)]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank), ('k3', posbank)]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
       WidgetsBinding.instance.addPersistentFrameCallback((_) => File('$_dizin/iz-online.png').writeAsStringSync('  [kare]\n', mode: FileMode.append, flush: true));
       OnlineMerkezi.sesDene = ad != 'yenisiz';
       OnlineMerkezi.widgetDene = ad != 'k2';
+      OnlineMerkezi.baslatDene = ad != 'k3';
       OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
