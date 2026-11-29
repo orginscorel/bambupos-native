@@ -13,6 +13,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
@@ -737,6 +738,66 @@ void main() {
       await t.pumpWidget(const SizedBox());
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // Mutfak / Bar / Nargile v2 (web Kitchen.vue 2026-11-28 ile aynı düzen).
+  String kdsKuyrugu() {
+    final simdi = DateTime.now().toUtc();
+    String once(int dk) => simdi.subtract(Duration(minutes: dk)).toIso8601String();
+    Map<String, dynamic> kalem(int id, String ad, {int qty = 1, String status = 'sent_to_station', int dk = 3, List<String> options = const [], String? variant, String? note, List<Map<String, String>> recete = const [], List<Map<String, String>> alerjen = const [], String? recipe}) => {
+          'id': id, 'qty': qty, 'name': ad, 'variant_name': variant, 'image_url': null, 'note': note, 'status': status,
+          'station': 'kitchen', 'station_label': 'Mutfak', 'target_minutes': 15, 'created_at': once(dk), 'updated_at': once(dk),
+          'allergens': alerjen, 'diets': <String>[], 'recipe': recipe, 'recete_satirlari': recete, 'options': options,
+        };
+    Map<String, dynamic> kart(int id, String masa, List<Map<String, dynamic>> ks, {String? alan, String? garson, String? servis, String? servisAd, String? not, int dk = 3}) => {
+          'id': id, 'version': 1, 'table_name': masa, 'area_name': alan, 'waiter': garson, 'service_type': servis, 'service_type_label': servisAd,
+          'channel_label': 'Masa', 'note': not, 'placed_at': once(dk), 'items': ks,
+        };
+    return jsonEncode({
+      'server_time': simdi.toIso8601String(),
+      'cursor': 10,
+      'orders': [
+        kart(301, 'Bahçe 3', [
+          kalem(1, 'Izgara Köfte', qty: 2, dk: 2, options: ['Acılı', 'Ekstra pilav'], recete: [
+            {'ad': 'Dana kıyma', 'miktar': '360 g'}, {'ad': 'Soğan', 'miktar': '40 g'}, {'ad': 'Pilav', 'miktar': '2 adet'},
+          ]),
+          kalem(2, 'Mercimek Çorbası', dk: 2, note: 'Limon ayrı gelsin'),
+        ], alan: 'Bahçe', garson: 'Ayşe Yıldız', dk: 2),
+        kart(300, 'Salon 2', [
+          kalem(3, 'Penne Arabiata', dk: 18, alerjen: [{'name': 'Gluten'}], variant: 'Büyük'),
+        ], alan: 'Salon', garson: 'Mehmet Arslan', dk: 18),
+        kart(292, 'Seda Aydın', [
+          kalem(4, 'Fettuccine Alfredo', qty: 2, dk: 30),
+          kalem(5, 'Sezar Salata', dk: 30, status: 'ready'),
+        ], servis: 'takeaway', servisAd: 'Paket', not: 'Kapıda kartla ödeme', dk: 30),
+        kart(290, 'Masa 7', [kalem(6, 'Kaşarlı Tost', dk: 6, status: 'ready')], alan: 'Salon', garson: 'Ayşe Yıldız', dk: 6),
+      ],
+    });
+  }
+
+  for (final (ad, boyut, serit, recete) in [
+    ('posbank', posbank, 'kitchen', false),
+    ('genis', const Size(1440, 900), 'kitchen', true),
+    ('nargile', const Size(1280, 800), 'nargile', false),
+    ('telefon', const Size(400, 860), 'barista', false),
+  ]) {
+    testWidgets('kds-v2 $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(ek: {
+        '/api/v1/kds/queue': kdsKuyrugu(),
+        '/api/v1/kds/updates': kdsKuyrugu(),
+        '/api/v1/print/targets': '{"printers":[],"agent_online":false,"defaults":{}}',
+      });
+      if (recete) await t.runAsync(() async => (await SharedPreferences.getInstance()).setString('kds_v2_kitchen_recete', '1'));
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, Scaffold(body: KdsEkrani(kip: 'kitchen', serit: serit == 'kitchen' ? null : serit))));
+      await _bekle(t);
+      await _yaz(t, '12-kds-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
   }
