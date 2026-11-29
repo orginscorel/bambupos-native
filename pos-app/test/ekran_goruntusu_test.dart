@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
+import 'package:bambumpos_pos/core/online_merkezi.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
@@ -843,6 +844,7 @@ void main() {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
+      OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
         'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},

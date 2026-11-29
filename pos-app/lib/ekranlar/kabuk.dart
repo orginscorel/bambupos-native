@@ -365,6 +365,7 @@ class _KabukState extends State<Kabuk> {
 
   /// Eklentiler oturum yenilemesiyle açılıp kapanabilir: kare sonunda eşitle.
   void _onlineEsitle() {
+    OnlineMerkezi.izle?.call('esitle');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final o = mounted ? context.durum.oturum : null;
       _online.ayarla(o != null && onlineAcik(o));
@@ -414,6 +415,7 @@ class _KabukState extends State<Kabuk> {
         final ekran = ekranlar.contains(_secili) ? _secili! : ekranlar.first;
         final sube = (o.seritKimlik['sube'] as String?) ?? o.sube;
         final online = onlineAcik(o);
+        OnlineMerkezi.izle?.call('kabuk build online=$online');
         if (online != _online.calisiyor) _onlineEsitle();
         final govde = EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran));
 

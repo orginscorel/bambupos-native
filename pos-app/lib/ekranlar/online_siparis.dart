@@ -114,6 +114,7 @@ class _OnlineKatmaniState extends State<OnlineKatmani> {
   }
 
   void _degisti() {
+    OnlineMerkezi.izle?.call('katman degisti');
     final m = widget.merkez;
     if (_acik != null || !m.islem || !mounted) return;
     final s = m.yeniler.where((x) => !m.kapatilan.contains(_id(x))).firstOrNull;

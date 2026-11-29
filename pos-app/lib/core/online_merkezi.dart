@@ -24,6 +24,9 @@ class OnlineMerkezi extends ChangeNotifier {
   static const aktifDurumlar = {'kabul', 'hazir', 'yolda'};
   static const bitenDurumlar = {'teslim', 'iptal', 'red'};
 
+  /// GEÇİCİ ayıklama kancası (testler).
+  static void Function(String)? izle;
+
   Map<String, dynamic>? veri;
   Timer? _zaman;
   Timer? _sesZaman;
@@ -80,6 +83,7 @@ class OnlineMerkezi extends ChangeNotifier {
   /// Kabuk açılınca / eklentiler değişince çağrılır. [acik] = işletmede üç
   /// eklentiden biri açık mı (oturumdan).
   void ayarla(bool acik) {
+    izle?.call('ayarla $acik calisiyor=$_calisiyor');
     if (acik == _calisiyor) return;
     acik ? _baslat() : durdur();
   }
@@ -117,8 +121,10 @@ class OnlineMerkezi extends ChangeNotifier {
   Future<void> yokla() async {
     if (!_calisiyor || _yukleniyor) return;
     _yukleniyor = true;
+    izle?.call('yokla basla');
     try {
       final r = await _api.get('/api/v1/online/durum');
+      izle?.call('yokla cevap');
       if (r is Map && _calisiyor) {
         veri = r.cast<String, dynamic>();
         // Kuryeden gelen yeni bildirim: bir kez çal.
@@ -127,7 +133,9 @@ class OnlineMerkezi extends ChangeNotifier {
           _calinanKuryeBildirimi.addAll(yeniKb.map(_id));
           _bip();
         }
+        izle?.call('yokla bildir');
         notifyListeners();
+        izle?.call('yokla bildirildi');
       }
     } catch (_) {
       // Sessiz: bir sonraki turda yeniden denenir.
@@ -144,6 +152,7 @@ class OnlineMerkezi extends ChangeNotifier {
   }
 
   void _bip() {
+    izle?.call('bip');
     if (sessiz) return;
     if (Platform.isWindows) {
       BildirimSesi.bip();
