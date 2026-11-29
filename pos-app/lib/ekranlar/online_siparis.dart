@@ -51,7 +51,6 @@ class OnlineDugmesi extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: merkez,
         builder: (context, _) {
-          OnlineMerkezi.izle?.call('dugme build gorunur=${merkez.gorunur}');
           if (!merkez.gorunur) return const SizedBox.shrink();
           final yeni = merkez.yeniler.length;
           final aktif = merkez.aktifler.length;
@@ -115,7 +114,6 @@ class _OnlineKatmaniState extends State<OnlineKatmani> {
   }
 
   void _degisti() {
-    OnlineMerkezi.izle?.call('katman degisti');
     final m = widget.merkez;
     if (_acik != null || !m.islem || !mounted) return;
     final s = m.yeniler.where((x) => !m.kapatilan.contains(_id(x))).firstOrNull;
@@ -140,7 +138,6 @@ class _OnlineKatmaniState extends State<OnlineKatmani> {
             listenable: widget.merkez,
             builder: (context, _) {
               final l = widget.merkez.kuryeBildirimleri;
-              OnlineMerkezi.izle?.call('kurye uyari build ${l.length}');
               if (l.isEmpty) return const SizedBox.shrink();
               return ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
@@ -161,7 +158,6 @@ class _KuryeBildirimi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    OnlineMerkezi.izle?.call('kurye kart build');
     final acil = b['tur'] == 'kaza';
     final alt = [_m(b['kurye']), _m(b['siparis']), _m(b['saat'])].whereType<String>().join(' · ');
     return Container(

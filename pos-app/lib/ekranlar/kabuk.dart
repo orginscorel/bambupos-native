@@ -208,7 +208,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     ],
     // Uygulamanın kendi sürümü; dokununca sürüm notları (uygulama + panel).
     surum: durum.surum,
-    ek: onlineAcik(o) && OnlineMerkezi.widgetDene ? OnlineDugmesi(merkez: durum.online) : null,
+    ek: onlineAcik(o) ? OnlineDugmesi(merkez: durum.online) : null,
   );
 }
 
@@ -365,10 +365,9 @@ class _KabukState extends State<Kabuk> {
 
   /// Eklentiler oturum yenilemesiyle açılıp kapanabilir: kare sonunda eşitle.
   void _onlineEsitle() {
-    OnlineMerkezi.izle?.call('esitle');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final o = mounted ? context.durum.oturum : null;
-      _online.ayarla(o != null && onlineAcik(o) && OnlineMerkezi.baslatDene);
+      _online.ayarla(o != null && onlineAcik(o));
     });
   }
 
@@ -415,7 +414,6 @@ class _KabukState extends State<Kabuk> {
         final ekran = ekranlar.contains(_secili) ? _secili! : ekranlar.first;
         final sube = (o.seritKimlik['sube'] as String?) ?? o.sube;
         final online = onlineAcik(o);
-        OnlineMerkezi.izle?.call('kabuk build online=$online');
         if (online != _online.calisiyor) _onlineEsitle();
         final govde = EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran));
 
@@ -430,7 +428,7 @@ class _KabukState extends State<Kabuk> {
           body: Column(children: [
             const GuncellemeSeridi(),
             if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
-            Expanded(child: online && OnlineMerkezi.widgetDene ? OnlineKatmani(merkez: _online, child: govde) : govde),
+            Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
           ]),
         );
       },

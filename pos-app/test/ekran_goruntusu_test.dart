@@ -8,7 +8,6 @@ import 'dart:ui' as ui;
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
-import 'package:bambumpos_pos/core/online_merkezi.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
@@ -840,23 +839,16 @@ void main() {
     });
   }
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank), ('k3', posbank), ('k4', posbank), ('k5', posbank)]) {
+  // Online sipariş: Kabuk'suz (Kabuk'un senkron uzun yoklaması sahte sunucuda
+  // beklemesiz döner — mevcut kabuk testleri de bu yüzden takılıyor).
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
-      WidgetsBinding.instance.addPersistentFrameCallback((_) => File('$_dizin/iz-online.png').writeAsStringSync('  [kare]\n', mode: FileMode.append, flush: true));
-      OnlineMerkezi.sesDene = ad != 'yenisiz';
-      OnlineMerkezi.widgetDene = ad != 'k2';
-      OnlineMerkezi.baslatDene = ad != 'k3';
-      OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
-      final cihaz = Map<String, dynamic>.from(ham['cihaz'] as Map)..['istasyon'] = 'order_entry';
       final d = await _durum(oturumDegis: {
-        if (ad != 'k5') 'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
-        if (ad == 'k4' || ad == 'k5') 'cihaz': cihaz,
-        if (ad == 'k4' || ad == 'k5') 'yetkiler': [...(ham['yetkiler'] as List), 'payments.take'],
+        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
       }, ek: {
-        '/api/v1/online/durum': ad == 'k1' ? '{"ozellik":{"online":false,"cagri":false,"kurye":false}}' : ad == 'yenisiz' ? onlineDurumu().replaceAll('"durum":"yeni"', '"durum":"kabul"') : onlineDurumu(),
+        '/api/v1/online/durum': onlineDurumu(),
         '/api/v1/online/urunler': jsonEncode({'urunler': [
           {'id': 11, 'ad': 'Izgara Köfte', 'varyantlar': []},
           {'id': 12, 'ad': 'Ayran', 'varyantlar': []},
@@ -864,46 +856,38 @@ void main() {
         ]}),
       });
       await t.runAsync(d.oturumuYenile);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 2\n', mode: FileMode.append, flush: true);
-      await t.pumpWidget(_uygulama(d, const Kabuk()));
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 3\n', mode: FileMode.append, flush: true);
-      for (var i = 0; i < 12; i++) {
-        File('$_dizin/iz-online.png').writeAsStringSync('r$i\n', mode: FileMode.append, flush: true);
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
-        File('$_dizin/iz-online.png').writeAsStringSync('p$i\n', mode: FileMode.append, flush: true);
-        await t.pump(const Duration(milliseconds: 50));
-        File('$_dizin/iz-online.png').writeAsStringSync('pumped$i\n', mode: FileMode.append, flush: true);
-      }
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 4\n', mode: FileMode.append, flush: true);
+      final m = d.online;
+      await t.pumpWidget(_uygulama(
+        d,
+        Scaffold(
+          body: OnlineKatmani(merkez: m, child: const Center(child: Text('Sipariş ekranı'))),
+          bottomNavigationBar: Container(
+            height: 52,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 12),
+            child: OnlineDugmesi(merkez: m),
+          ),
+        ),
+      ));
+      m.ayarla(true);
       await _bekle(t);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 5\n', mode: FileMode.append, flush: true);
+      await _bekle(t);
       expect(find.text('Yeni sipariş'), findsOneWidget);
       await _yaz(t, '13-online-yeni-$ad');
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 6\n', mode: FileMode.append, flush: true);
       await t.tap(find.text('Sonra'));
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 7\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 8\n', mode: FileMode.append, flush: true);
       await _yaz(t, '13-online-serit-$ad');
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 9\n', mode: FileMode.append, flush: true);
       await t.tap(find.text('Online').last);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 10\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 11\n', mode: FileMode.append, flush: true);
       await t.tap(find.textContaining('Aktif').last);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 12\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 13\n', mode: FileMode.append, flush: true);
       await _yaz(t, '13-online-cekmece-$ad');
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 14\n', mode: FileMode.append, flush: true);
+      m.durdur();
       await t.pumpWidget(const SizedBox());
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 15\n', mode: FileMode.append, flush: true);
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 16\n', mode: FileMode.append, flush: true);
       await t.pump(const Duration(seconds: 30));
-      File('$_dizin/iz-online.png').writeAsStringSync('adim 17\n', mode: FileMode.append, flush: true);
-    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 4)));
+    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 3)));
   }
 
   // Eklenti anahtarı yok / kapalı → online sistemi hiç başlamaz (mevcut işletmeler aynen).
@@ -1012,35 +996,4 @@ void main() {
     }, skip: _dizin == null);
   }
 
-  // Takılma ayıklaması: online parçaları tek tek.
-  for (final v in ['A', 'B', 'C']) {
-    testWidgets('onl-dene $v', (t) async {
-      void iz(String x) => File('$_dizin/iz-dene-$v.png').writeAsStringSync('$x\n', mode: FileMode.append, flush: true);
-      await _boyut(t, posbank);
-      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
-      final durumJ = v == 'B' ? onlineDurumu().replaceAll('"kurye_bildirimleri":[{', '"kurye_bildirimleri":[],"x":[{') : onlineDurumu();
-      final d = await _durum(oturumDegis: {
-        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true},
-      }, ek: {'/api/v1/online/durum': durumJ});
-      await t.runAsync(d.oturumuYenile);
-      iz('oturum');
-      final m = d.online;
-      await t.pumpWidget(_uygulama(d, v == 'C' ? Scaffold(body: OnlineKatmani(merkez: m, child: Center(child: OnlineDugmesi(merkez: m)))) : const Scaffold(body: SizedBox())));
-      iz('cizildi');
-      m.ayarla(true);
-      iz('ayarla');
-      for (var i = 0; i < 8; i++) {
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
-        iz('r$i veri=${m.veri != null}');
-        await t.pump(const Duration(milliseconds: 50));
-        iz('p$i');
-      }
-      m.durdur();
-      await t.pumpWidget(const SizedBox());
-      d.ajan?.dispose();
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await t.pump(const Duration(seconds: 30));
-      iz('bitti');
-    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 3)));
-  }
 }
