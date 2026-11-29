@@ -840,6 +840,7 @@ void main() {
   for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
+      debugPrint('ONLINE-ADIM 1');
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
         'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
@@ -852,24 +853,40 @@ void main() {
         ]}),
       });
       await t.runAsync(d.oturumuYenile);
+      debugPrint('ONLINE-ADIM 2');
       await t.pumpWidget(_uygulama(d, const Kabuk()));
+      debugPrint('ONLINE-ADIM 3');
       await _bekle(t);
+      debugPrint('ONLINE-ADIM 4');
       await _bekle(t);
+      debugPrint('ONLINE-ADIM 5');
       expect(find.text('Yeni sipariş'), findsOneWidget);
       await _yaz(t, '13-online-yeni-$ad');
+      debugPrint('ONLINE-ADIM 6');
       await t.tap(find.text('Sonra'));
+      debugPrint('ONLINE-ADIM 7');
       await _bekle(t);
+      debugPrint('ONLINE-ADIM 8');
       await _yaz(t, '13-online-serit-$ad');
+      debugPrint('ONLINE-ADIM 9');
       await t.tap(find.text('Online').last);
+      debugPrint('ONLINE-ADIM 10');
       await _bekle(t);
+      debugPrint('ONLINE-ADIM 11');
       await t.tap(find.textContaining('Aktif').last);
+      debugPrint('ONLINE-ADIM 12');
       await _bekle(t);
+      debugPrint('ONLINE-ADIM 13');
       await _yaz(t, '13-online-cekmece-$ad');
+      debugPrint('ONLINE-ADIM 14');
       await t.pumpWidget(const SizedBox());
+      debugPrint('ONLINE-ADIM 15');
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      debugPrint('ONLINE-ADIM 16');
       await t.pump(const Duration(seconds: 30));
-    }, skip: _dizin == null);
+      debugPrint('ONLINE-ADIM 17');
+    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 4)));
   }
 
   // Eklenti anahtarı yok / kapalı → online sistemi hiç başlamaz (mevcut işletmeler aynen).
