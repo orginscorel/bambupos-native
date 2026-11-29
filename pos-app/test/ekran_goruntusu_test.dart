@@ -721,10 +721,11 @@ void main() {
   }
 
   // Masalar › Şahıslar: web ile aynı kişi kartı.
-  for (final (ad, boyut) in [('tablet', tablet), ('posbank', posbank)]) {
+  // Ayar yoksa eski kart AYNEN; ayarlar.sahis_kart == 'yeni' ise yeni kart.
+  for (final (ad, boyut, yeni) in [('tablet-eski', tablet, false), ('tablet', tablet, true), ('posbank', posbank, true)]) {
     testWidgets('ekran-duzeni sahislar $ad', (t) async {
       await _boyut(t, boyut);
-      final d = await _durum();
+      final d = await _durum(oturumDegis: {if (yeni) 'ayarlar': {'sahis_kart': 'yeni'}});
       await t.runAsync(d.oturumuYenile);
       await t.pumpWidget(_uygulama(d, const Scaffold(body: MasaPanosu())));
       await _bekle(t);

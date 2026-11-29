@@ -319,7 +319,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     final (ikon, metin) = bu
         ? (Icons.check_rounded, 'Bu masa')
         : acik
-            ? (Icons.call_merge_rounded, 'Masayı birleştir')
+            ? (Icons.merge_rounded, 'Masayı birleştir')
             : (Icons.arrow_forward_rounded, 'Buraya taşı');
     return Container(
       height: 30,
@@ -763,7 +763,55 @@ class _MasaPanosuState extends State<MasaPanosu> {
      harf madalyonu + ad + durum; açık adisyonda tutar, süre, kalem ve borç;
      adisyonu yoksa borç çipi ve "Adisyon aç". Boş kişi "boş masa" yeşili
      DEĞİL, marka mavisiyle çizilir — kart tek bakışta "bu bir kişi" der. ── */
-  Widget _cariler(List<CariKart> l) {
+  Widget _cariler(List<CariKart> l) => (context.durum.oturum?.sahisYeniKart ?? false) ? _carilerYeni(l) : _carilerEski(l);
+
+  /// Eski Şahıs kartları — işletme yeni görünümü açmadıkça AYNEN bu.
+  Widget _carilerEski(List<CariKart> l) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 260, mainAxisExtent: 118, crossAxisSpacing: 8, mainAxisSpacing: 8),
+      itemCount: l.length,
+      itemBuilder: (_, i) {
+        final c = l[i];
+        final acik = c.adisyonlar.isNotEmpty;
+        final r = _renk(acik ? _Durum.dolu : _Durum.bos);
+        return Material(
+          color: r.zemin,
+          borderRadius: kartYuvarlak,
+          child: InkWell(
+            borderRadius: kartYuvarlak,
+            onTap: () => _birlestirModu
+                ? _birlestirCariSec(c)
+                : acik
+                    ? _adisyonuAc(c.adisyonlar.first.id)
+                    : _yeniAdisyon({'receivable_id': c.id}),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(borderRadius: kartYuvarlak, border: Border.all(color: r.kenar)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(Icons.person_outline_rounded, size: 18, color: r.vurgu),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Text(c.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                ]),
+                const Spacer(),
+                if (acik)
+                  Text(para(c.adisyonlar.first.kalan), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: r.vurgu))
+                else
+                  Text('Adisyon aç', style: TextStyle(fontWeight: FontWeight.w700, color: r.vurgu)),
+                if (c.borc > 0) Text('Borç: ${para(c.borc)}', style: TextStyle(fontSize: 12, color: Renk.hata, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _carilerYeni(List<CariKart> l) {
     final acikSayi = l.where((c) => c.adisyonlar.isNotEmpty).length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(

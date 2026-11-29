@@ -53,6 +53,10 @@ class Oturum {
   /// 'durum_once' → Boş · Açık · alanlar; 'alan_once' → alanlar · Açık · Boş.
   String get masaSekmeSirasi => _metin(_json(ham['ayarlar'])['masa_sekme_sirasi']) ?? 'durum_once';
 
+  /// Şahıslar sekmesinde yeni (web gibi) kart görünümü. İşletme yönetimi ›
+  /// Ekran yönetimi'nden açılır; açılmadıkça eski kartlar AYNEN.
+  bool get sahisYeniKart => _metin(_json(ham['ayarlar'])['sahis_kart']) == 'yeni';
+
   /// CİHAZ AYARLARI (2026-11-29): İşletme yönetimi › Cihazlar › Cihaz ayarları.
   /// Bu cihazın istasyon grubu için (kasa / siparis / hazirlik) işletmenin
   /// DEĞİŞTİRDİĞİ boşta kilit ayarı. null → ayar yok, bugünkü kural.
