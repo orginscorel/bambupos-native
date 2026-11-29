@@ -13,6 +13,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
@@ -679,6 +680,59 @@ void main() {
       await t.pumpWidget(const SizedBox());
       d.ajan?.dispose();
       // Görsel önbelleğinin kendi zamanlayıcıları bitsin.
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // EKRAN YÖNETİMİ (2026-11-29): Posbank 15" (1024×768) sipariş ekranı —
+  // ayarsız (bugünkü) ve "küçük ekran: 5 sütun, kompakt" ayarıyla.
+  const posbank = Size(1024, 768);
+  final ekranAyari = {
+    'masa_sekme_sirasi': 'durum_once',
+    'ekran_duzeni': {
+      'turler': {
+        'telefon': {'sutun': 0, 'boyut': 'oto', 'gorsel': 'oto'},
+        'kucuk': {'sutun': 5, 'boyut': 'komp', 'gorsel': 'oto'},
+        'orta': {'sutun': 0, 'boyut': 'oto', 'gorsel': 'oto'},
+        'genis': {'sutun': 0, 'boyut': 'oto', 'gorsel': 'oto'},
+      },
+      'sinirlar': {
+        'telefon': {'min': 0, 'max': 639},
+        'kucuk': {'min': 640, 'max': 1279},
+        'orta': {'min': 1280, 'max': 1535},
+        'genis': {'min': 1536, 'max': null},
+      },
+    },
+  };
+  for (final (ad, ayarli) in [('once', false), ('sonra', true)]) {
+    testWidgets('ekran-duzeni posbank $ad', (t) async {
+      await _boyut(t, posbank);
+      final d = await _durum(oturumDegis: {if (ayarli) 'ayarlar': ekranAyari});
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const AdisyonEkrani(adisyonId: 300)));
+      await _bekle(t);
+      await _yaz(t, '10-ekran-duzeni-posbank-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // Masalar › Şahıslar: web ile aynı kişi kartı.
+  for (final (ad, boyut) in [('tablet', tablet), ('posbank', posbank), ('telefon', telefon)]) {
+    testWidgets('ekran-duzeni sahislar $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum();
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: MasaPanosu())));
+      await _bekle(t);
+      await t.tap(find.text('Şahıslar').first);
+      await _bekle(t);
+      await _yaz(t, '11-sahislar-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
