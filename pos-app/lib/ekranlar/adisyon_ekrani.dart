@@ -1054,7 +1054,14 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     final duz = kategoriler.every((c) => c.ustId == null);
     final anaKategoriler = duz ? kategoriler : kategoriler.where((c) => c.ustId == null).toList();
     final altKategoriler = duz || _ana == 0 ? const <Kategori>[] : kategoriler.where((c) => c.ustId == _ana).toList();
-    final gorselli = _o.eklenti('adisyon_gorselli');
+    // Ekran yönetimi (2026-11-29): bu ekran türü için ayar varsa o geçer.
+    final tur = _o.ekranTuru(g);
+    final gorselli = switch (tur?.gorsel) {
+      'goster' => true,
+      'gizle' => false,
+      _ => _o.eklenti('adisyon_gorselli'),
+    };
+    final boyut = (tur == null || tur.boyut == 'oto') ? null : tur.boyut;
 
     var urunler = k?.urunler ?? const <Urun>[];
     if (_alt != 0) {
@@ -1126,9 +1133,11 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
       const SizedBox(height: 8),
       Expanded(
         child: LayoutBuilder(builder: (context, kutu) {
-          final sutun = gorselli
-              ? (g >= 1536 ? 5 : (g >= 640 ? 4 : 3))
-              : (g >= 1536 ? 8 : (g >= 1280 ? 6 : (g >= 768 ? 5 : (g >= 640 ? 4 : 3))));
+          final sutun = (tur != null && tur.sutun > 0)
+              ? tur.sutun
+              : gorselli
+                  ? (g >= 1536 ? 5 : (g >= 640 ? 4 : 3))
+                  : (g >= 1536 ? 8 : (g >= 1280 ? 6 : (g >= 768 ? 5 : (g >= 640 ? 4 : 3))));
           const bosluk = 8.0;
           final hucre = (kutu.maxWidth - 24 - bosluk * (sutun - 1)) / sutun;
           if (k == null) {
@@ -1157,7 +1166,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
               crossAxisCount: sutun,
               mainAxisSpacing: bosluk,
               crossAxisSpacing: bosluk,
-              mainAxisExtent: !gorselli ? hucre : (hucre < 190 ? hucre + 92 : _UrunKarti.bantYuksekligi(hucre) + 46),
+              mainAxisExtent: _UrunKarti.yukseklik(hucre, gorselli: gorselli, boyut: boyut),
             ),
             itemCount: urunler.length,
             itemBuilder: (_, i) {
@@ -1166,6 +1175,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
                 urun: u,
                 kanal: a.kanal,
                 gorselli: gorselli,
+                boyut: boyut,
                 bekleyen: _rozet[u.id] ?? 0,
                 kategoriRengi: renkler[u.kategoriId],
                 bas: () => _urunDokun(u),
@@ -2110,10 +2120,14 @@ class _UrunKarti extends StatelessWidget {
     required this.bekleyen,
     required this.bas,
     this.kategoriRengi,
+    this.boyut,
   });
   final Urun urun;
   final String kanal;
   final bool gorselli;
+
+  /// Ekran yönetimi kart boyutu: null (otomatik) | komp | normal | buyuk.
+  final String? boyut;
   final int bekleyen;
   final String? kategoriRengi;
   final VoidCallback bas;
@@ -2121,6 +2135,25 @@ class _UrunKarti extends StatelessWidget {
   /// Web ölçüsü: telefonda (dar kart) kare görsel; geniş kartta görsel
   /// bandı yatay (1280 px tablette ≈ 205×76).
   static double bantYuksekligi(double genislik) => genislik < 190 ? genislik : (genislik * .37).clamp(72, 120);
+
+  /// Ekran yönetimi oranları — web (app.css "EKRAN YÖNETİMİ") ile aynı:
+  /// kompakt bant 2:1, normal 8:5; görselsiz kart 10:7 / 20:17 / kare.
+  static double _bant(double genislik, String? boyut) => switch (boyut) {
+        'komp' => (genislik * .5).roundToDouble(),
+        'normal' => (genislik * .62).roundToDouble(),
+        _ => bantYuksekligi(genislik),
+      };
+
+  static double yukseklik(double hucre, {required bool gorselli, String? boyut}) {
+    if (!gorselli) {
+      return switch (boyut) { 'komp' => hucre * .7, 'normal' => hucre * .85, _ => hucre };
+    }
+    return switch (boyut) {
+      'komp' => _bant(hucre, boyut) + 50,
+      'normal' => _bant(hucre, boyut) + 58,
+      _ => hucre < 190 ? hucre + 92 : bantYuksekligi(hucre) + 46,
+    };
+  }
 
   Color? get _renk {
     final r = kategoriRengi;
@@ -2172,11 +2205,15 @@ class _UrunKarti extends StatelessWidget {
           );
       icerik = LayoutBuilder(builder: (context, kutu) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
-          height: bantYuksekligi(kutu.maxWidth),
+          height: _bant(kutu.maxWidth, boyut),
           child: Stack(fit: StackFit.expand, children: [
             Container(color: Renk.ic.withValues(alpha: .7)),
             if (gorsel == null)
               monogram(20)
+            else if (boyut == 'komp')
+              // Kompakt kartta bulanık zemin kopyası çizilmez: eski cihazda
+              // (Windows 7 Posbank) kaydırma hızı için kart başına tek görsel.
+              resim(BoxFit.contain)
             else ...[
               // Bulanık zemin: aynı görsel 16 px'e küçük çözülüp gerilir — GPU
               // bulanıklığı (ImageFiltered) ve saydamlık katmanı yok; ürün
@@ -2206,8 +2243,20 @@ class _UrunKarti extends StatelessWidget {
         Expanded(
           child: Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: boyut == 'komp' ? const EdgeInsets.symmetric(horizontal: 8, vertical: 5) : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: LayoutBuilder(builder: (context, k) {
+              // Ekran yönetimi kompakt / normal: ad üstte, fiyat altta, küçük punto.
+              if (boyut == 'komp' || boyut == 'normal') {
+                final komp = boyut == 'komp';
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  UrunAdi(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: komp ? 13 : 14, fontWeight: FontWeight.w700, height: 1.15)),
+                  SizedBox(height: komp ? 1 : 3),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(u.fiyatEtiketi(kanal), style: TextStyle(fontSize: komp ? 13.5 : 15, fontWeight: FontWeight.w800, color: Renk.marka)),
+                  ),
+                ]);
+              }
               final dar = k.maxWidth < 170;
               final fiyat = Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.sell_outlined, size: dar ? 15 : 14, color: Renk.marka.withValues(alpha: .7)),
@@ -2244,7 +2293,7 @@ class _UrunKarti extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              UrunAdi(u.ad, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.15)),
+              UrunAdi(u.ad, maxLines: boyut == 'komp' ? 2 : 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: boyut == 'komp' ? 14 : 16, fontWeight: FontWeight.w700, height: 1.15)),
               const SizedBox(height: 4),
               Text(u.fiyatEtiketi(kanal), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.basari)),
               if (!u.mevcut) Text('TÜKENDİ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Renk.hata)),
