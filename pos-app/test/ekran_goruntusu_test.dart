@@ -11,6 +11,7 @@ import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
@@ -938,6 +939,56 @@ void main() {
       await t.tap(find.textContaining('Siparişler').first);
       await _bekle(t);
       await _yaz(t, '14-tezgah-siparisler-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('hizli-satis $ad', (t) async {
+      await _boyut(t, boyut);
+      Map<String, dynamic> u(int id, String ad, int kat, int fiyat, {bool tartili = false, String? barkod}) => {
+            'id': id, 'ad': ad, 'kategori_id': kat, 'fiyat_minor': fiyat, 'barkod': barkod, 'kod': null, 'birim': tartili ? 'kg' : 'adet',
+            'tartili': tartili, 'kdv': 1, 'gorsel': null, 'stok_takip': true, 'stok': 12, 'satista': true,
+          };
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'market', 'akis': 'hizli_satis'},
+      }, ek: {
+        '/api/v1/hizli-satis/ayarlar': jsonEncode({
+          'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
+          'veresiye': true, 'fiyat_degistir': false, 'kampanya_var': false,
+          'daralar': [{'ad': 'Poşet', 'gram': 5, 'urun_id': null}, {'ad': 'Kasa', 'gram': 300, 'urun_id': null}],
+        }),
+        '/api/v1/hizli-satis/katalog': jsonEncode({
+          'kategoriler': [{'id': 1, 'ad': 'Meyve Sebze', 'adet': 3}, {'id': 2, 'ad': 'Süt Ürünleri', 'adet': 2}, {'id': 3, 'ad': 'Atıştırmalık', 'adet': 1}],
+          'urunler': [
+            u(1, 'Domates', 1, 3490, tartili: true), u(2, 'Salatalık', 1, 2990, tartili: true), u(3, 'Muz (Yerli)', 1, 6990, tartili: true),
+            u(4, 'Sütaş Süt 1 L', 2, 4250, barkod: '8690000000011'), u(5, 'Beyaz Peynir 500 g', 2, 18900), u(6, 'Ülker Çikolatalı Gofret', 3, 1250, barkod: '8690000000028'),
+          ],
+          'hizli': [1, 4, 6, 5],
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: HizliSatisEkrani())));
+      await _bekle(t);
+      // Barkodla süt (2 adet), dokunarak gofret.
+      await t.enterText(find.byType(TextField).first, '2*8690000000011');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await _bekle(t);
+      await t.tap(find.text('Ülker Çikolatalı Gofret').first);
+      await _bekle(t);
+      // Tartılı ürün: pencere.
+      await t.tap(find.text('Domates').first);
+      await _bekle(t);
+      await t.enterText(find.byType(TextField).last, '1,250');
+      await t.tap(find.text('Poşet 5 g'));
+      await _bekle(t);
+      await _yaz(t, '15-hizli-tarti-$ad');
+      await t.tap(find.text('Sepete ekle').last);
+      await _bekle(t);
+      await _yaz(t, '15-hizli-$ad');
       await t.pumpWidget(const SizedBox());
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

@@ -91,6 +91,9 @@ void main() {
     // Self kafe: kasa/sipariş cihazı tezgâhla açılır, barista cihazı barista ile.
     expect(ekranlariHesapla(o({'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true}, 'kasa')).first, PosEkrani.tezgah);
     expect(ekranlariHesapla(o({'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true}, 'barista')).first, PosEkrani.barista);
+    // Market / manav: hızlı satış; restoran listesinde hiç yok.
+    expect(ekranlariHesapla(o({'tur': 'market', 'akis': 'hizli_satis'}, 'kasa')).first, PosEkrani.hizliSatis);
+    expect(ekranlariHesapla(o(null, 'kasa')).contains(PosEkrani.hizliSatis), isFalse);
   });
 
   test('kapalı eklentinin ekranı açılmaz', () {

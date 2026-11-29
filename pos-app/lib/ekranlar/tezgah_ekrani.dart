@@ -344,7 +344,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor) return;
     int? alinan;
     if (yontem == 'cash') {
-      final r = await _nakitPenceresi(context, s.toplam);
+      final r = await nakitPenceresi(context, s.toplam);
       if (r == null) return;
       alinan = r > 0 ? r : null;
     }
@@ -729,7 +729,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 /* ═════════════ Nakit penceresi ═════════════ */
 
 /// Dönen: alınan tutar (kuruş); 0 = tam tutar / girilmedi; null = vazgeç.
-Future<int?> _nakitPenceresi(BuildContext context, int toplam) {
+Future<int?> nakitPenceresi(BuildContext context, int toplam) {
   final c = TextEditingController();
   int alinan() => ((double.tryParse(c.text.replaceAll(',', '.').trim()) ?? 0) * 100).round();
   final t = toplam / 100;

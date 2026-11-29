@@ -14,6 +14,7 @@ import 'gorevler_ekrani.dart';
 import 'giderler_ekrani.dart';
 import 'guncelleme.dart';
 import 'gun_sonu_ekrani.dart';
+import 'hizli_satis_ekrani.dart';
 import 'kasa_ekrani.dart';
 import 'kasa_kapanisi.dart';
 import 'kds_ekrani.dart';
@@ -38,6 +39,9 @@ enum PosEkrani {
   /// KAFE TEZGÂHI (2026-11-29): yalnız işletme türü self servis kafe olan
   /// işletmede (isletme_turu.tezgah) — diğerlerinde hiç görünmez.
   tezgah('tezgah', 'Tezgâh', 'Kafe tezgâhı', Icons.storefront_outlined, '/panel/tezgah', izin: null),
+  /// HIZLI SATIŞ (2026-11-29): market / manav / bakkal — yalnız işletme
+  /// türünün akışı hizli_satis ise.
+  hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.point_of_sale_rounded, '/panel/hizli-satis', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
   masalar('tables', 'Masalar', 'Masalar', Icons.qr_code_2_rounded, '/panel/masalar', izin: 'tables.view'),
@@ -97,8 +101,13 @@ const _cekmeceGizli = {'inventory', 'wifi', 'discounts', 'catalog', 'runner', 'b
 PosEkrani anaEkran(Oturum o) {
   // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
   if (o.tezgahTuru && tezgahYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.tezgah;
+  // Market / manav: satış cihazı hızlı satışla açılır (web acilis_ekrani).
+  if (o.hizliSatisTuru && hizliSatisYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.hizliSatis;
   return _istasyonEkrani(o);
 }
+
+/// Web HizliSatisController::kapi ile aynı: satış yapan tahsil eder.
+bool hizliSatisYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create');
 
 /// Web TezgahController::kapi ile aynı: ödeme alan, sipariş giren ya da hazırlayan.
 bool tezgahYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create') || o.yetki('kds.view');
@@ -115,6 +124,7 @@ PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
   if (e == PosEkrani.tezgah) return o.tezgahTuru && tezgahYetkisi(o);
+  if (e == PosEkrani.hizliSatis) return o.hizliSatisTuru && hizliSatisYetkisi(o);
   if (e.izin != null && !o.yetki(e.izin!)) return false;
   final ist = o.istasyonlar;
   if (e.istasyonlar.isNotEmpty && ist.isNotEmpty && !e.istasyonlar.any(ist.contains)) return false;
@@ -427,6 +437,7 @@ class _KabukState extends State<Kabuk> {
 
   Widget _govde(PosEkrani e) => switch (e) {
         PosEkrani.tezgah => const TezgahEkrani(),
+        PosEkrani.hizliSatis => const HizliSatisEkrani(),
         PosEkrani.siparis => const MasaPanosu(),
         PosEkrani.kasa => const KasaEkrani(),
         PosEkrani.masalar => const MasalarEkrani(),
