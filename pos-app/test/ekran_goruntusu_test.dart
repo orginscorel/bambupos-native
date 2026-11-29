@@ -838,7 +838,7 @@ void main() {
     });
   }
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank)]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
@@ -846,7 +846,7 @@ void main() {
       final d = await _durum(oturumDegis: {
         'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
       }, ek: {
-        '/api/v1/online/durum': onlineDurumu(),
+        '/api/v1/online/durum': ad == 'yenisiz' ? onlineDurumu().replaceAll('"durum":"yeni"', '"durum":"kabul"') : onlineDurumu(),
         '/api/v1/online/urunler': jsonEncode({'urunler': [
           {'id': 11, 'ad': 'Izgara Köfte', 'varyantlar': []},
           {'id': 12, 'ad': 'Ayran', 'varyantlar': []},
@@ -857,7 +857,12 @@ void main() {
       File('$_dizin/iz-online.png').writeAsStringSync('adim 2\n', mode: FileMode.append, flush: true);
       await t.pumpWidget(_uygulama(d, const Kabuk()));
       File('$_dizin/iz-online.png').writeAsStringSync('adim 3\n', mode: FileMode.append, flush: true);
-      await _bekle(t);
+      for (var i = 0; i < 12; i++) {
+        File('$_dizin/iz-online.png').writeAsStringSync('r$i\n', mode: FileMode.append, flush: true);
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        File('$_dizin/iz-online.png').writeAsStringSync('p$i\n', mode: FileMode.append, flush: true);
+        await t.pump(const Duration(milliseconds: 50));
+      }
       File('$_dizin/iz-online.png').writeAsStringSync('adim 4\n', mode: FileMode.append, flush: true);
       await _bekle(t);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 5\n', mode: FileMode.append, flush: true);
