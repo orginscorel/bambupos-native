@@ -405,12 +405,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             ]),
           ),
         ),
-        Text('Sıradaki #$_siradaki', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
-        const SizedBox(width: 10),
+        if (MediaQuery.sizeOf(context).width >= 600) ...[
+          Text('Sıradaki #$_siradaki', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
+          const SizedBox(width: 10),
+        ],
+        const SizedBox(width: 6),
         FilledButton.icon(
           onPressed: () => _siparislerCekmecesi(),
           icon: const Icon(Icons.receipt_long_outlined, size: 18),
-          label: Text(hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}'),
+          label: Text(MediaQuery.sizeOf(context).width < 600
+              ? (hazir > 0 ? '$hazir hazır' : 'Siparişler')
+              : (hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}')),
         ),
       ]),
     );

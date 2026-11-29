@@ -941,7 +941,7 @@ void main() {
         }
       }
       await _yaz(t, '14-tezgah-$ad');
-      await t.tap(find.textContaining('Siparişler').first);
+      await t.tap(find.byIcon(Icons.receipt_long_outlined).first);
       await _bekle(t);
       await _yaz(t, '14-tezgah-siparisler-$ad');
       await t.pumpWidget(const SizedBox());
