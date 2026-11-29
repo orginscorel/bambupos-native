@@ -840,7 +840,7 @@ void main() {
     });
   }
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank), ('k3', posbank)]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank), ('k3', posbank), ('k4', posbank), ('k5', posbank)]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
@@ -850,8 +850,11 @@ void main() {
       OnlineMerkezi.baslatDene = ad != 'k3';
       OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final cihaz = Map<String, dynamic>.from(ham['cihaz'] as Map)..['istasyon'] = 'order_entry';
       final d = await _durum(oturumDegis: {
-        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
+        if (ad != 'k5') 'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
+        if (ad == 'k4' || ad == 'k5') 'cihaz': cihaz,
+        if (ad == 'k4' || ad == 'k5') 'yetkiler': [...(ham['yetkiler'] as List), 'payments.take'],
       }, ek: {
         '/api/v1/online/durum': ad == 'k1' ? '{"ozellik":{"online":false,"cagri":false,"kurye":false}}' : ad == 'yenisiz' ? onlineDurumu().replaceAll('"durum":"yeni"', '"durum":"kabul"') : onlineDurumu(),
         '/api/v1/online/urunler': jsonEncode({'urunler': [
