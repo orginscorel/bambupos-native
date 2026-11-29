@@ -801,4 +801,85 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
   }
+
+  String onlineDurumu() {
+    Map<String, dynamic> kalem(String ad, int adet, int birim, {List<String> sec = const [], String? not}) =>
+        {'ad': ad, 'adet': adet, 'birim_minor': birim, 'secenekler': sec, 'secenek_minor': 0, 'not': not};
+    Map<String, dynamic> sip(int id, String durum, String platform, String renk, String kod, String musteri,
+            {String kurye = 'platform', Map<String, dynamic>? kuryeAt, int? kalan, int dk = 4, List<Map<String, dynamic>>? es}) =>
+        {
+          'id': id, 'platform': platform, 'platform_ad': platform, 'renk': renk, 'kod': kod, 'durum': durum, 'durum_ad': durum,
+          'musteri': musteri, 'tel': '0532 *** 45 67', 'adres': 'Atatürk Cd. No:12 D:4, Kadıköy', 'tarif': 'Eczanenin üstü',
+          'lat': null, 'lng': null, 'toplam_minor': 68500, 'indirim_minor': 0, 'odeme': 'kapida_nakit', 'odeme_ad': 'Kapıda nakit',
+          'kurye_tipi': kurye, 'kurye': kuryeAt, 'not': id == 901 ? 'Zili çalmayın, bebek uyuyor' : null, 'saat': '19:42', 'dakika': dk,
+          'hazirlik_dk': 20, 'kalan_dk': kalan, 'test': false, 'hata': null, 'order_id': id, 'red_nedeni': null,
+          'kalemler': [kalem('Izgara Köfte', 2, 24000, sec: ['Acılı', 'Ekstra pilav']), kalem('Ayran', 2, 4500), kalem('Künefe', 1, 11500, not: 'Az şerbet')],
+          'eslesmeler': ?es,
+        };
+    return jsonEncode({
+      'ozellik': {'online': true, 'cagri': false, 'kurye': true},
+      'ayar': {'ses': true, 'cagri_ses': true},
+      'yetki': {'islem': true, 'yonet': false, 'kurye_ata': true},
+      'siparisler': [
+        sip(901, 'yeni', 'Yemeksepeti', '#EA004B', 'YS-4821', 'Elif Kaya', kurye: 'restoran', es: [
+          {'ad': 'Izgara Köfte', 'product_id': 11, 'variant_id': null},
+          {'ad': 'Ayran', 'product_id': 12, 'variant_id': null},
+          {'ad': 'Künefe', 'product_id': null, 'variant_id': null},
+        ]),
+        sip(902, 'kabul', 'Trendyol Yemek', '#F27A1A', 'TY-1190', 'Mert Demir', kurye: 'restoran', kuryeAt: {'id': 3, 'ad': 'Kurye Ali'}, kalan: 12, dk: 9),
+        sip(903, 'hazir', 'Getir', '#5D3EBC', 'GT-7702', 'Zeynep Ak', kalan: -3, dk: 27),
+      ],
+      'kuryeler': [{'id': 3, 'ad': 'Kurye Ali'}, {'id': 4, 'ad': 'Kurye Veli'}],
+      'kurye_bildirimleri': [
+        {'id': 51, 'tur': 'ulasilamiyor', 'not': 'Kapıyı açan yok', 'kurye': 'Kurye Ali', 'saat': '19:51', 'siparis': 'Mert Demir'},
+      ],
+    });
+  }
+
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('online-siparis $ad', (t) async {
+      await _boyut(t, boyut);
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final d = await _durum(oturumDegis: {
+        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
+      }, ek: {
+        '/api/v1/online/durum': onlineDurumu(),
+        '/api/v1/online/urunler': jsonEncode({'urunler': [
+          {'id': 11, 'ad': 'Izgara Köfte', 'varyantlar': []},
+          {'id': 12, 'ad': 'Ayran', 'varyantlar': []},
+          {'id': 13, 'ad': 'Künefe', 'varyantlar': []},
+        ]}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Kabuk()));
+      await _bekle(t);
+      await _bekle(t);
+      expect(find.text('Yeni sipariş'), findsOneWidget);
+      await _yaz(t, '13-online-yeni-$ad');
+      await t.tap(find.text('Sonra'));
+      await _bekle(t);
+      await _yaz(t, '13-online-serit-$ad');
+      await t.tap(find.text('Online').last);
+      await _bekle(t);
+      await t.tap(find.textContaining('Aktif').last);
+      await _bekle(t);
+      await _yaz(t, '13-online-cekmece-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // Eklenti anahtarı yok / kapalı → online sistemi hiç başlamaz (mevcut işletmeler aynen).
+  testWidgets('online: eklenti kapalıyken kapalı', (t) async {
+    final d = await _durum();
+    await t.runAsync(d.oturumuYenile);
+    expect(onlineAcik(d.oturum!), isFalse);
+    final d2 = await _durum(oturumDegis: {'eklentiler': {'kurye_takip': true}});
+    await t.runAsync(d2.oturumuYenile);
+    expect(onlineAcik(d2.oturum!), isTrue);
+    d.ajan?.dispose();
+    d2.ajan?.dispose();
+  });
 }

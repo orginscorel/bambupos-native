@@ -6,6 +6,7 @@ import '../app/hareket.dart';
 import '../core/ajan.dart';
 import '../core/api.dart';
 import '../core/modeller.dart';
+import '../core/online_merkezi.dart';
 import 'cerceve.dart';
 import 'borclar_ekrani.dart';
 import 'gecmis_ekrani.dart';
@@ -24,6 +25,7 @@ import 'raporlar_ekrani.dart';
 import 'self_ekrani.dart';
 import 'teslimat_ekrani.dart';
 import 'usb_cihazlar.dart';
+import 'online_siparis.dart';
 import 'ortak.dart';
 
 /// Panelin OPERASYON ekranları — web resources/js/config/navigation.ts ile
@@ -123,6 +125,10 @@ List<PosEkrani> cekmeceEkranlari(Oturum o) => PosEkrani.values
         (!_cekmeceGizli.contains(e.anahtar) || (e.anahtar == 'tasks' && o.istasyon == 'kasa')))
     .toList();
 
+/// Online sipariş / çağrı / kurye eklentilerinden biri AÇIK mı (varsayılan
+/// kapalı: liste gelmezse ya da anahtar yoksa hiçbir şey değişmez).
+bool onlineAcik(Oturum o) => OnlineMerkezi.eklentiler.any((k) => o.eklenti(k, varsayilan: false));
+
 /// Başka bir ekrandan (ör. adisyon "Kasaya git") kabuğa ekran değiştirme isteği.
 final ekranIstegi = ValueNotifier<PosEkrani?>(null);
 
@@ -178,6 +184,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     ],
     // Uygulamanın kendi sürümü; dokununca sürüm notları (uygulama + panel).
     surum: durum.surum,
+    ek: onlineAcik(o) ? OnlineDugmesi(merkez: durum.online) : null,
   );
 }
 
@@ -330,6 +337,15 @@ class _KabukState extends State<Kabuk> {
 
   late final _bildirim = context.durum.bildirim;
   late final _senkron = context.durum.senkron;
+  late final _online = context.durum.online;
+
+  /// Eklentiler oturum yenilemesiyle açılıp kapanabilir: kare sonunda eşitle.
+  void _onlineEsitle() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final o = mounted ? context.durum.oturum : null;
+      _online.ayarla(o != null && onlineAcik(o));
+    });
+  }
 
   @override
   void initState() {
@@ -339,6 +355,7 @@ class _KabukState extends State<Kabuk> {
       ..adresAc = _adresAc
       ..baslat();
     _senkron.baslat();
+    _onlineEsitle();
   }
 
   /// Bildirimin adresi bir POS ekranıysa oraya geç (açık adisyonu kapatarak).
@@ -357,6 +374,7 @@ class _KabukState extends State<Kabuk> {
       ..adresAc = null
       ..durdur();
     _senkron.durdur();
+    _online.durdur();
     super.dispose();
   }
 
@@ -371,6 +389,9 @@ class _KabukState extends State<Kabuk> {
         final ekranlar = ekranlariHesapla(o);
         final ekran = ekranlar.contains(_secili) ? _secili! : ekranlar.first;
         final sube = (o.seritKimlik['sube'] as String?) ?? o.sube;
+        final online = onlineAcik(o);
+        if (online != _online.calisiyor) _onlineEsitle();
+        final govde = EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran));
 
         return Scaffold(
           appBar: UstCubuk(
@@ -383,7 +404,7 @@ class _KabukState extends State<Kabuk> {
           body: Column(children: [
             const GuncellemeSeridi(),
             if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
-            Expanded(child: EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran))),
+            Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
           ]),
         );
       },
