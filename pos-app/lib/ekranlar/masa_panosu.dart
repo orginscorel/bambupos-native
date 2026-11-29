@@ -789,7 +789,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 215,
-          mainAxisExtent: 172 + (_birlestirModu ? 38 : 0),
+          mainAxisExtent: 204 + (_birlestirModu ? 38 : 0),
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
         ),
