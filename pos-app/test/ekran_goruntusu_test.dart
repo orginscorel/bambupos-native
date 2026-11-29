@@ -13,6 +13,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
+import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
@@ -999,5 +1000,37 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
+  }
+
+  // Takılma ayıklaması: online parçaları tek tek.
+  for (final v in ['A', 'B', 'C']) {
+    testWidgets('onl-dene $v', (t) async {
+      void iz(String x) => File('$_dizin/iz-dene-$v.png').writeAsStringSync('$x\n', mode: FileMode.append, flush: true);
+      await _boyut(t, posbank);
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final durumJ = v == 'B' ? onlineDurumu().replaceAll('"kurye_bildirimleri":[{', '"kurye_bildirimleri":[],"x":[{') : onlineDurumu();
+      final d = await _durum(oturumDegis: {
+        'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true},
+      }, ek: {'/api/v1/online/durum': durumJ});
+      await t.runAsync(d.oturumuYenile);
+      iz('oturum');
+      final m = d.online;
+      await t.pumpWidget(_uygulama(d, v == 'C' ? Scaffold(body: OnlineKatmani(merkez: m, child: Center(child: OnlineDugmesi(merkez: m)))) : const Scaffold(body: SizedBox())));
+      iz('cizildi');
+      m.ayarla(true);
+      iz('ayarla');
+      for (var i = 0; i < 8; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        iz('r$i veri=${m.veri != null}');
+        await t.pump(const Duration(milliseconds: 50));
+        iz('p$i');
+      }
+      m.durdur();
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+      iz('bitti');
+    }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 3)));
   }
 }
