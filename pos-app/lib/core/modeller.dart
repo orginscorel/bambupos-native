@@ -31,6 +31,17 @@ class Oturum {
   /// Personel başka bir cihazda PIN girdiği için bu cihazdan düştü (1.2.44).
   bool get baskaCihazdaGirdi => !operatorVar && ham['operator_dusme'] == 'baska_cihaz';
   String get operatorAd => _metin(_operator?['name']) ?? '';
+  int get operatorId => tamSayi(_operator?['id']);
+
+  /// İŞLETME TÜRÜ (sunucu IsletmeTuru::apiPaketi). Bilinmiyorsa (eski
+  /// sunucu / alan yok) restoran akışı — bugünkü davranış aynen.
+  Json get isletmeTuru => _json(ham['isletme_turu']);
+
+  /// Self servis kafe tezgâhı (yalnız 'tezgah' => true gelirse).
+  bool get tezgahTuru => isletmeTuru['tezgah'] == true;
+
+  /// Market / manav / bakkal hızlı satış akışı.
+  bool get hizliSatisTuru => isletmeTuru['akis'] == 'hizli_satis';
   String get operatorRol => _metin(_operator?['rol']) ?? '';
 
   late final Set<String> yetkiler =

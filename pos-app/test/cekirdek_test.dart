@@ -77,6 +77,22 @@ void main() {
     expect(ekranlariHesapla(oturum('komi', ['kds.deliver', 'payments.take'], para: false)), [PosEkrani.komi]);
   });
 
+  test('self kafe: tezgâh yalnız isletme_turu.tezgah ile açılır', () {
+    Oturum o(Map<String, dynamic>? tur, String istasyon) => Oturum({
+          'cihaz': {'id': 1, 'istasyon': istasyon, 'para': true},
+          'operator': {'id': 5, 'name': 'Ali'},
+          'yetkiler': ['orders.view', 'orders.create', 'payments.take', 'kds.view'],
+          'eklentiler': {'shifts': false},
+          'isletme_turu': ?tur,
+        });
+    // Restoran / alan yok: tezgâh hiç yok, ana ekran aynen.
+    expect(ekranlariHesapla(o(null, 'kasa')).contains(PosEkrani.tezgah), isFalse);
+    expect(ekranlariHesapla(o({'tur': 'restoran', 'akis': 'adisyon'}, 'kasa')).first, PosEkrani.kasa);
+    // Self kafe: kasa/sipariş cihazı tezgâhla açılır, barista cihazı barista ile.
+    expect(ekranlariHesapla(o({'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true}, 'kasa')).first, PosEkrani.tezgah);
+    expect(ekranlariHesapla(o({'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true}, 'barista')).first, PosEkrani.barista);
+  });
+
   test('kapalı eklentinin ekranı açılmaz', () {
     final o = Oturum({
       'cihaz': {'id': 1, 'istasyon': 'order_entry', 'para': true},

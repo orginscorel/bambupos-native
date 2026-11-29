@@ -18,6 +18,7 @@ import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -882,4 +883,48 @@ void main() {
     d.ajan?.dispose();
     d2.ajan?.dispose();
   });
+
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+    testWidgets('tezgah $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/tezgah/ayarlar': jsonEncode({
+          'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
+          'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+        }),
+        '/api/v1/tezgah/aktif': jsonEncode({
+          'siradaki_no': 42,
+          'siparisler': [
+            {'id': 1, 'no': 41, 'baslik': 'Sipariş #41 · Elif', 'musteri': 'Elif', 'not': null, 'durum': 'hazir', 'odendi': true, 'toplam_minor': 18500, 'saat': '09:12', 'dakika': 3,
+             'kalemler': [{'id': 1, 'ad': 'Caffè Latte', 'adet': 1, 'durum': 'ready', 'detay': 'Büyük · Yulaf sütü', 'not': 'Az sıcak'}]},
+            {'id': 2, 'no': 40, 'baslik': 'Sipariş #40', 'musteri': null, 'not': null, 'durum': 'hazirlaniyor', 'odendi': true, 'toplam_minor': 9000, 'saat': '09:10', 'dakika': 5,
+             'kalemler': [{'id': 2, 'ad': 'Americano', 'adet': 2, 'durum': 'pending', 'detay': null, 'not': null}]},
+          ],
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      // İlk iki ürünü sepete koy (seçeneksizse doğrudan eklenir).
+      final kartlar = find.byType(InkWell);
+      if (kartlar.evaluate().length > 3) {
+        await t.tap(kartlar.at(1), warnIfMissed: false);
+        await _bekle(t);
+        if (find.text('Vazgeç').evaluate().isNotEmpty) {
+          await t.tap(find.text('Vazgeç').last);
+          await _bekle(t);
+        }
+      }
+      await _yaz(t, '14-tezgah-$ad');
+      await t.tap(find.textContaining('Siparişler').first);
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-siparisler-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
 }

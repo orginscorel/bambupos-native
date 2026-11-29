@@ -24,6 +24,7 @@ import 'mesai_qr_ekrani.dart';
 import 'raporlar_ekrani.dart';
 import 'self_ekrani.dart';
 import 'teslimat_ekrani.dart';
+import 'tezgah_ekrani.dart';
 import 'usb_cihazlar.dart';
 import 'online_siparis.dart';
 import 'ortak.dart';
@@ -34,6 +35,9 @@ import 'ortak.dart';
 /// yok — onlar İşletme Yönetimi'nde (kullanıcı kararı 2026-10-26).
 /// Raporlar 2026-10-27'de sahip isteğiyle POS'a eklendi.
 enum PosEkrani {
+  /// KAFE TEZGÂHI (2026-11-29): yalnız işletme türü self servis kafe olan
+  /// işletmede (isletme_turu.tezgah) — diğerlerinde hiç görünmez.
+  tezgah('tezgah', 'Tezgâh', 'Kafe tezgâhı', Icons.storefront_outlined, '/panel/tezgah', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
   masalar('tables', 'Masalar', 'Masalar', Icons.qr_code_2_rounded, '/panel/masalar', izin: 'tables.view'),
@@ -90,7 +94,16 @@ enum PosEkrani {
 const _cekmeceGizli = {'inventory', 'wifi', 'discounts', 'catalog', 'runner', 'barista', 'kds', 'tables', 'staff', 'shifts', 'tasks', 'mesailer', 'settings', 'self'};
 
 /// Cihazın istasyonu → açılışta gelen ana ekran.
-PosEkrani anaEkran(Oturum o) => switch (o.istasyon) {
+PosEkrani anaEkran(Oturum o) {
+  // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
+  if (o.tezgahTuru && tezgahYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.tezgah;
+  return _istasyonEkrani(o);
+}
+
+/// Web TezgahController::kapi ile aynı: ödeme alan, sipariş giren ya da hazırlayan.
+bool tezgahYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create') || o.yetki('kds.view');
+
+PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
       'kasa' => PosEkrani.kasa,
       'kitchen' => PosEkrani.mutfak,
       'barista' => PosEkrani.barista,
@@ -101,6 +114,7 @@ PosEkrani anaEkran(Oturum o) => switch (o.istasyon) {
 
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
+  if (e == PosEkrani.tezgah) return o.tezgahTuru && tezgahYetkisi(o);
   if (e.izin != null && !o.yetki(e.izin!)) return false;
   final ist = o.istasyonlar;
   if (e.istasyonlar.isNotEmpty && ist.isNotEmpty && !e.istasyonlar.any(ist.contains)) return false;
@@ -412,6 +426,7 @@ class _KabukState extends State<Kabuk> {
   }
 
   Widget _govde(PosEkrani e) => switch (e) {
+        PosEkrani.tezgah => const TezgahEkrani(),
         PosEkrani.siparis => const MasaPanosu(),
         PosEkrani.kasa => const KasaEkrani(),
         PosEkrani.masalar => const MasalarEkrani(),
