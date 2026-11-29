@@ -845,6 +845,7 @@ void main() {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
       WidgetsBinding.instance.addPersistentFrameCallback((_) => File('$_dizin/iz-online.png').writeAsStringSync('  [kare]\n', mode: FileMode.append, flush: true));
+      OnlineMerkezi.sesDene = ad != 'yenisiz';
       OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {

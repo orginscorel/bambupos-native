@@ -151,8 +151,11 @@ class OnlineMerkezi extends ChangeNotifier {
     if (calan && _j(veri?['ayar'])['ses'] != false) _bip();
   }
 
+  static bool sesDene = true;
+
   void _bip() {
     izle?.call('bip');
+    if (!sesDene) return;
     if (sessiz) return;
     if (Platform.isWindows) {
       BildirimSesi.bip();
