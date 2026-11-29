@@ -427,11 +427,13 @@ class Urun {
   int get minAdet => tamSayi(ham['min_order_qty'], 1).clamp(1, 100);
   int get maxAdet => ham['max_order_qty'] == null ? 99 : tamSayi(ham['max_order_qty'], 99);
 
-  /// Web: kanal fiyatı (kiosk / paket–gel al / qr), yoksa indirimli ya da liste fiyatı.
+  /// Web: kanal fiyatı (kiosk / paket / qr), yoksa indirimli ya da liste fiyatı.
+  /// Gel-al (pickup, Self satış) sunucuda LİSTE fiyatıyla satılır
+  /// (OrderChannel::Pickup → null); paket fiyatı gösterilmez.
   int kanalFiyati(String kanal) {
     final alan = switch (kanal) {
       'kiosk' => 'kiosk_price_minor',
-      'package' || 'pickup' => 'package_price_minor',
+      'package' => 'package_price_minor',
       'qr' => 'qr_price_minor',
       _ => null,
     };
