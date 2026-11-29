@@ -2149,8 +2149,8 @@ class _UrunKarti extends StatelessWidget {
       return switch (boyut) { 'komp' => hucre * .7, 'normal' => hucre * .85, _ => hucre };
     }
     return switch (boyut) {
-      'komp' => _bant(hucre, boyut) + 50,
-      'normal' => _bant(hucre, boyut) + 58,
+      'komp' => _bant(hucre, boyut) + 64,
+      'normal' => _bant(hucre, boyut) + 74,
       _ => hucre < 190 ? hucre + 92 : bantYuksekligi(hucre) + 46,
     };
   }
@@ -2249,7 +2249,9 @@ class _UrunKarti extends StatelessWidget {
               if (boyut == 'komp' || boyut == 'normal') {
                 final komp = boyut == 'komp';
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  UrunAdi(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: komp ? 13 : 14, fontWeight: FontWeight.w700, height: 1.15)),
+                  Flexible(
+                    child: UrunAdi(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: komp ? 13 : 14, fontWeight: FontWeight.w700, height: 1.15)),
+                  ),
                   SizedBox(height: komp ? 1 : 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,

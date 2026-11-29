@@ -728,6 +728,8 @@ void main() {
       await t.runAsync(d.oturumuYenile);
       await t.pumpWidget(_uygulama(d, const Scaffold(body: MasaPanosu())));
       await _bekle(t);
+      await t.ensureVisible(find.text('Şahıslar').first);
+      await t.pump();
       await t.tap(find.text('Şahıslar').first);
       await _bekle(t);
       await _yaz(t, '11-sahislar-$ad');
