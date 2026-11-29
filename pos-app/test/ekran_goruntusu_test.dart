@@ -840,7 +840,7 @@ void main() {
   for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
-      debugPrint('ONLINE-ADIM 1');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
         'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
@@ -853,39 +853,39 @@ void main() {
         ]}),
       });
       await t.runAsync(d.oturumuYenile);
-      debugPrint('ONLINE-ADIM 2');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 2\n', mode: FileMode.append, flush: true);
       await t.pumpWidget(_uygulama(d, const Kabuk()));
-      debugPrint('ONLINE-ADIM 3');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 3\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      debugPrint('ONLINE-ADIM 4');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 4\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      debugPrint('ONLINE-ADIM 5');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 5\n', mode: FileMode.append, flush: true);
       expect(find.text('Yeni sipariş'), findsOneWidget);
       await _yaz(t, '13-online-yeni-$ad');
-      debugPrint('ONLINE-ADIM 6');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 6\n', mode: FileMode.append, flush: true);
       await t.tap(find.text('Sonra'));
-      debugPrint('ONLINE-ADIM 7');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 7\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      debugPrint('ONLINE-ADIM 8');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 8\n', mode: FileMode.append, flush: true);
       await _yaz(t, '13-online-serit-$ad');
-      debugPrint('ONLINE-ADIM 9');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 9\n', mode: FileMode.append, flush: true);
       await t.tap(find.text('Online').last);
-      debugPrint('ONLINE-ADIM 10');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 10\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      debugPrint('ONLINE-ADIM 11');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 11\n', mode: FileMode.append, flush: true);
       await t.tap(find.textContaining('Aktif').last);
-      debugPrint('ONLINE-ADIM 12');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 12\n', mode: FileMode.append, flush: true);
       await _bekle(t);
-      debugPrint('ONLINE-ADIM 13');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 13\n', mode: FileMode.append, flush: true);
       await _yaz(t, '13-online-cekmece-$ad');
-      debugPrint('ONLINE-ADIM 14');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 14\n', mode: FileMode.append, flush: true);
       await t.pumpWidget(const SizedBox());
-      debugPrint('ONLINE-ADIM 15');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 15\n', mode: FileMode.append, flush: true);
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      debugPrint('ONLINE-ADIM 16');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 16\n', mode: FileMode.append, flush: true);
       await t.pump(const Duration(seconds: 30));
-      debugPrint('ONLINE-ADIM 17');
+      File('$_dizin/iz-online.png').writeAsStringSync('adim 17\n', mode: FileMode.append, flush: true);
     }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 4)));
   }
 
