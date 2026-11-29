@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 Oturum _o(String istasyon, [Map<String, dynamic>? ayarlar]) => Oturum({
       'cihaz': {'istasyon': istasyon},
-      if (ayarlar != null) 'ayarlar': ayarlar,
+      'ayarlar': ?ayarlar,
     });
 
 void main() {
