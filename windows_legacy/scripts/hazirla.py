@@ -196,6 +196,18 @@ def null_aware_elemanlar(src: str) -> str:
             if s[i + 1:i + 2] in ('.', '?', '['):
                 continue  # ?. ?? ?[
             p = onceki_kod(s, m, i)
+            if p >= 0 and s[p] == ')' and _for_if_basligi(s, m, p):
+                # koleksiyon for/if başlığından sonra: [for (… ) ?x]
+                son = ust_seviye_virgul_sonu(s, m, i + 1)
+                ifade = s[i + 1:son].strip()
+                bosluk_son = son
+                while bosluk_son > i + 1 and s[bosluk_son - 1].isspace():
+                    bosluk_son -= 1
+                if not re.fullmatch(r'[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*', ifade):
+                    ifade = f'({ifade})'
+                sayac[0] += 1
+                ad = f'bbDeger{sayac[0]}'
+                return s[:i] + f'if ({ifade} case final {ad}?) {ad}' + s[bosluk_son:], True
             if p < 0 or s[p] not in '[{,:(':
                 continue
             if s[p] == '(':
@@ -240,6 +252,25 @@ def null_aware_elemanlar(src: str) -> str:
         if tur > 5000:
             raise HazirlikHatasi('null-aware dönüşümü sonlanmadı')
     return src
+
+
+def _for_if_basligi(s: str, m: list[bool], kapa: int) -> bool:
+    """s[kapa] == ')' bir koleksiyon `for (…)` / `if (…)` başlığını mı kapatıyor?"""
+    derin = 0
+    j = kapa
+    while j >= 0:
+        if m[j]:
+            if s[j] == ')':
+                derin += 1
+            elif s[j] == '(':
+                derin -= 1
+                if derin == 0:
+                    break
+        j -= 1
+    if j < 0:
+        return False
+    k = onceki_kod(s, m, j)
+    return k >= 2 and (s[k - 2:k + 1] == 'for' or s[k - 1:k + 1] == 'if') and not (s[k - 3:k - 2].isalnum() if k >= 3 else False)
 
 
 def _kapsayan_acan(s: str, m: list[bool], i: int) -> int:
