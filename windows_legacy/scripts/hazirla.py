@@ -507,6 +507,12 @@ YAMALAR += [
     ('lib/app/hareket.dart',
      "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n",
      ""),
+    # Windows 7 dokunmatik ekran: her cihazla sürükleme + kalın kaydırma
+    # çubuğu (bb_dokunma.dart). Uygulamanın kök MaterialApp'i.
+    ('lib/main.dart',
+     "MaterialApp(\n          navigatorKey: _gezgin,\n",
+     "MaterialApp(\n          navigatorKey: _gezgin,\n"
+     "          scrollBehavior: const BbKaydirma(),\n"),
     # Kanal artık BbLegacy.platform; eskiWindows burada kullanılmıyor.
     ('lib/ekranlar/guncelleme.dart',
      "import '../core/eski_windows.dart';\n",
@@ -515,6 +521,7 @@ YAMALAR += [
 
 IMPORT_EK = {
     'lib/ekranlar/guncelleme.dart': "import 'package:bambumpos_pos/bb_legacy.dart';\n",
+    'lib/main.dart': "import 'package:bambumpos_pos/bb_dokunma.dart';\n",
 }
 
 

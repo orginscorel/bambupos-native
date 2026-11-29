@@ -4,7 +4,9 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 
+import 'bb_dokunma.dart';
 import 'bb_legacy.dart';
 import 'core/baslangic_log.dart';
 import 'main.dart' as asil;
@@ -20,6 +22,9 @@ Future<void> main() async {
     BaslangicLog.hata('platform', e, s);
     return false;
   };
+  // Windows 7 dokunmatik: parmak fare olarak geliyor → dokunmaya çevir.
+  WidgetsFlutterBinding.ensureInitialized();
+  BbDokunma.kur();
   await asil.main();
   BaslangicLog.yaz('İlk ekran çizildi; uygulama çalışıyor');
 }
