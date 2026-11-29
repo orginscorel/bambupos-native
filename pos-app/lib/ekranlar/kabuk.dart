@@ -208,7 +208,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     ],
     // Uygulamanın kendi sürümü; dokununca sürüm notları (uygulama + panel).
     surum: durum.surum,
-    ek: onlineAcik(o) ? OnlineDugmesi(merkez: durum.online) : null,
+    ek: onlineAcik(o) && OnlineMerkezi.widgetDene ? OnlineDugmesi(merkez: durum.online) : null,
   );
 }
 
@@ -430,7 +430,7 @@ class _KabukState extends State<Kabuk> {
           body: Column(children: [
             const GuncellemeSeridi(),
             if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
-            Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
+            Expanded(child: online && OnlineMerkezi.widgetDene ? OnlineKatmani(merkez: _online, child: govde) : govde),
           ]),
         );
       },

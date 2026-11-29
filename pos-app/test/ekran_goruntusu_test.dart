@@ -840,18 +840,19 @@ void main() {
     });
   }
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank)]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860)), ('yenisiz', posbank), ('k1', posbank), ('k2', posbank)]) {
     testWidgets('online-siparis $ad', (t) async {
       await _boyut(t, boyut);
       File('$_dizin/iz-online.png').writeAsStringSync('adim 1\n', mode: FileMode.append, flush: true);
       WidgetsBinding.instance.addPersistentFrameCallback((_) => File('$_dizin/iz-online.png').writeAsStringSync('  [kare]\n', mode: FileMode.append, flush: true));
       OnlineMerkezi.sesDene = ad != 'yenisiz';
+      OnlineMerkezi.widgetDene = ad != 'k2';
       OnlineMerkezi.izle = (x) => File('$_dizin/iz-online.png').writeAsStringSync('  $x\n', mode: FileMode.append, flush: true);
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
         'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true, 'kurye_takip': true},
       }, ek: {
-        '/api/v1/online/durum': ad == 'yenisiz' ? onlineDurumu().replaceAll('"durum":"yeni"', '"durum":"kabul"') : onlineDurumu(),
+        '/api/v1/online/durum': ad == 'k1' ? '{"ozellik":{"online":false,"cagri":false,"kurye":false}}' : ad == 'yenisiz' ? onlineDurumu().replaceAll('"durum":"yeni"', '"durum":"kabul"') : onlineDurumu(),
         '/api/v1/online/urunler': jsonEncode({'urunler': [
           {'id': 11, 'ad': 'Izgara Köfte', 'varyantlar': []},
           {'id': 12, 'ad': 'Ayran', 'varyantlar': []},

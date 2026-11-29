@@ -152,6 +152,7 @@ class OnlineMerkezi extends ChangeNotifier {
   }
 
   static bool sesDene = true;
+  static bool widgetDene = true;
 
   void _bip() {
     izle?.call('bip');
