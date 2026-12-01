@@ -17,6 +17,7 @@ import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
 import 'ortak.dart';
+import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
 
 /// KASA — web /panel/kasa (Cashier.vue) birebiri. Şartname:
@@ -1076,6 +1077,14 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     if (s == null || !_indirimYetkisi) return;
     final d = _detay ?? Adisyon(s.ham);
     final degisti = await _penceredeyken(() => indirimPenceresi(context, d, manuel: _o.manuelIskonto));
+    if (degisti == true && mounted) await _degisimSonrasi();
+  }
+
+  Future<void> _sadakat() async {
+    final s = _secili;
+    if (s == null) return;
+    final d = _detay ?? Adisyon(s.ham);
+    final degisti = await _penceredeyken(() => sadakatPenceresi(context, d));
     if (degisti == true && mounted) await _degisimSonrasi();
   }
 
@@ -2772,6 +2781,10 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               oge('tasi', Icons.arrow_forward_rounded, 'Adisyonu başka masaya taşı', etkin: !_mesgul, key: const ValueKey('kasa-tasi')),
             if ((_detay?.acik ?? s.acik) && !s.selfMi && !_duzelt && _can('orders.merge_tables'))
               oge('birlestir', Icons.merge_rounded, 'Masayı birleştir', etkin: !_mesgul, key: const ValueKey('kasa-birlestir')),
+            // SADAKAT (2026-12-01): yalnız `loyalty` eklentisi açıkken; üye bağla /
+            // ödül kullan / puanla öde penceresi açılır.
+            if (sadakatGorunur(_o, _detay ?? Adisyon(s.ham)) && !_duzelt)
+              oge('sadakat', Icons.loyalty_outlined, 'Sadakat · üye / ödül', etkin: !_mesgul, key: const ValueKey('kasa-sadakat')),
             if (fis && s.odenen > 0) oge('fis', Icons.receipt_long_outlined, 'Ödeme fişi yazdır'),
             oge('yazici', Icons.print_outlined, 'Fiş yazıcısı · ${_yaziciAdi ?? 'seçilmedi'}'),
             // "Hesap fişini önizle" ve "İndirim / iskonto" buradan kaldırıldı
@@ -2791,6 +2804,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         _adisyonEkranindaAc('tasi');
       case 'birlestir':
         _adisyonEkranindaAc('birlestir');
+      case 'sadakat':
+        _sadakat();
       case 'fis':
         _fisYazdir('payment');
       case 'yazici':
