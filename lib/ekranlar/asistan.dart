@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/api.dart';
+import '../core/bicim.dart';
 import '../core/durum.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
