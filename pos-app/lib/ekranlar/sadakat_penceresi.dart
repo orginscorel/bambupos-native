@@ -39,6 +39,7 @@ class _SadakatState extends State<_Sadakat> {
   late Adisyon _a = widget.adisyon;
   Json? _uye; // bağlı üye
   Json? _bulunan; // aramada bulunan (henüz bağlanmamış)
+  List<Json> _onizleme = const []; // bu adisyon ödenince kart başına damga
   bool _yukleniyor = true;
   bool _mesgul = false;
   bool _degisti = false;
@@ -66,6 +67,7 @@ class _SadakatState extends State<_Sadakat> {
   }
 
   Json? _harita(dynamic v) => v is Map ? v.cast<String, dynamic>() : null;
+  List<Json> _liste(dynamic v) => (v is List ? v : const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
 
   Future<void> _yukle() async {
     try {
@@ -73,6 +75,7 @@ class _SadakatState extends State<_Sadakat> {
       if (!mounted) return;
       setState(() {
         _uye = _harita(r?['uye']);
+        _onizleme = _liste(r?['onizleme']);
         _yukleniyor = false;
       });
     } on ApiHata catch (e) {
@@ -119,6 +122,7 @@ class _SadakatState extends State<_Sadakat> {
     final u = _harita((r as Map)['uye']);
     setState(() {
       _uye = u;
+      _onizleme = _liste(r['onizleme']);
       _bulunan = null;
       _bulunamadi = false;
       _ara.clear();
@@ -157,7 +161,7 @@ class _SadakatState extends State<_Sadakat> {
     });
     final u = _harita(m['uygulanan']);
     final t = tamSayi(u?['tutar_minor']);
-    context.bildir2(baslik, u?['bicim'] == 'ikram' ? 'Ürün ikram edildi (${para(t)})' : '${para(t)} düşüldü');
+    context.bildir2(baslik, u?['bicim'] == 'ikram' ? 'Ürün ikram edildi (${para(t)})' : u?['bicim'] == 'indirim' ? 'Ürünlere indirim uygulandı (${para(t)})' : '${para(t)} düşüldü');
   }
 
   Future<void> _odulKullan(Json o) async {
@@ -165,7 +169,10 @@ class _SadakatState extends State<_Sadakat> {
       () => context.api.post('$_kok/adisyon/${_a.id}/odul', {'odul_id': tamSayi(o['id']), 'expected_version': _a.surum}),
       hata: 'Ödül kullanılamadı',
     );
-    if (mounted && r != null) _uygulandi(r, 'Ödül kullanıldı');
+    if (mounted && r != null) {
+      _uygulandi(r, 'Ödül kullanıldı');
+      _yukle();
+    }
   }
 
   Future<void> _puanlaOde() async {
@@ -374,6 +381,32 @@ class _SadakatState extends State<_Sadakat> {
     final puan = tamSayi(u['puan_minor']);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _uyeOzet(u),
+      // Bu adisyon hangi karta? Her kart kendi kuralıyla bakar (2026-12-01).
+      if (_onizleme.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: Renk.ic, borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('BU ADİSYON ÖDENİNCE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Renk.soluk)),
+            const SizedBox(height: 4),
+            for (final k in _onizleme)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Expanded(
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${k['kart']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      TextSpan(text: ' · ${k['neden']}', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+                    ])),
+                  ),
+                  Text(tamSayi(k['damga']) > 0 ? '+${tamSayi(k['damga'])} damga' : 'damga yok',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: tamSayi(k['damga']) > 0 ? Renk.basari : Renk.soluk)),
+                ]),
+              ),
+          ]),
+        ),
+      ],
       const SizedBox(height: 14),
       Row(children: [
         Icon(Icons.card_giftcard_rounded, size: 18, color: Renk.marka),
