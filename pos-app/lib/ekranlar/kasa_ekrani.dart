@@ -85,6 +85,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /* tahsilat — adisyon */
   AdisyonOzet? _secili;
   Adisyon? _detay;
+  /// SADAKAT ÜYESİ (2026-12-01): adisyona bağlı üye künyede rozet olarak
+  /// görünsün (web kasadaki gibi) — yalnız pencereyi açınca değil. null = bağlı üye yok.
+  Json? _sadakatUye;
   bool _detayYasak = false;
   List<Json> _odemeler = const [];
   bool _duzelt = false;
@@ -367,10 +370,45 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _secim.temizle();
       _acikKalem.value = null;
       _borclu = null;
+      _sadakatUye = null;
     });
     _formuSifirla();
     await Future.wait([_seciliyiTazele(hataGoster: true), _detayiTazele()]);
+    _sadakatUyeTazele();
     _formuSifirla();
+  }
+
+  /// Adisyona bağlı sadakat üyesini çeker (künye rozeti için). Eklenti
+  /// kapalıysa / üye yoksa sessizce boş kalır; satışı etkilemez.
+  Future<void> _sadakatUyeTazele() async {
+    final s = _secili;
+    if (s == null || !_o.eklenti('loyalty', varsayilan: false)) {
+      if (_sadakatUye != null && mounted) setState(() => _sadakatUye = null);
+      return;
+    }
+    try {
+      final r = await _api.get('/api/v1/sadakat/adisyon/${s.id}/uye');
+      if (!mounted || _secili?.id != s.id) return;
+      setState(() => _sadakatUye = (r is Map && r['uye'] is Map) ? (r['uye'] as Map).cast<String, dynamic>() : null);
+    } catch (_) {
+      if (mounted && _secili?.id == s.id) setState(() => _sadakatUye = null);
+    }
+  }
+
+  /// Künye rozeti metni: "Semih Yılmaz · 2 damga" (damga yoksa ad · telefon).
+  String _sadakatUyeRozetMetni() {
+    final u = _sadakatUye;
+    if (u == null) return '';
+    final ad = (u['ad'] ?? 'Üye').toString();
+    final kartlar = (u['kartlar'] is List) ? (u['kartlar'] as List).whereType<Map>() : const <Map>[];
+    final damga = kartlar.isNotEmpty
+        ? kartlar.fold<int>(0, (t, k) => t + tamSayi(k['damga']))
+        : tamSayi(u['damga']);
+    final puan = tamSayi(u['puan_minor']);
+    if (damga > 0) return '$ad · $damga damga';
+    if (puan > 0) return '$ad · ${para(puan)} puan';
+    final tel = (u['telefon'] ?? '').toString();
+    return tel.isEmpty ? ad : '$ad · $tel';
   }
 
   Future<void> _seciliyiTazele({bool hataGoster = false, bool canli = false}) async {
@@ -479,6 +517,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// varsa ekran ondan kurulur, ödemeler + detay GET'i atılmaz.
   Future<void> _degisimSonrasi({bool liste = true, dynamic yanit}) async {
     if (!_yanittanGuncelle(yanit)) await Future.wait([_seciliyiTazele(), _detayiTazele()]);
+    _sadakatUyeTazele();
     if (liste) _yukle(sessiz: true);
     if (mounted) {
       setState(() {
@@ -2440,6 +2479,26 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             padding: const EdgeInsets.only(top: 2),
             child: Text([if (s.servisTuruEtiket.isNotEmpty) s.servisTuruEtiket, if (s.acan != null) s.acan!].join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Renk.ikinci)),
+          ),
+        // SADAKAT ÜYE ROZETİ (2026-12-01): bağlı üye künyede hep görünür — web kasadaki gibi.
+        if (_sadakatUye != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(color: Renk.markaAcik.carp(.7), borderRadius: koseYuvarlak, border: Border.all(color: Renk.marka.withValues(alpha: .25))),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.loyalty_rounded, size: 14, color: Renk.marka),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(_sadakatUyeRozetMetni(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.marka)),
+                  ),
+                ]),
+              ),
+            ),
           ),
         SizedBox(height: sik ? 5 : 8),
         Container(
