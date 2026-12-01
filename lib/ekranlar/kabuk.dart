@@ -14,7 +14,7 @@ import '../core/guncelleme.dart';
 import '../core/tema.dart';
 import '../ortak/ust_serit.dart';
 import 'daha_fazla.dart';
-import 'ekip.dart';
+import 'asistan.dart';
 import 'olustur.dart';
 import 'ozet.dart';
 import 'raporlar.dart';
@@ -170,7 +170,7 @@ class _KabukState extends State<Kabuk>
   Widget _sayfa(int i) => switch (i) {
     0 => const OzetEkrani(),
     1 => const RaporlarEkrani(),
-    2 => const EkipEkrani(),
+    2 => const AsistanEkrani(),
     _ => const DahaFazlaEkrani(),
   };
 }
@@ -197,7 +197,7 @@ class AltCubuk extends StatelessWidget {
   static const ogeler = [
     (Icons.space_dashboard_rounded, 'Özet'),
     (Icons.bar_chart_rounded, 'Raporlar'),
-    (Icons.groups_rounded, 'Ekip'),
+    (Icons.auto_awesome_rounded, 'Asistan'),
     (Icons.grid_view_rounded, 'Daha fazla'),
   ];
 
@@ -283,14 +283,10 @@ class AltCubuk extends StatelessWidget {
                                     ikon: ogeler[i].$1,
                                     yazi: ogeler[i].$2,
                                     aktif: i == secili,
-                                    rozet: i == 2
-                                        ? Canli.ekipRozet
-                                        : i == 3
+                                    rozet: i == 3
                                         ? BildirimMerkezi.okunmamis
                                         : null,
-                                    rozetAdi: i == 2
-                                        ? 'bekleyen iş'
-                                        : 'okunmamış bildirim',
+                                    rozetAdi: 'okunmamış bildirim',
                                     onTap: () {
                                       HapticFeedback.selectionClick();
                                       onSec(i);

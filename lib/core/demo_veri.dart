@@ -308,6 +308,143 @@ class DemoSunucu implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 
+  Map<String, dynamic> _asistanBrifing() => {
+        'brifing': {
+          'olusturuldu': '01.12.2026 21:30',
+          'is_gunu': '01.12.2026',
+          'gostergeler': [
+            {'baslik': 'Bugün ciro', 'deger': '8.420,00 ₺', 'degisim': '+%12,4', 'ton': 'iyi', 'alt': 'geçen hafta aynı gün: 7.490,00 ₺', 'derin': 'Bugün geçen haftanın aynı gününe göre nasıl?'},
+            {'baslik': 'Son 7 gün', 'deger': '61.350,00 ₺', 'degisim': '+%4,1', 'ton': 'iyi', 'alt': 'önceki 7 gün: 58.930,00 ₺', 'derin': 'Son 7 gün ciro önceki 7 güne göre neden değişti?'},
+            {'baslik': 'Ay sonu tahmini', 'deger': '262.000,00 ₺', 'degisim': null, 'ton': 'notr', 'alt': 'Günlük ortalama 8.450,00 ₺ × 31 gün', 'derin': 'Bu ay sonunda ciro ne olur?'},
+            {'baslik': 'Ortalama adisyon (7 gün)', 'deger': '247,00 ₺', 'degisim': '+%1,8', 'ton': 'iyi', 'alt': 'önceki 7 gün: 242,60 ₺', 'derin': 'Ortalama adisyon neden değişti?'},
+            {'baslik': 'Adisyon (7 gün)', 'deger': '248', 'degisim': '+%2,1', 'ton': 'iyi', 'alt': 'önceki 7 gün: 243', 'derin': 'Son 7 günde günlük adisyon sayıları'},
+            {'baslik': 'Kayıp oranı (7 gün)', 'deger': '%2,3', 'degisim': '−%0,4', 'ton': 'iyi', 'alt': 'iptal + ikram + indirim payı', 'derin': 'Bu hafta iptaller neden yükseldi?'},
+          ],
+          'icgoruler': [
+            {'ton': 'iyi', 'baslik': 'Ciro arttı: +2.420,00 ₺ (son 7 gün)', 'metin': 'Adisyon sayısı 243 → 248 (+1.213,00 ₺ etki), ortalama adisyon 242,60 ₺ → 247,00 ₺ (+1.207,00 ₺ etki). Artışı gelen müşteri sayısı ile sepet büyüklüğü birlikte taşıyor.', 'derin': 'Son 7 gün ciro önceki 7 güne göre neden değişti?'},
+            {'ton': 'iyi', 'baslik': 'Yükselen ürünler (7 gün)', 'metin': 'Çıtır Tavuk +1.750,00 ₺ · Limonata +980,00 ₺ · Cheesecake +720,00 ₺', 'derin': 'Son 7 günde en çok satan 10 ürün'},
+            {'ton': 'kotu', 'baslik': 'Düşen ürünler (7 gün)', 'metin': 'Salep −1.100,00 ₺ · Sade Soda −640,00 ₺', 'derin': 'Son 7 günde en az satan ürünler'},
+            {'ton': 'notr', 'baslik': 'En yoğun saatler (7 gün)', 'metin': '21:00 %24 · 20:00 %19 · 22:00 %16. Personel planını bu saatlere göre yapın.', 'derin': 'Bu hafta en yoğun saat hangisi?'},
+            {'ton': 'notr', 'baslik': 'Gün deseni (30 gün)', 'metin': 'En güçlü gün Cumartesi (ort. 11.900,00 ₺), en zayıf Salı (ort. 6.800,00 ₺). Zayıf güne kampanya düşünülebilir.', 'derin': 'Son 30 günde hangi gün daha yoğun?'},
+            {'ton': 'notr', 'baslik': 'Tahsilat karması (7 gün)', 'metin': 'Kredi kartı %61 · Nakit %34 · Havale %5', 'derin': 'Son 7 günde ödemeler nakit mi kartla mı yapıldı?'},
+          ],
+          'kaynak': 'İptal ve ikram hariç kapanmış adisyonlar; iş günü penceresi (gün başlangıcı 06:00). Asistan yalnız okur, hiçbir kaydı değiştirmez.',
+        },
+        'ornekler': const [
+          'Bugün nasıl gidiyor?', 'Bu hafta en çok satan 10 ürün', 'Geçen haftaya göre ciro neden değişti?',
+          'En yoğun saat hangisi?', 'Dün ödemeler nakit mi kartla mı?', 'Bu ay sonunda ciro ne olur?',
+        ],
+        'komutlar': const [
+          {'ad': 'Özet', 'soru': 'Bugün nasıl gidiyor?'},
+          {'ad': 'Ürünler', 'soru': 'Bu hafta en çok satan 10 ürün'},
+          {'ad': 'Ciro neden', 'soru': 'Geçen haftaya göre ciro neden düştü?'},
+          {'ad': 'Yoğun saat', 'soru': 'Bu hafta en yoğun saat hangisi?'},
+          {'ad': 'Ödeme türü', 'soru': 'Dün ödemeler nakit mi kartla mı yapıldı?'},
+          {'ad': 'Tahmin', 'soru': 'Bu ay sonunda ciro ne olur?'},
+        ],
+      };
+
+  Map<String, dynamic> _asistanSor(String soru) {
+    final s = soru.toLowerCase();
+    if (s.contains('ürün') || s.contains('satan')) {
+      return {
+        'anlasildi': true, 'katman': 'kural',
+        'cevap': 'Son 7 günde en çok satan ürünler (iptal ve ikram hariç):',
+        'tablo': {
+          'baslik': 'En çok satan ürünler',
+          'basliklar': const ['#', 'Ürün', 'Adet', 'Ciro'],
+          'satirlar': const [
+            ['1', 'Çıtır Tavuk', '86', '15.480,00 ₺'],
+            ['2', 'Bardak Çay', '240', '7.200,00 ₺'],
+            ['3', 'Limonata', '92', '6.440,00 ₺'],
+            ['4', 'Cheesecake', '54', '9.720,00 ₺'],
+            ['5', 'Türk Kahvesi', '61', '4.270,00 ₺'],
+          ],
+        },
+        'grafik': {'baslik': 'Satış adedi', 'seri': const [
+          {'etiket': 'Bardak Çay', 'deger': 240, 'metin': '240 adet'},
+          {'etiket': 'Limonata', 'deger': 92, 'metin': '92 adet'},
+          {'etiket': 'Çıtır Tavuk', 'deger': 86, 'metin': '86 adet'},
+          {'etiket': 'Türk Kahvesi', 'deger': 61, 'metin': '61 adet'},
+          {'etiket': 'Cheesecake', 'deger': 54, 'metin': '54 adet'},
+        ]},
+        'kaynak': {'neye': 'satılan ürün adedi (iptal ve ikram hariç)', 'donem': 'son 7 gün'},
+        'oneriler': const ['Bu ürünlerin kârlılığı', 'En az satan ürünler'],
+      };
+    }
+    if (s.contains('ödeme') || s.contains('nakit') || s.contains('kart')) {
+      return {
+        'anlasildi': true, 'katman': 'kural',
+        'cevap': 'Son 7 günde tahsilat, ödeme yöntemine göre:',
+        'tablo': {'baslik': 'Ödeme türleri', 'basliklar': const ['Tür', 'Adet', 'Tutar', 'Pay'], 'satirlar': const [
+          ['Kredi kartı', '151', '37.420,00 ₺', '%61'],
+          ['Nakit', '84', '20.860,00 ₺', '%34'],
+          ['Havale/EFT', '13', '3.070,00 ₺', '%5'],
+        ]},
+        'kaynak': {'neye': 'tahsilatın ödeme yöntemine göre dağılımı', 'donem': 'son 7 gün'},
+        'oneriler': const ['Bugün ödemeler nasıl?'],
+      };
+    }
+    if (s.contains('neden') || s.contains('düş') || s.contains('değiş')) {
+      return {
+        'anlasildi': true, 'katman': 'kural',
+        'cevap': 'Son 7 gün cirosu önceki 7 güne göre +2.420,00 ₺ (+%4,1). Değişimin ayrıştırması:',
+        'bolumler': const [
+          {'baslik': 'Neden değişti?', 'maddeler': [
+            {'t': 'Adisyon sayısı 243 → 248: ciroya etkisi +1.213,00 ₺', 'ton': 'iyi'},
+            {'t': 'Ortalama adisyon 242,60 ₺ → 247,00 ₺: etkisi +1.207,00 ₺', 'ton': 'iyi'},
+            {'t': 'En güçlü katkı: Çıtır Tavuk (+1.750,00 ₺)', 'ton': 'iyi'},
+            {'t': 'En çok gerileyen: Salep (−1.100,00 ₺)', 'ton': 'kotu'},
+          ]},
+        ],
+        'adimlar': const [
+          'İki dönem adisyonları okundu (248 ve 243 adisyon)',
+          'Ürün, saat ve personel kırılımı kıyaslandı',
+          'Değişim müşteri sayısı ve sepet etkisine ayrıştırıldı',
+        ],
+        'kaynak': {'neye': 'kapanmış adisyon ve kalemleri (iki dönem)', 'donem': 'son 7 gün'},
+        'oneriler': const ['En yoğun saat hangisi?', 'Yükselen ürünler neler?'],
+      };
+    }
+    if (s.contains('saat')) {
+      return {
+        'anlasildi': true, 'katman': 'kural',
+        'cevap': 'Son 7 günde en yoğun saatler (ciroya göre):',
+        'grafik': {'baslik': 'Saatlik ciro', 'seri': const [
+          {'etiket': '21:00', 'deger': 14720, 'metin': '14.720,00 ₺'},
+          {'etiket': '20:00', 'deger': 11650, 'metin': '11.650,00 ₺'},
+          {'etiket': '22:00', 'deger': 9810, 'metin': '9.810,00 ₺'},
+          {'etiket': '19:00', 'deger': 7340, 'metin': '7.340,00 ₺'},
+        ]},
+        'kaynak': {'neye': 'kapanış saatine göre ciro', 'donem': 'son 7 gün'},
+        'oneriler': const ['Hangi gün daha yoğun?'],
+      };
+    }
+    if (s.contains('tahmin') || s.contains('ay sonu')) {
+      return {
+        'anlasildi': true, 'katman': 'kural',
+        'cevap': 'Bu ayın günlük ortalaması 8.450,00 ₺. Bu hızla ay sonunda tahmini ciro 262.000,00 ₺ olur.',
+        'maddeler': const [
+          {'t': 'Ayın tamamlanan günlerine göre hesaplandı (bugün hariç)', 'ton': 'notr'},
+          {'t': 'Hafta sonları daha güçlü; gerçekleşen bu tahminden yüksek olabilir', 'ton': 'iyi'},
+        ],
+        'kaynak': {'neye': 'bu ayın tamamlanan günleri', 'donem': 'bu ay'},
+        'oneriler': const ['Bu ay geçen aya göre nasıl?'],
+      };
+    }
+    return {
+      'anlasildi': true, 'katman': 'kural',
+      'cevap': 'Bugün şu ana kadar 8.420,00 ₺ ciro, 34 adisyon (ort. 247,65 ₺). Geçen haftanın aynı gününe göre +%12,4 önde. İyi gidiyor.',
+      'tablo': {'baslik': 'Bugün', 'basliklar': const ['Ölçü', 'Bugün', 'Geçen hafta aynı gün'], 'satirlar': const [
+        ['Ciro', '8.420,00 ₺', '7.490,00 ₺'],
+        ['Adisyon', '34', '31'],
+        ['Ortalama adisyon', '247,65 ₺', '241,61 ₺'],
+      ]},
+      'kaynak': {'neye': 'adisyon (bugün ve geçen hafta aynı gün)', 'donem': 'bugün'},
+      'oneriler': const ['En çok satan ürünler', 'En yoğun saat hangisi?'],
+    };
+  }
+
   DateTime? _gun(Object? s) => s == null ? null : Bicim.gunCoz(s.toString());
 
   (int, Object?) _yanit(String m, String yol, Map<String, dynamic> q, Map<String, dynamic> b) {
@@ -317,6 +454,10 @@ class DemoSunucu implements HttpClientAdapter {
     final ig = _bugun;
 
     if (p.contains('surum.json')) return (404, {'message': 'Demo'});
+
+    // PATRON ASİSTANI — demo (mağaza incelemesi): örnek analiz ve yanıtlar.
+    if (p == '/api/v1/boss/asistan/brifing') return (200, _asistanBrifing());
+    if (p == '/api/v1/boss/asistan/sor' && m == 'POST') return (200, _asistanSor(b['soru']?.toString() ?? ''));
     if (p == '/api/v1/notifications') {
       return (200, {'items': _bildirimler, 'unread_count': _bildirimler.where((n) => n['read'] != true).length});
     }

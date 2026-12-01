@@ -13,6 +13,7 @@ import 'bildirimler.dart';
 import '../core/canli.dart';
 import '../ortak/ust_serit.dart';
 import 'borclar.dart';
+import 'ekip.dart';
 import 'gorevler.dart';
 import 'mesai.dart';
 import 'vardiya.dart';
@@ -94,6 +95,26 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
               const PaMark(boyut: 36),
             ]),
           ),
+        ),
+        const SizedBox(height: 16),
+        Belirme(
+          sira: 0,
+          child: SatirGrubu([
+            Satir(
+              baslik: 'Ekip',
+              alt: 'Kadro, izin ve takas talepleri',
+              ikon: Icons.groups_rounded,
+              sag: ValueListenableBuilder<int>(
+                valueListenable: Canli.ekipRozet,
+                builder: (_, n, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (n > 0) Rozet(n),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, color: context.pa.silik),
+                ]),
+              ),
+              onTap: () => git(context, const EkipEkrani()),
+            ),
+          ]),
         ),
         const SizedBox(height: 16),
         Belirme(
