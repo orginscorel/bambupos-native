@@ -395,20 +395,53 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     }
   }
 
-  /// Künye rozeti metni: "Semih Yılmaz · 2 damga" (damga yoksa ad · telefon).
-  String _sadakatUyeRozetMetni() {
-    final u = _sadakatUye;
-    if (u == null) return '';
+  /// Künyedeki SADAKAT şeridi: bağlı üye açıkça görünür (ikon + "SADAKAT
+  /// ÜYESİ" etiketi + ad/telefon + damga/puan hapı). Web kasadaki rozetin eşi.
+  Widget _sadakatRozeti() {
+    final u = _sadakatUye!;
     final ad = (u['ad'] ?? 'Üye').toString();
+    final tel = (u['telefon'] ?? '').toString();
     final kartlar = (u['kartlar'] is List) ? (u['kartlar'] as List).whereType<Map>() : const <Map>[];
     final damga = kartlar.isNotEmpty
         ? kartlar.fold<int>(0, (t, k) => t + tamSayi(k['damga']))
         : tamSayi(u['damga']);
     final puan = tamSayi(u['puan_minor']);
-    if (damga > 0) return '$ad · $damga damga';
-    if (puan > 0) return '$ad · ${para(puan)} puan';
-    final tel = (u['telefon'] ?? '').toString();
-    return tel.isEmpty ? ad : '$ad · $tel';
+    final sag = damga > 0
+        ? '$damga damga'
+        : puan > 0
+            ? '${para(puan)} puan'
+            : 'Üye';
+    return Container(
+      margin: const EdgeInsets.only(top: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Renk.markaAcik.carp(.55),
+        borderRadius: koseYuvarlak,
+        border: Border.all(color: Renk.marka.withValues(alpha: .35)),
+      ),
+      child: Row(children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: Renk.marka, borderRadius: koseYuvarlak),
+          child: const Icon(Icons.loyalty_rounded, size: 17, color: Colors.white),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('SADAKAT ÜYESİ', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.marka)),
+            Text(tel.isEmpty ? ad : '$ad · $tel',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(color: Renk.marka, borderRadius: BorderRadius.circular(999)),
+          child: Text(sag, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white)),
+        ),
+      ]),
+    );
   }
 
   Future<void> _seciliyiTazele({bool hataGoster = false, bool canli = false}) async {
@@ -1124,7 +1157,14 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     if (s == null) return;
     final d = _detay ?? Adisyon(s.ham);
     final degisti = await _penceredeyken(() => sadakatPenceresi(context, d));
-    if (degisti == true && mounted) await _degisimSonrasi();
+    if (!mounted) return;
+    // Üye bağlama/çözme pencereyi "değişti" döndürmeyebilir; rozet yine de
+    // anında güncellensin (adisyondan çıkıp girmeye gerek kalmasın).
+    if (degisti == true) {
+      await _degisimSonrasi();
+    } else {
+      _sadakatUyeTazele();
+    }
   }
 
   Future<void> _servisBedeli() async {
@@ -2480,26 +2520,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             child: Text([if (s.servisTuruEtiket.isNotEmpty) s.servisTuruEtiket, if (s.acan != null) s.acan!].join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Renk.ikinci)),
           ),
-        // SADAKAT ÜYE ROZETİ (2026-12-01): bağlı üye künyede hep görünür — web kasadaki gibi.
-        if (_sadakatUye != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: Renk.markaAcik.carp(.7), borderRadius: koseYuvarlak, border: Border.all(color: Renk.marka.withValues(alpha: .25))),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.loyalty_rounded, size: 14, color: Renk.marka),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(_sadakatUyeRozetMetni(), maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.marka)),
-                  ),
-                ]),
-              ),
-            ),
-          ),
+        // SADAKAT ÜYE ŞERİDİ (2026-12-01): bağlı üye künyede açıkça görünür — web kasadaki gibi.
+        if (_sadakatUye != null) _sadakatRozeti(),
         SizedBox(height: sik ? 5 : 8),
         Container(
           clipBehavior: Clip.antiAlias,
