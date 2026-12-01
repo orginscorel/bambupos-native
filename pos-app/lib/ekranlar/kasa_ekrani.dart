@@ -17,6 +17,7 @@ import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
 import 'ortak.dart';
+import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
 
 /// KASA — web /panel/kasa (Cashier.vue) birebiri. Şartname:
@@ -84,6 +85,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /* tahsilat — adisyon */
   AdisyonOzet? _secili;
   Adisyon? _detay;
+  /// SADAKAT ÜYESİ (2026-12-01): adisyona bağlı üye künyede rozet olarak
+  /// görünsün (web kasadaki gibi) — yalnız pencereyi açınca değil. null = bağlı üye yok.
+  Json? _sadakatUye;
   bool _detayYasak = false;
   List<Json> _odemeler = const [];
   bool _duzelt = false;
@@ -366,10 +370,78 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _secim.temizle();
       _acikKalem.value = null;
       _borclu = null;
+      _sadakatUye = null;
     });
     _formuSifirla();
     await Future.wait([_seciliyiTazele(hataGoster: true), _detayiTazele()]);
+    _sadakatUyeTazele();
     _formuSifirla();
+  }
+
+  /// Adisyona bağlı sadakat üyesini çeker (künye rozeti için). Eklenti
+  /// kapalıysa / üye yoksa sessizce boş kalır; satışı etkilemez.
+  Future<void> _sadakatUyeTazele() async {
+    final s = _secili;
+    if (s == null || !_o.eklenti('loyalty', varsayilan: false)) {
+      if (_sadakatUye != null && mounted) setState(() => _sadakatUye = null);
+      return;
+    }
+    try {
+      final r = await _api.get('/api/v1/sadakat/adisyon/${s.id}/uye');
+      if (!mounted || _secili?.id != s.id) return;
+      setState(() => _sadakatUye = (r is Map && r['uye'] is Map) ? (r['uye'] as Map).cast<String, dynamic>() : null);
+    } catch (_) {
+      if (mounted && _secili?.id == s.id) setState(() => _sadakatUye = null);
+    }
+  }
+
+  /// Künyedeki SADAKAT şeridi: bağlı üye açıkça görünür (ikon + "SADAKAT
+  /// ÜYESİ" etiketi + ad/telefon + damga/puan hapı). Web kasadaki rozetin eşi.
+  Widget _sadakatRozeti() {
+    final u = _sadakatUye!;
+    final ad = (u['ad'] ?? 'Üye').toString();
+    final tel = (u['telefon'] ?? '').toString();
+    final kartlar = (u['kartlar'] is List) ? (u['kartlar'] as List).whereType<Map>() : const <Map>[];
+    final damga = kartlar.isNotEmpty
+        ? kartlar.fold<int>(0, (t, k) => t + tamSayi(k['damga']))
+        : tamSayi(u['damga']);
+    final puan = tamSayi(u['puan_minor']);
+    final sag = damga > 0
+        ? '$damga damga'
+        : puan > 0
+            ? '${para(puan)} puan'
+            : 'Üye';
+    return Container(
+      margin: const EdgeInsets.only(top: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Renk.markaAcik.carp(.55),
+        borderRadius: koseYuvarlak,
+        border: Border.all(color: Renk.marka.withValues(alpha: .35)),
+      ),
+      child: Row(children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: Renk.marka, borderRadius: koseYuvarlak),
+          child: const Icon(Icons.loyalty_rounded, size: 17, color: Colors.white),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('SADAKAT ÜYESİ', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.marka)),
+            Text(tel.isEmpty ? ad : '$ad · $tel',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(color: Renk.marka, borderRadius: BorderRadius.circular(999)),
+          child: Text(sag, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white)),
+        ),
+      ]),
+    );
   }
 
   Future<void> _seciliyiTazele({bool hataGoster = false, bool canli = false}) async {
@@ -478,6 +550,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// varsa ekran ondan kurulur, ödemeler + detay GET'i atılmaz.
   Future<void> _degisimSonrasi({bool liste = true, dynamic yanit}) async {
     if (!_yanittanGuncelle(yanit)) await Future.wait([_seciliyiTazele(), _detayiTazele()]);
+    _sadakatUyeTazele();
     if (liste) _yukle(sessiz: true);
     if (mounted) {
       setState(() {
@@ -1077,6 +1150,21 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     final d = _detay ?? Adisyon(s.ham);
     final degisti = await _penceredeyken(() => indirimPenceresi(context, d, manuel: _o.manuelIskonto));
     if (degisti == true && mounted) await _degisimSonrasi();
+  }
+
+  Future<void> _sadakat() async {
+    final s = _secili;
+    if (s == null) return;
+    final d = _detay ?? Adisyon(s.ham);
+    final degisti = await _penceredeyken(() => sadakatPenceresi(context, d));
+    if (!mounted) return;
+    // Üye bağlama/çözme pencereyi "değişti" döndürmeyebilir; rozet yine de
+    // anında güncellensin (adisyondan çıkıp girmeye gerek kalmasın).
+    if (degisti == true) {
+      await _degisimSonrasi();
+    } else {
+      _sadakatUyeTazele();
+    }
   }
 
   Future<void> _servisBedeli() async {
@@ -2432,6 +2520,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             child: Text([if (s.servisTuruEtiket.isNotEmpty) s.servisTuruEtiket, if (s.acan != null) s.acan!].join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Renk.ikinci)),
           ),
+        // SADAKAT ÜYE ŞERİDİ (2026-12-01): bağlı üye künyede açıkça görünür — web kasadaki gibi.
+        if (_sadakatUye != null) _sadakatRozeti(),
         SizedBox(height: sik ? 5 : 8),
         Container(
           clipBehavior: Clip.antiAlias,
@@ -2772,6 +2862,10 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               oge('tasi', Icons.arrow_forward_rounded, 'Adisyonu başka masaya taşı', etkin: !_mesgul, key: const ValueKey('kasa-tasi')),
             if ((_detay?.acik ?? s.acik) && !s.selfMi && !_duzelt && _can('orders.merge_tables'))
               oge('birlestir', Icons.merge_rounded, 'Masayı birleştir', etkin: !_mesgul, key: const ValueKey('kasa-birlestir')),
+            // SADAKAT (2026-12-01): yalnız `loyalty` eklentisi açıkken; üye bağla /
+            // ödül kullan / puanla öde penceresi açılır.
+            if (sadakatGorunur(_o, _detay ?? Adisyon(s.ham)) && !_duzelt)
+              oge('sadakat', Icons.loyalty_outlined, 'Sadakat · üye / ödül', etkin: !_mesgul, key: const ValueKey('kasa-sadakat')),
             if (fis && s.odenen > 0) oge('fis', Icons.receipt_long_outlined, 'Ödeme fişi yazdır'),
             oge('yazici', Icons.print_outlined, 'Fiş yazıcısı · ${_yaziciAdi ?? 'seçilmedi'}'),
             // "Hesap fişini önizle" ve "İndirim / iskonto" buradan kaldırıldı
@@ -2791,6 +2885,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         _adisyonEkranindaAc('tasi');
       case 'birlestir':
         _adisyonEkranindaAc('birlestir');
+      case 'sadakat':
+        _sadakat();
       case 'fis':
         _fisYazdir('payment');
       case 'yazici':

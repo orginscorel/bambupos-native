@@ -21,6 +21,7 @@ import 'masa_panosu.dart';
 import 'nedenler.dart';
 import 'ekran_klavyesi.dart';
 import 'ortak.dart';
+import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
 
 /// ADİSYON — web /panel/siparisler/{id} (Detail.vue) birebiri.
@@ -1430,6 +1431,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
             if (a.acik && !a.selfMi && _can('orders.update')) _menuOgesi('tasi', Icons.arrow_forward_rounded, 'Adisyonu başka masaya taşı'),
             if (a.acik && !a.selfMi && _can('orders.merge_tables')) _menuOgesi('birlestir', Icons.merge_rounded, 'Masayı birleştir'),
             if (a.acik && _canOrPin('orders.discount')) _menuOgesi('indirim', Icons.sell_outlined, indirimVar ? 'İndirimi kaldır' : 'İndirim uygula'),
+            if (sadakatGorunur(_o, a)) _menuOgesi('sadakat', Icons.loyalty_outlined, 'Sadakat · üye / ödül'),
             if (a.durum == 'paid' && _can('orders.refund')) _menuOgesi('iade', Icons.arrow_back_rounded, 'İade et', tehlikeli: true),
           ],
         ));
@@ -1444,6 +1446,9 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
         _indirim();
       case 'iade':
         _iade();
+      case 'sadakat':
+        final degisti = await _penceredeyken(() => sadakatPenceresi(context, a));
+        if (degisti == true && mounted) _yukle(sessiz: true);
     }
   }
 
