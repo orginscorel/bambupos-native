@@ -18,6 +18,7 @@ import 'ekibim.dart';
 import 'hedefler.dart';
 import 'kabuk.dart';
 import 'mesaim.dart';
+import 'perakende.dart';
 import 'primler.dart';
 import 'puantaj.dart';
 
@@ -37,6 +38,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
   Map<String, dynamic>? _ay;
   Map<String, dynamic>? _prim;
   Map<String, dynamic>? _ekip;
+  bool _perakende = false; // market/bakkal/manav: Ürün & Stok kartı
   List<Map<String, dynamic>> _gecmis = const [];
   bool _yukleniyor = true;
   DateTime _simdi = DateTime.now();
@@ -142,6 +144,8 @@ class _AnaSayfaState extends State<AnaSayfa> {
       _al(_ucGecmis),
       Uyg.eklenti('commission') ? _al(_ucPrim) : Future.value(null),
       Uyg.yonetici ? _al(_ucEkip) : Future.value(null),
+      (Uyg.izin('catalog.view') || Uyg.izin('stock.view') || Uyg.izin('catalog.change_price') || Uyg.izin('catalog.create') || Uyg.izin('stock.adjust'))
+          ? _al('/api/v1/portal/perakende/durum') : Future.value(null),
     ]);
     if (!mounted) return;
     setState(() {
@@ -158,6 +162,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
       }
       if (sonuc[5] != null || !Uyg.eklenti('commission')) _prim = (sonuc[5]?['scheme_name'] != null) ? sonuc[5] : null;
       if (sonuc[6] != null || !Uyg.yonetici) _ekip = sonuc[6];
+      if (sonuc.length > 7 && sonuc[7] != null) _perakende = sonuc[7]?['acik'] == true;
       _yukleniyor = false;
     });
   }
@@ -626,6 +631,8 @@ class _AnaSayfaState extends State<AnaSayfa> {
         crossAxisSpacing: 12,
         childAspectRatio: 1.25,
         children: [
+          if (_perakende)
+            _AltKart(ikon: Icons.qr_code_2_rounded, baslik: 'Ürün & Stok', alt: 'Barkod, fiyat, mal girişi', zemin: const Color(0xFFE0F2FE), renk: const Color(0xFF0369A1), onTap: () => git(context, const PerakendeEkrani())),
           _AltKart(ikon: Icons.account_balance_wallet_rounded, baslik: 'Primlerim', alt: _prim != null ? paraYaz(_prim!['commission_minor'] as num) : 'Kazanç ve hakedişler', zemin: const Color(0xFFFEF3C7), renk: const Color(0xFFB45309), onTap: () => git(context, const PrimlerEkrani())),
           _AltKart(ikon: Icons.trending_up_rounded, baslik: 'Hedeflerim', alt: 'Bu ayki ilerlemen', zemin: const Color(0xFFF1EAFE), renk: const Color(0xFF7C3AED), onTap: () => git(context, const HedeflerEkrani())),
           // App Store kurulumunda ortaklık (abonelikten komisyon) gösterilmez → yerine Puantaj.
