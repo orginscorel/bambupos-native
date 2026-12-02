@@ -138,7 +138,9 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   Adisyon? _a;
   bool _yukleniyor = true;
   Katalog? _katalog;
-  Map<String, dynamic>? _sure; // süre ücreti önizleme (bilardo/internet/PS): {dakika, saatlik_minor, tutar_minor}
+  Map<String, dynamic>? _sure; // süre ücreti: {dakika, saatlik_minor, tutar_minor, baslangic}
+  Timer? _sureTiker; // canlı sayaç (bilardo/internet/PS)
+  DateTime _simdi = DateTime.now();
 
   int _ana = 0;
   int _alt = 0;
@@ -235,6 +237,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _yoklama?.cancel();
+    _sureTiker?.cancel();
     _senkronAbone?.cancel();
     _aramaDenetim.dispose();
     _bosIseAt();
@@ -391,24 +394,31 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   /* ═════════════ Süre ücreti (bilardo/internet/PS) ═════════════ */
 
-  /// Geçen süre + tutar önizlemesi (adisyonu değiştirmez). Sessiz başarısız.
+  /// Başlangıç + saatlik ücreti çeker; canlı sayaç bunun üzerine saniye saniye
+  /// işler (masa açılınca sayaç çalışır). Tutar ödemede otomatik eklenir.
   Future<void> _sureOnizle() async {
     if (!_o.sureUcretli) return;
     try {
       final r = await context.api.get('$_yol/sure-ucreti');
       if (!mounted) return;
       setState(() => _sure = (r is Map && r['sure'] is Map) ? (r['sure'] as Map).cast<String, dynamic>() : null);
+      // Canlı sayaç tikini başlat (bir kez).
+      if (_sure != null && (_sure!['saatlik_minor'] ?? 0) is int && (_sure!['saatlik_minor'] as int) > 0 && _sureTiker == null) {
+        _sureTiker = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() => _simdi = DateTime.now());
+        });
+      }
     } catch (_) {/* yetki/kur yoksa gizli kalır */}
   }
 
-  /// Süre ücretini adisyona tek satır olarak işler (idempotent), sonra yeniler.
-  Future<void> _sureIsle() async {
-    final ok = await _islem(
-      () => context.api.post('$_yol/sure-ucreti', const <String, dynamic>{}),
-      ok: 'Süre ücreti işlendi',
-      hataBaslik: 'Süre ücreti işlenemedi',
-    );
-    if (ok) await _sureOnizle();
+  /// Canlı geçen saniye (başlangıçtan _simdi'ye).
+  int get _sureSaniye {
+    final b = _sure?['baslangic'];
+    if (b is! String || b.isEmpty) return 0;
+    final bas = DateTime.tryParse(b);
+    if (bas == null) return 0;
+    final s = _simdi.difference(bas).inSeconds;
+    return s < 0 ? 0 : s;
   }
 
   /* ═════════════ §5.9 Adisyon boşaldı ═════════════ */
@@ -1228,39 +1238,50 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   }
 
   /// SÜRE ÜCRETİ KARTI (bilardo/internet/PS): geçen süre + anlık tutar + işle.
+  /// Canlı SÜRE SAYACI: masa açılınca çalışır; tutar ödemede otomatik eklenir.
   Widget _sureKarti(Adisyon a) {
     final s = _sure;
     final saatlik = s != null ? tamSayi(s['saatlik_minor']) : 0;
-    final dakika = s != null ? tamSayi(s['dakika']) : 0;
-    final tutar = s != null ? tamSayi(s['tutar_minor']) : 0;
-    final saat = dakika ~/ 60, dk = dakika % 60;
+    if (saatlik <= 0) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
+        child: Text('Bu masada saatlik süre ücreti tanımlı değil (Masalar › masayı düzenle › “Saatlik süre ücreti”).',
+            style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+      );
+    }
+    final t = _sureSaniye;
+    final sa = t ~/ 3600, dk = (t % 3600) ~/ 60, sn = t % 60;
+    String iki(int n) => n.toString().padLeft(2, '0');
+    final sayac = sa > 0 ? '$sa:${iki(dk)}:${iki(sn)}' : '${iki(dk)}:${iki(sn)}';
+    final tutar = ((t / 3600) * saatlik).round();
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: koseYuvarlak, border: Border.all(color: Renk.markaKenar)),
+      clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Icon(Icons.timer_outlined, size: 18, color: Renk.marka),
-          const SizedBox(width: 8),
-          Text('Süre ücreti', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.marka)),
-          const Spacer(),
-          InkWell(onTap: _mesgul ? null : _sureOnizle, child: Padding(padding: const EdgeInsets.all(4), child: Text('Yenile', style: TextStyle(fontSize: 12, color: Renk.soluk)))),
-        ]),
-        const SizedBox(height: 8),
-        if (saatlik > 0) ...[
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Flexible(child: Text('${saat > 0 ? '$saat sa ' : ''}$dk dk · ${para(saatlik)}/sa', style: TextStyle(color: Renk.soluk))),
-            Text(para(tutar), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.basari)),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.markaKenar))),
+          child: Row(children: [
+            Icon(Icons.timelapse_rounded, size: 16, color: Renk.marka),
+            const SizedBox(width: 6),
+            Text('Süre işliyor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.marka)),
+            const Spacer(),
+            Text('${para(saatlik)}/sa', style: TextStyle(fontSize: 12, color: Renk.soluk)),
           ]),
-          const SizedBox(height: 10),
-          if (_can('orders.update'))
-            FilledButton.icon(
-              onPressed: (_mesgul || tutar <= 0) ? null : _sureIsle,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Süre ücretini adisyona işle'),
-            ),
-        ] else
-          Text('Bu masada saatlik ücret tanımlı değil (Masalar › masa › saatlik ücret).', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(sayac, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, fontFeatures: [ui.FontFeature.tabularFigures()])),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(para(tutar), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Renk.basari)),
+              Text('ödemede eklenecek', style: TextStyle(fontSize: 10.5, color: Renk.soluk)),
+            ]),
+          ]),
+        ),
       ]),
     );
   }
