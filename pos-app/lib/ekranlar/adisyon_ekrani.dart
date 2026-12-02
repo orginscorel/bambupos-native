@@ -141,6 +141,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   Map<String, dynamic>? _sure; // süre ücreti: {dakika, saatlik_minor, tutar_minor, baslangic}
   Timer? _sureTiker; // canlı sayaç (bilardo/internet/PS)
   DateTime _simdi = DateTime.now();
+  bool _sureUcretli = false; // oturumdan cache'lenir; dispose'da context'e dokunmadan kullanılır
 
   int _ana = 0;
   int _alt = 0;
@@ -307,8 +308,10 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     // birleştirdi): "kapalı" göstermek yerine hedefe geç.
     final hedef = a.birlestirilenHedef;
     if (hedef != null && _modal == 0) _birlesmeyeGit(hedef.id, hedef.masa);
-    // Süre ücretli mekânsa canlı süre/tutar önizlemesini getir.
-    if (_o.sureUcretli && a.acik) _sureOnizle();
+    // Süre ücretli mekânsa canlı süre/tutar önizlemesini getir. Bayrağı cache'le
+    // (dispose'da context'e dokunmadan _bosIseAt/_bosaldiysaSor kullanır).
+    _sureUcretli = context.durum.oturum?.sureUcretli ?? false;
+    if (_sureUcretli && a.acik) _sureOnizle();
     // Kasadan gelen işlem (taşı / birleştir): ilk yüklemede bir kez açılır.
     final islem = _bekleyenIslem;
     if (islem != null) {
@@ -348,7 +351,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     final a = _a;
     // Zaman-ücretli mekân (bilardo/internet/PS): kalemsiz oturum BOŞ DEĞİLDİR
     // (süre işliyor) — ekrandan çıkınca masa kapanmaz.
-    if (_o.sureUcretli) return;
+    if (_sureUcretli) return;
     if (_atildi || a == null || !a.acik || a.kalemler.isNotEmpty) return;
     if (a.odenen != 0 || tamSayi(a.ham['discount_minor']) != 0 || tamSayi(a.ham['iskonto_minor']) != 0) return;
     _atildi = true;
@@ -400,7 +403,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   /// Başlangıç + saatlik ücreti çeker; canlı sayaç bunun üzerine saniye saniye
   /// işler (masa açılınca sayaç çalışır). Tutar ödemede otomatik eklenir.
   Future<void> _sureOnizle() async {
-    if (!_o.sureUcretli) return;
+    if (!_sureUcretli) return;
     try {
       final r = await context.api.get('$_yol/sure-ucreti');
       if (!mounted) return;
@@ -429,7 +432,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   Future<void> _bosaldiysaSor() async {
     final a = _a;
     // Zaman-ücretli mekânda oturum süreyle doludur; "boş adisyon iptal?" sorulmaz.
-    if (_o.sureUcretli) return;
+    if (_sureUcretli) return;
     if (a == null || !a.acik || a.kalemler.isEmpty || a.aktifKalemler.isNotEmpty || a.odenen > 0) return;
     if (_bosaldiSoruldu) return;
     _bosaldiSoruldu = true;
@@ -1236,7 +1239,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
       _kunye(a),
       _aracCubugu(a, genis),
       if (genis) Expanded(child: icerik) else ConstrainedBox(constraints: BoxConstraints(maxHeight: icerikYuksekligi ?? 400), child: icerik),
-      if (_o.sureUcretli && a.acik) _sureKarti(a),
+      if (_sureUcretli && a.acik) _sureKarti(a),
       _toplamSeridi(a),
       _anaEylem(a),
     ]);
