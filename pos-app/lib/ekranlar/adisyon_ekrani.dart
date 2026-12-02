@@ -346,6 +346,9 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   /// §5.8: hiç kalem girilmemiş açık adisyon sessizce kapatılır.
   void _bosIseAt() {
     final a = _a;
+    // Zaman-ücretli mekân (bilardo/internet/PS): kalemsiz oturum BOŞ DEĞİLDİR
+    // (süre işliyor) — ekrandan çıkınca masa kapanmaz.
+    if (_o.sureUcretli) return;
     if (_atildi || a == null || !a.acik || a.kalemler.isNotEmpty) return;
     if (a.odenen != 0 || tamSayi(a.ham['discount_minor']) != 0 || tamSayi(a.ham['iskonto_minor']) != 0) return;
     _atildi = true;
@@ -425,6 +428,8 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   Future<void> _bosaldiysaSor() async {
     final a = _a;
+    // Zaman-ücretli mekânda oturum süreyle doludur; "boş adisyon iptal?" sorulmaz.
+    if (_o.sureUcretli) return;
     if (a == null || !a.acik || a.kalemler.isEmpty || a.aktifKalemler.isNotEmpty || a.odenen > 0) return;
     if (_bosaldiSoruldu) return;
     _bosaldiSoruldu = true;
