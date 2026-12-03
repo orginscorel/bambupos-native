@@ -526,6 +526,15 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     return _urunler.take(60).toList();
   }
 
+  /// Kategori seçicileri (Hızlı tuşlar + kategoriler) — web kasa gibi tek kaynak;
+  /// geniş ekranda sol panelde dikey, dar ekranda üstte yatay dizilir.
+  List<Widget> _katChipleri() => [
+        if (_hizli.isNotEmpty)
+          SecimHapi(etiket: 'Hızlı tuşlar', ikon: Icons.bolt_rounded, secili: _kat == 'hizli' && _ara.text.isEmpty, bas: () => _katSec('hizli')),
+        for (final k in _kategoriler)
+          SecimHapi(etiket: '${k['ad'] ?? ''}', secili: _kat == _i(k['id']) && _ara.text.isEmpty, bas: () => _katSec(_i(k['id']))),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final genis = MediaQuery.sizeOf(context).width >= 900;
@@ -588,19 +597,19 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               }),
               icon: const Icon(Icons.add_rounded),
             ),
-            const SizedBox(width: 8),
-            if (_hizli.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: SecimHapi(etiket: 'Hızlı tuşlar', ikon: Icons.bolt_rounded, secili: _kat == 'hizli' && _ara.text.isEmpty, bas: () => _katSec('hizli')),
-              ),
-            for (final k in _kategoriler)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: SecimHapi(etiket: '${k['ad'] ?? ''}', secili: _kat == _i(k['id']) && _ara.text.isEmpty, bas: () => _katSec(_i(k['id']))),
-              ),
           ]),
         ),
+        // Dar ekranda kategoriler üstte yatay şerit (geniş ekranda SOL panelde — web gibi).
+        if (!genis) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 38,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [for (final c in _katChipleri()) Padding(padding: const EdgeInsets.only(right: 6), child: c)],
+            ),
+          ),
+        ],
       ]),
     );
 
@@ -620,6 +629,16 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         ust,
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // SOL KATEGORİ PANELİ (web kasa 2026-11-15 ile aynı): üst yatay şerit yerine
+            // solda dikey liste — ekranlar tutarlı olsun.
+            Container(
+              width: 158,
+              decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
+              child: ListView(
+                padding: const EdgeInsets.all(8),
+                children: [for (final c in _katChipleri()) Padding(padding: const EdgeInsets.only(bottom: 6), child: Align(alignment: Alignment.centerLeft, child: c))],
+              ),
+            ),
             Expanded(child: izgara),
             Container(
               width: 400,
