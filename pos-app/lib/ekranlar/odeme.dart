@@ -36,6 +36,7 @@ class _OdemeState extends State<_Odeme> {
   String _girdi = ''; // kuruş cinsinden rakamlar
   bool _gonderiliyor = false;
   String? _hata;
+  String? _maliBekleniyor; // MALİ CİHAZ: null değilse cihaz sonucu bekleniyor (modal)
 
   int get _kalan => widget.adisyon.kalan;
   int get _tutar => _girdi.isEmpty ? _kalan : int.parse(_girdi);
@@ -75,6 +76,22 @@ class _OdemeState extends State<_Odeme> {
         'expected_version': widget.adisyon.surum,
       });
       final yeni = Adisyon(((r as Map)['order'] as Map).cast<String, dynamic>());
+
+      // MALİ CİHAZ (İnPOS GMP3): ödeme PENDING ise cihazda satış sürüyor (fiş basılıyor /
+      // kart okutuluyor) → sonucu beklenir. Sunucu FiscalGate aktifse böyle döner; kapalıysa
+      // ödeme anında 'succeeded' olur ve aşağıdaki akış aynen çalışır (geriye uyumlu).
+      final payment = r['payment'] as Map?;
+      if (payment != null && payment['status'] == 'pending') {
+        final sonuc = await _maliBekle((payment['id'] as num).toInt());
+        if (!mounted) return;
+        if (sonuc != null) {
+          Navigator.pop(context, sonuc);
+        } else {
+          setState(() => _gonderiliyor = false); // _hata _maliBekle içinde set edildi
+        }
+        return;
+      }
+
       if (!mounted) return;
       final ustu = _paraUstu;
       Navigator.pop(context, yeni);
@@ -90,8 +107,64 @@ class _OdemeState extends State<_Odeme> {
     }
   }
 
+  /// MALİ CİHAZ sonucunu bekler (Kardopos UX: "bekleniyor" → "başarılı"). Sunucu, ajan
+  /// cihazda satışı yapıp fişi ack'leyene kadar payments/{id}/query'yi yoklar; APPROVED
+  /// olunca settle → adisyon kapanır → güncel adisyon döner. Zaman aşımında null (+hata).
+  Future<Adisyon?> _maliBekle(int paymentId) async {
+    setState(() => _maliBekleniyor =
+        _yontem == 'cash' ? 'Mali fiş basılıyor…' : 'Kartı POS cihazında okutun — bekleniyor…');
+    final bitis = DateTime.now().add(const Duration(seconds: 90));
+    while (DateTime.now().isBefore(bitis)) {
+      await Future.delayed(const Duration(milliseconds: 2500));
+      if (!mounted) return null;
+      try {
+        final q = await context.api.post('/api/v1/payments/$paymentId/query');
+        final durum = ((q as Map)['payment'] as Map?)?['status'];
+        if (durum == 'succeeded') {
+          final o = await context.api.get('/api/v1/orders/${widget.adisyon.id}');
+          final ham = (o as Map)['order'];
+          return ham is Map ? Adisyon(ham.cast<String, dynamic>()) : widget.adisyon;
+        }
+        if (durum == 'failed') {
+          setState(() {
+            _maliBekleniyor = null;
+            _hata = 'Mali cihaz işlemi reddetti.';
+          });
+          return null;
+        }
+      } catch (_) {
+        // geçici sorgu/ağ hatası → yoklamaya devam (ajan/cihaz gecikmesi).
+      }
+    }
+    setState(() {
+      _maliBekleniyor = null;
+      _hata = 'Mali cihaz yanıtı gecikti; tekrar deneyin.';
+    });
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // MALİ CİHAZ beklerken keypad yerine "bekleniyor" ekranı (işlem bölünmesin).
+    if (_maliBekleniyor != null) {
+      return Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          const CircularProgressIndicator(),
+          const SizedBox(height: 20),
+          const Text('Mali cihaz', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 6),
+          Text(_maliBekleniyor!, textAlign: TextAlign.center, style: TextStyle(color: Renk.soluk)),
+          const SizedBox(height: 10),
+          Text('Tutar: ${para(_gonderilecek)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+        ]),
+      );
+    }
+    return _icerik(context);
+  }
+
+  Widget _icerik(BuildContext context) {
     Widget yontem(String k, String etiket, IconData ikon) => Expanded(
           child: Material(
             color: _yontem == k ? Renk.marka : Renk.yuzey,
