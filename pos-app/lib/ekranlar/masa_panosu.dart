@@ -619,6 +619,19 @@ class _MasaPanosuState extends State<MasaPanosu> {
       final acilis = _acilis(m);
       final son = _sonSiparis(m);
       final bayat = _bayat(m);
+      // OYUN (bilardo/PS/internet): zaman-ücretli işletmede masada AKTİF oyun varsa kart
+      // "Masa Süre" yerine canlı OYUN süresi + duraklatma durumunu gösterir (web oyunlar
+      // panosuyla aynı mantık; süre board 5 sn'de bir tazelendiğinde sunucudan güncellenir).
+      final sureUcretli = context.durum.oturum?.sureUcretli ?? false;
+      final oyun = sureUcretli
+          ? m.adisyonlar.map((a) => a.oyun).firstWhere((o) => o != null && o['basladi'] == true, orElse: () => null)
+          : null;
+      final oyunDurdu = oyun != null && oyun['durduruldu'] == true;
+      String oyunSureStr(int sn) {
+        final sa = sn ~/ 3600, dk = (sn % 3600) ~/ 60, s = sn % 60;
+        String iki(int n) => n.toString().padLeft(2, '0');
+        return sa > 0 ? '$sa:${iki(dk)}:${iki(s)}' : '${iki(dk)}:${iki(s)}';
+      }
       alt = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -630,11 +643,20 @@ class _MasaPanosuState extends State<MasaPanosu> {
               ]),
             ),
             Expanded(
-              child: Column(children: [
-                Text('Masa Süre', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
-                Text(sureMetni(gecenDakika(acilis, saatFarki: _fark)),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              ]),
+              child: oyun != null
+                  ? Column(children: [
+                      Text(oyunDurdu ? '⏸ Duraklatıldı' : 'Oyun süre',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: oyunDurdu ? Renk.uyari : Renk.marka)),
+                      Text(oyunSureStr(tamSayi(oyun['saniye'])),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: oyunDurdu ? Renk.uyari : Renk.marka)),
+                    ])
+                  : Column(children: [
+                      Text('Masa Süre', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+                      Text(sureMetni(gecenDakika(acilis, saatFarki: _fark)),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    ]),
             ),
           ]),
           const SizedBox(height: 6),
