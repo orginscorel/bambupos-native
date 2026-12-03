@@ -22,6 +22,8 @@ class Oturum {
 
   String get isletme => _metin(_json(ham['isletme'])['ad']) ?? '';
   String get isletmeKod => _metin(_json(ham['isletme'])['kod']) ?? '';
+  // Zaman-ücretli mekân (bilardo/internet/PS): masa başı saatlik süre ücreti.
+  bool get sureUcretli => _json(_json(ham['isletme_turu'])['yetenekler'])['sure_ucreti'] == true;
   String? get sube => _metin(_json(ham['sube'])['ad']);
   int get subeId => tamSayi(_json(ham['sube'])['id']);
 
