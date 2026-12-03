@@ -2856,6 +2856,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             if (_ikramGorunur && (_detay?.acik ?? false) && !_duzelt)
               oge('iade', Icons.undo_rounded, ikramAdet > 0 ? 'İptal / İade ($ikramAdet)' : 'İptal / İade — önce ürün seçin',
                   etkin: ikramAdet > 0 && !_mesgul, key: const ValueKey('kasa-secim-iade'), renk: Renk.hata),
+            // BORCA YAZ: web kasa ⋮ ile aynı sıra — İptal/İade'nin HEMEN ALTINDA (en altta değil).
+            if (s.kalan > 0) oge('borc', Icons.person_add_alt_outlined, 'Borca yaz (şahıs)'),
             // TAŞI / BİRLEŞTİR (1.2.48, web kasa ⋮ ile aynı): İptal/İade'nin hemen
             // altında; adisyon ekranının kendi taşı/birleştir akışını açar.
             if ((_detay?.acik ?? s.acik) && !s.selfMi && !_duzelt && _kalemDuzenler)
@@ -2873,7 +2875,6 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             if (s.odenen > 0) oge('onPay', Icons.preview_outlined, 'Ödeme fişini önizle'),
             if (_kalemDuzenler) oge('servis', Icons.room_service_outlined, servisVar ? 'Servis bedeli kaldır' : 'Servis bedeli ekle'),
             if (s.kalan > 0 && s.durum == 'bill_requested' && _odemeYetkisi) oge('geri', Icons.arrow_back_rounded, 'Tekrar siparişe gönder', etkin: !_mesgul),
-            if (s.kalan > 0) oge('borc', Icons.person_add_alt_outlined, 'Borca yaz (şahıs)'),
           ],
         ));
     switch (secim) {
