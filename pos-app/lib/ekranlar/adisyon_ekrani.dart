@@ -138,7 +138,9 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   Adisyon? _a;
   bool _yukleniyor = true;
   Katalog? _katalog;
-  Map<String, dynamic>? _sure; // süre ücreti: {dakika, saatlik_minor, tutar_minor, baslangic}
+  Map<String, dynamic>? _sure; // /oyun durum: {saniye, saatlik_minor, acilis_minor, tutar_minor, basladi, durduruldu, bitti}
+  DateTime _sureAn = DateTime.now(); // _sure'nin çekildiği an (canlı tiki bunun üstüne ekler)
+  bool _oyunBusy = false; // başlat/durdur/devam/bitir sürerken çift tıklamayı önler
   Timer? _sureTiker; // canlı sayaç (bilardo/internet/PS)
   DateTime _simdi = DateTime.now();
   bool _sureUcretli = false; // oturumdan cache'lenir; dispose'da context'e dokunmadan kullanılır
@@ -405,9 +407,12 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   Future<void> _sureOnizle() async {
     if (!_sureUcretli) return;
     try {
-      final r = await context.api.get('$_yol/sure-ucreti');
+      final r = await context.api.get('$_yol/oyun'); // SALT-OKUR durum (saniyede DB yazmaz)
       if (!mounted) return;
-      setState(() => _sure = (r is Map && r['sure'] is Map) ? (r['sure'] as Map).cast<String, dynamic>() : null);
+      setState(() {
+        _sure = (r is Map && r['oyun'] is Map) ? (r['oyun'] as Map).cast<String, dynamic>() : null;
+        _sureAn = DateTime.now();
+      });
       // Canlı sayaç tikini başlat (bir kez).
       if (_sure != null && (_sure!['saatlik_minor'] ?? 0) is int && (_sure!['saatlik_minor'] as int) > 0 && _sureTiker == null) {
         _sureTiker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -417,14 +422,33 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     } catch (_) {/* yetki/kur yoksa gizli kalır */}
   }
 
-  /// Canlı geçen saniye (başlangıçtan _simdi'ye).
+  /// OYUN EYLEMİ (bilardo/internet/PS): baslat | durdur | devam | bitir.
+  /// Sunucu süreyi yazar/dondurur; dönen durum ekrana yansır. Çift tıklama kilitli.
+  Future<void> _oyunEylem(String eylem) async {
+    if (_oyunBusy) return;
+    setState(() => _oyunBusy = true);
+    try {
+      final r = await context.api.post('$_yol/oyun', {'eylem': eylem});
+      if (!mounted) return;
+      setState(() {
+        if (r is Map && r['oyun'] is Map) _sure = (r['oyun'] as Map).cast<String, dynamic>();
+        _sureAn = DateTime.now();
+      });
+      await _yukle(sessiz: true); // adisyon toplamı/kalem güncellensin (Bitir satırı sabitler)
+    } on ApiHata catch (e) {
+      if (mounted) context.durum.islemHatasi(e);
+    } finally {
+      if (mounted) setState(() => _oyunBusy = false);
+    }
+  }
+
+  /// Canlı geçen saniye = durum.saniye + (duraklı/bitmiş değilse çekildiğinden beri geçen).
   int get _sureSaniye {
-    final b = _sure?['baslangic'];
-    if (b is! String || b.isEmpty) return 0;
-    final bas = DateTime.tryParse(b);
-    if (bas == null) return 0;
-    final s = _simdi.difference(bas).inSeconds;
-    return s < 0 ? 0 : s;
+    final base = tamSayi(_sure?['saniye']);
+    final durdu = _sure?['durduruldu'] == true || _sure?['bitti'] == true;
+    if (durdu) return base;
+    final ek = _simdi.difference(_sureAn).inSeconds;
+    return base + (ek < 0 ? 0 : ek);
   }
 
   /* ═════════════ §5.9 Adisyon boşaldı ═════════════ */
@@ -1259,11 +1283,68 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
             style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
       );
     }
+    final basladi = s?['basladi'] == true;
+    final durduruldu = s?['durduruldu'] == true;
+    final bitti = s?['bitti'] == true;
+    final acilis = tamSayi(s?['acilis_minor']);
     final t = _sureSaniye;
     final sa = t ~/ 3600, dk = (t % 3600) ~/ 60, sn = t % 60;
     String iki(int n) => n.toString().padLeft(2, '0');
     final sayac = sa > 0 ? '$sa:${iki(dk)}:${iki(sn)}' : '${iki(dk)}:${iki(sn)}';
-    final tutar = ((t / 3600) * saatlik).round();
+    final tutar = acilis + ((t / 3600) * saatlik).round();
+
+    String baslik;
+    IconData ikon;
+    Color renk;
+    if (bitti) {
+      baslik = 'Oyun bitti';
+      ikon = Icons.flag_rounded;
+      renk = Renk.soluk;
+    } else if (!basladi) {
+      baslik = 'Oyun başlamadı';
+      ikon = Icons.sports_esports_rounded;
+      renk = Renk.soluk;
+    } else if (durduruldu) {
+      baslik = 'Duraklatıldı';
+      ikon = Icons.pause_circle_filled_rounded;
+      renk = Renk.uyari;
+    } else {
+      baslik = 'Süre işliyor';
+      ikon = Icons.timelapse_rounded;
+      renk = Renk.marka;
+    }
+
+    Widget btn(String etiket, IconData ik, String eylem, {bool dolu = false}) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: dolu
+                ? ElevatedButton.icon(
+                    onPressed: _oyunBusy ? null : () => _oyunEylem(eylem),
+                    icon: Icon(ik, size: 18),
+                    label: Text(etiket),
+                    style: ElevatedButton.styleFrom(backgroundColor: Renk.marka, foregroundColor: Colors.white),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: _oyunBusy ? null : () => _oyunEylem(eylem),
+                    icon: Icon(ik, size: 18),
+                    label: Text(etiket),
+                  ),
+          ),
+        );
+
+    final butonlar = <Widget>[];
+    if (bitti) {
+      // Bitti: ücret adisyona sabitlendi; başka kontrol yok.
+    } else if (!basladi) {
+      butonlar.add(btn('Oyunu Başlat', Icons.play_arrow_rounded, 'baslat', dolu: true));
+    } else if (durduruldu) {
+      butonlar.add(btn('Devam', Icons.play_arrow_rounded, 'devam', dolu: true));
+      butonlar.add(btn('Bitir', Icons.stop_rounded, 'bitir'));
+    } else {
+      butonlar.add(btn('Durdur', Icons.pause_rounded, 'durdur'));
+      butonlar.add(btn('Bitir', Icons.stop_rounded, 'bitir'));
+    }
+
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
       decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: koseYuvarlak, border: Border.all(color: Renk.markaKenar)),
@@ -1273,23 +1354,29 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.markaKenar))),
           child: Row(children: [
-            Icon(Icons.timelapse_rounded, size: 16, color: Renk.marka),
+            Icon(ikon, size: 16, color: renk),
             const SizedBox(width: 6),
-            Text('Süre işliyor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.marka)),
+            Text(baslik, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: renk)),
             const Spacer(),
             Text('${para(saatlik)}/sa', style: TextStyle(fontSize: 12, color: Renk.soluk)),
           ]),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(sayac, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, fontFeatures: [ui.FontFeature.tabularFigures()])),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(para(tutar), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Renk.basari)),
-              Text('ödemede eklenecek', style: TextStyle(fontSize: 10.5, color: Renk.soluk)),
+        if (basladi)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(sayac, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, fontFeatures: [ui.FontFeature.tabularFigures()])),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(para(tutar), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: bitti ? Renk.yazi : Renk.basari)),
+                Text(bitti ? 'oyun ücreti' : 'ödemede eklenecek', style: TextStyle(fontSize: 10.5, color: Renk.soluk)),
+              ]),
             ]),
-          ]),
-        ),
+          ),
+        if (butonlar.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(9, basladi ? 0 : 10, 9, 10),
+            child: Row(children: butonlar),
+          ),
       ]),
     );
   }
