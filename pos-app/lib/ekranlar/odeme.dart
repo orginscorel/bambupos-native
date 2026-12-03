@@ -111,6 +111,7 @@ class _OdemeState extends State<_Odeme> {
   /// cihazda satışı yapıp fişi ack'leyene kadar payments/{id}/query'yi yoklar; APPROVED
   /// olunca settle → adisyon kapanır → güncel adisyon döner. Zaman aşımında null (+hata).
   Future<Adisyon?> _maliBekle(int paymentId) async {
+    final api = context.api; // async gap ÖNCESİ yakala (BuildContext-after-await lint'i önlenir)
     setState(() => _maliBekleniyor =
         _yontem == 'cash' ? 'Mali fiş basılıyor…' : 'Kartı POS cihazında okutun — bekleniyor…');
     final bitis = DateTime.now().add(const Duration(seconds: 90));
@@ -118,10 +119,10 @@ class _OdemeState extends State<_Odeme> {
       await Future.delayed(const Duration(milliseconds: 2500));
       if (!mounted) return null;
       try {
-        final q = await context.api.post('/api/v1/payments/$paymentId/query');
+        final q = await api.post('/api/v1/payments/$paymentId/query');
         final durum = ((q as Map)['payment'] as Map?)?['status'];
         if (durum == 'succeeded') {
-          final o = await context.api.get('/api/v1/orders/${widget.adisyon.id}');
+          final o = await api.get('/api/v1/orders/${widget.adisyon.id}');
           final ham = (o as Map)['order'];
           return ham is Map ? Adisyon(ham.cast<String, dynamic>()) : widget.adisyon;
         }
@@ -136,10 +137,12 @@ class _OdemeState extends State<_Odeme> {
         // geçici sorgu/ağ hatası → yoklamaya devam (ajan/cihaz gecikmesi).
       }
     }
-    setState(() {
-      _maliBekleniyor = null;
-      _hata = 'Mali cihaz yanıtı gecikti; tekrar deneyin.';
-    });
+    if (mounted) {
+      setState(() {
+        _maliBekleniyor = null;
+        _hata = 'Mali cihaz yanıtı gecikti; tekrar deneyin.';
+      });
+    }
     return null;
   }
 
