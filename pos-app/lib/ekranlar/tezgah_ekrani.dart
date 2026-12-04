@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
+import 'cerceve.dart' show BildirimZili, TemaDugmesi, KilitDugmesi;
 import '../core/bicim.dart';
 import '../core/ses.dart';
 import '../core/durum.dart';
@@ -485,6 +486,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               ? (hazir > 0 ? '$hazir hazır' : 'Siparişler')
               : (hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}')),
         ),
+        // Web ustsuz tezgah: logo-header yok; bildirim/tema/kilit kendi üst barında.
+        const SizedBox(width: 4),
+        const BildirimZili(),
+        const TemaDugmesi(),
+        const KilitDugmesi(),
       ]),
     );
 
