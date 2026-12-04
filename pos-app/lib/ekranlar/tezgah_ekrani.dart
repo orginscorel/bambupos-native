@@ -1104,7 +1104,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             Expanded(child: _izgara(alcak)),
           ])
         : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 204, child: _katDikey()),
+            SizedBox(width: 236, child: _katDikey()),
             const SizedBox(width: 10),
             Expanded(child: _izgara(alcak)),
           ]);
@@ -1364,20 +1364,21 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             customBorder: sekil,
             onTap: () => _katSec(o.id),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 66),
+              constraints: const BoxConstraints(minHeight: 62),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(9, 8, 10, 8),
+                padding: const EdgeInsets.fromLTRB(8, 8, 9, 8),
                 child: Row(children: [
                   Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, borderRadius: BorderRadius.circular(12)),
-                    child: Icon(o.ikon, size: 23, color: on ? Colors.white : Renk.soluk),
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, borderRadius: BorderRadius.circular(11)),
+                    child: Icon(o.ikon, size: 21, color: on ? Colors.white : Renk.soluk),
                   ),
-                  const SizedBox(width: 11),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(o.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                    child: Text(o.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
                   ),
+                  const SizedBox(width: 6),
                   if (o.adet != null)
                     Container(
                       constraints: const BoxConstraints(minWidth: 20),

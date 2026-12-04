@@ -47,9 +47,11 @@ Future<UrunSecimi?> tezgahSecimiAc(
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            // Kompakt (2026-12-04): 1120 tam ekran gibi duruyordu → 940; yükseklik ekranı aşmaz.
-            constraints: BoxConstraints(maxWidth: 1200, maxHeight: g.height - 32),
+          // SABİT BOYUT (2026-12-05): pencere en çok seçenekli ürünün boyunda sabit —
+          // az seçenekli üründe de aynı büyüklük, iç içe/dengesiz alt kısım yok.
+          child: SizedBox(
+            width: math.min(1200, g.width - 48),
+            height: math.min(820, g.height - 48),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
@@ -249,20 +251,16 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
     final govde = dar
         ? SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, Container(height: 1, color: Renk.cizgi), sag]))
-        // Gövde içeriğe göre kısalır (az seçenekli üründe pencere küçük), uzunsa kayar.
-        : SingleChildScrollView(
-            child: IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(width: 290, child: sol),
-                Container(width: 1, color: Renk.cizgi),
-                Expanded(child: sag),
-              ]),
-            ),
-          );
+        // Sabit pencere: sol ve sağ panel tam boy, her biri kendi içinde kayar.
+        : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(width: 290, child: ColoredBox(color: Renk.ic, child: SingleChildScrollView(child: sol))),
+            Container(width: 1, color: Renk.cizgi),
+            Expanded(child: SingleChildScrollView(child: Align(alignment: Alignment.topLeft, child: sag))),
+          ]);
 
-    return Column(mainAxisSize: dar ? MainAxisSize.max : MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _ust(dar),
-      if (dar) Expanded(child: govde) else Flexible(child: govde),
+      Expanded(child: govde),
       _alt(dar),
     ]);
   }
