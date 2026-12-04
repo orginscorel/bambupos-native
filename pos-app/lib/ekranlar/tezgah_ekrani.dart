@@ -486,11 +486,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               ? (hazir > 0 ? '$hazir hazır' : 'Siparişler')
               : (hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}')),
         ),
-        // Web ustsuz tezgah: logo-header yok; bildirim/tema/kilit kendi üst barında.
-        const SizedBox(width: 4),
-        const BildirimZili(),
-        const TemaDugmesi(),
-        const KilitDugmesi(),
+        // Web ustsuz tezgah: geniş ekranda logo-header yok; bildirim/tema/kilit kendi üst
+        // barında. Dar ekranda header kaldığı için burada tekrarlanmaz (taşmayı önler).
+        if (genis) ...[
+          const SizedBox(width: 4),
+          const BildirimZili(),
+          const TemaDugmesi(),
+          const KilitDugmesi(),
+        ],
       ]),
     );
 

@@ -419,7 +419,9 @@ class _KabukState extends State<Kabuk> {
 
         // Web: Tezgah <PanelShell … ustsuz> — tam ekran, logo-header yok; kilit/tema/zil
         // tezgahın kendi üst barında. Ekran değiştirme alt şeritte olduğu için navigasyon korunur.
-        final ustsuz = ekran == PosEkrani.tezgah;
+        // Geniş ekranda (POS terminal/iPad/masaüstü) tam ekran; dar ekranda header kalır
+        // (tezgahın üst barı dar ekranda taşmasın, kilit/tema/zil orada erişilebilir kalsın).
+        final ustsuz = ekran == PosEkrani.tezgah && MediaQuery.sizeOf(context).width >= 900;
         return Scaffold(
           appBar: ustsuz
               ? null
