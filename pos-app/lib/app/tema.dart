@@ -37,12 +37,13 @@ void temaDegistir() {
 /// uydurulmaz. Koyu değerler app.css `[data-theme='dark']` bloğundan.
 /// Logo moru yalnız marka işaretinde kullanılır.
 abstract final class Renk {
-  // --ui-primary · --ui-accent · --ui-primary-soft
-  static Color get marka => _k ? const Color(0xFF2563EB) : const Color(0xFF1D4ED8);
-  static Color get markaKoyu => _k ? const Color(0xFF1D4ED8) : const Color(0xFF1E40AF);
-  static Color get vurgu => _k ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
-  static Color get markaAcik => _k ? const Color(0x2E2563EB) : const Color(0xFFEFF6FF);
-  static Color get markaKenar => _k ? const Color(0x522563EB) : const Color(0xFFBFDBFE);
+  // Web POS marka indigosu (pos-kabuk.css --brand #5047ce / #9b92ff, --brand-soft #eeedfd / #262a52).
+  // Önceki mavi (#1D4ED8) web ile uyuşmuyordu; tüm POS web'de indigo.
+  static Color get marka => _k ? const Color(0xFF9B92FF) : const Color(0xFF5047CE);
+  static Color get markaKoyu => _k ? const Color(0xFF5047CE) : const Color(0xFF3F37B5);
+  static Color get vurgu => _k ? const Color(0xFFB0A9FF) : const Color(0xFF635BDA);
+  static Color get markaAcik => _k ? const Color(0xFF262A52) : const Color(0xFFEEEDFD);
+  static Color get markaKenar => _k ? const Color(0x529B92FF) : const Color(0xFFCBC7F3);
 
   /// Logo karesi ve "POS" yazısı (marka işareti).
   static const logo = Color(0xFF5443D2);
