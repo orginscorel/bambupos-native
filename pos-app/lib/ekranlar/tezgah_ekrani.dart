@@ -12,6 +12,7 @@ import '../core/api.dart';
 import 'cerceve.dart' show kabukTumuAc;
 import 'urun_gorseli.dart';
 import 'tezgah_pencereleri.dart';
+import 'tezgah_secim.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/bicim.dart';
 import '../core/ses.dart';
@@ -19,7 +20,6 @@ import '../core/durum.dart';
 import '../core/katalog_deposu.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
-import 'urun_secimi.dart';
 
 /// KAFE TEZGÂHI (web Panel/Tezgah/Index.vue) — yalnız işletme türü
 /// self servis kafe olan işletmede (oturum isletme_turu.tezgah == true).
@@ -461,7 +461,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _pencere(Urun u, {_Satir? duzenle}) async {
-    final s = await urunSecimiAc(context, u, kanal: 'pickup', ilkNot: duzenle?.not, onay: duzenle == null ? 'Sepete ekle' : 'Güncelle');
+    // Web tezgâh seçim penceresi (tzp) birebir: boy kartları, özel istek, iki sütunlu gruplar.
+    final s = await tezgahSecimiAc(
+      context,
+      u,
+      varyantId: duzenle?.varyantId,
+      secili: duzenle?.secenekler,
+      adet: duzenle?.adet ?? 1,
+      not: duzenle?.not,
+      duzenle: duzenle != null,
+    );
     if (s == null || !mounted) return;
     if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
     _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat);

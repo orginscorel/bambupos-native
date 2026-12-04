@@ -987,8 +987,20 @@ void main() {
           {'id': 9003, 'name': 'Büyük', 'price_minor': 15500, 'is_default': false},
         ];
         p['option_groups'] = [
-          {'id': 77, 'name': 'Süt seçimi', 'selection_type': 'single', 'is_required': false, 'options': [
-            {'id': 771, 'name': 'Yulaf sütü', 'price_minor': 2000}, {'id': 772, 'name': 'Badem sütü', 'price_minor': 2500}, {'id': 773, 'name': 'Laktozsuz', 'price_minor': 0},
+          {'id': 77, 'name': 'Süt seçimi', 'selection_type': 'single', 'is_required': true, 'min_select': 0, 'max_select': 1, 'options': [
+            {'id': 770, 'name': 'Normal süt', 'price_minor': 0, 'is_default': true}, {'id': 773, 'name': 'Laktozsuz süt', 'price_minor': 1500},
+            {'id': 771, 'name': 'Yulaf sütü', 'price_minor': 2500}, {'id': 772, 'name': 'Badem sütü', 'price_minor': 2500}, {'id': 774, 'name': 'Hindistan cevizi sütü', 'price_minor': 2500},
+          ]},
+          {'id': 79, 'name': 'Ekstra shot', 'selection_type': 'single', 'is_required': false, 'max_select': 1, 'options': [
+            {'id': 791, 'name': '+1 shot espresso', 'price_minor': 3000}, {'id': 792, 'name': '+2 shot espresso', 'price_minor': 5500},
+          ]},
+          {'id': 78, 'name': 'Şurup', 'selection_type': 'multiple', 'is_required': false, 'max_select': 3, 'options': [
+            {'id': 781, 'name': 'Vanilya', 'price_minor': 2000}, {'id': 782, 'name': 'Karamel', 'price_minor': 2000}, {'id': 783, 'name': 'Fındık', 'price_minor': 2000},
+            {'id': 784, 'name': 'Beyaz çikolata', 'price_minor': 2000}, {'id': 785, 'name': 'Şekersiz vanilya', 'price_minor': 2000},
+          ]},
+          {'id': 80, 'name': 'Sos ve krema', 'selection_type': 'multiple', 'is_required': false, 'max_select': 4, 'options': [
+            {'id': 801, 'name': 'Krem şanti', 'price_minor': 2000}, {'id': 802, 'name': 'Karamel sos', 'price_minor': 1500},
+            {'id': 803, 'name': 'Çikolata sos', 'price_minor': 1500}, {'id': 804, 'name': 'Tarçın', 'price_minor': 0},
           ]},
         ];
       }
@@ -1034,6 +1046,17 @@ void main() {
     await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
     await _bekle(t);
     await _yaz(t, '15-tezgah-kob');
+
+    // Seçim penceresi (web tzp birebir): Latte → boy + özel istek + gruplar.
+    await t.tap(find.text('Latte').first);
+    await _bekle(t);
+    await t.tap(find.byKey(const ValueKey('tz-sec-782')));
+    await t.tap(find.text('Az buzlu'));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-secim');
+    await t.tap(find.byKey(const ValueKey('tz-secim-ekle')));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-secim-sepet');
 
     await t.tap(find.byTooltip('Ürün, fiyat ve ek ürünleri düzenle'));
     await _bekle(t);
