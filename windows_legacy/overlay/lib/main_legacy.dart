@@ -11,7 +11,7 @@ import 'bb_legacy.dart';
 import 'core/baslangic_log.dart';
 import 'main.dart' as asil;
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   BaslangicLog.yaz('Dart main (Windows Legacy ${BbLegacy.surum}) başladı');
   final onceki = FlutterError.onError;
   FlutterError.onError = (d) {
@@ -25,6 +25,6 @@ Future<void> main() async {
   // Windows 7 dokunmatik: parmak fare olarak geliyor → dokunmaya çevir.
   WidgetsFlutterBinding.ensureInitialized();
   BbDokunma.kur();
-  await asil.main();
+  await asil.main(args);
   BaslangicLog.yaz('İlk ekran çizildi; uygulama çalışıyor');
 }

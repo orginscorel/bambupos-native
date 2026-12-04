@@ -41,6 +41,8 @@ dependencies:
     path: ../paketler/flutter_local_notifications
   ota_update:
     path: ../paketler/ota_update
+  image_picker:
+    path: ../paketler/image_picker
 
 dev_dependencies:
   flutter_test:
