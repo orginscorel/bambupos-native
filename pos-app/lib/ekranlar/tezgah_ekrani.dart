@@ -521,17 +521,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     );
   }
 
-  /// Kategori chip'leri (Sık + görünür kategoriler) — tek kaynak; geniş ekranda sol
-  /// panelde dikey, dar ekranda üstte yatay dizilir (web kasa ile aynı yerleşim).
-  List<Widget> _katCipListesi() {
-    final k = _katalog;
-    final kats = k == null ? const <Kategori>[] : _gorunurKategoriler(k);
-    return [
-      if (k != null && k.sikKullanilan.isNotEmpty) _katCip('Sık', 'sik', Icons.bolt_rounded),
-      for (final c in kats) _katCip(c.ad, c.id, null),
-    ];
-  }
-
   /// GENİŞ ekran SOL MENÜ öğesi: tam genişlik satır, seçili vurgulu, ad "…" ile kesilir.
   Widget _solMenuOgesi(String ad, Object kimlik, IconData? ikon) {
     final secili = _kat == kimlik && _ara.text.trim().isEmpty;
