@@ -247,7 +247,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final o = _d.oturum;
     if (o == null || !_musteri.destekli) return;
     final logo = o.isletmeLogo;
-    _musteri.marka(o.isletme, logo == null ? null : _adres(logo));
+    _musteri.marka(o.isletme, logo == null ? null : _adres(logo), o.musteriEkrani);
     await _musteri.otomatikAc(_d.tercihOku(MusteriEkrani.otomatikTercih));
     _musteriYayinla();
   }

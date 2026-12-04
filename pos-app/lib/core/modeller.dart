@@ -72,6 +72,10 @@ class Oturum {
   /// Ekran yönetimi'nden açılır; açılmadıkça eski kartlar AYNEN.
   bool get sahisYeniKart => _metin(_json(ham['ayarlar'])['sahis_kart']) == 'yeni';
 
+  /// MÜŞTERİ EKRANI (İşletme yönetimi › Cihaz ayarları): otomatik, logo, birim,
+  /// karsilama, tesekkur, tesekkur_sn. Sunucu eskiyse boş → varsayılanlar.
+  Json get musteriEkrani => _json(_json(ham['ayarlar'])['musteri_ekrani']);
+
   /// CİHAZ AYARLARI (2026-11-29): İşletme yönetimi › Cihazlar › Cihaz ayarları.
   /// Bu cihazın istasyon grubu için (kasa / siparis / hazirlik) işletmenin
   /// DEĞİŞTİRDİĞİ boşta kilit ayarı. null → ayar yok, bugünkü kural.

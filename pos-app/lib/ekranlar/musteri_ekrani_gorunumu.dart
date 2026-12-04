@@ -94,7 +94,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
       setState(() => _d = m.cast<String, dynamic>());
       _tesekkur?.cancel();
       if (m['durum'] == 'odendi') {
-        _tesekkur = Timer(const Duration(seconds: 6), () {
+        final sn = _i(_ayar['tesekkur_sn']);
+        _tesekkur = Timer(Duration(seconds: sn == 0 ? 6 : sn.clamp(3, 30)), () {
           if (mounted) setState(() => _d = {..._d, 'durum': 'bos'});
         });
       }
@@ -102,6 +103,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
   }
 
   static int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+
+  /// İşletme yönetimi › Cihaz ayarları › Müşteri ekranı (ana ekran paketle gönderir).
+  Map get _ayar => (_d['ayar'] as Map?) ?? const {};
+  String _yazi(String k, String yedek) {
+    final s = '${_ayar[k] ?? ''}'.trim();
+    return s.isEmpty ? yedek : s;
+  }
 
   Widget _logo(double boy, double yaricap, double yazi, {List<BoxShadow>? golge}) {
     final ad = '${_d['marka'] ?? 'BamBumPOS'}';
@@ -175,7 +183,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           _logo(150, 36, 72, golge: const [BoxShadow(color: Color(0x996D5EF2), blurRadius: 60, spreadRadius: -20, offset: Offset(0, 30))]),
           const SizedBox(height: 18),
-          const Text('Hoş geldiniz', style: TextStyle(fontSize: 48, fontWeight: FontWeight.w800, letterSpacing: .5)),
+          Text(_yazi('karsilama', 'Hoş geldiniz'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, letterSpacing: .5)),
           const SizedBox(height: 18),
           Text(marka, style: const TextStyle(fontSize: 22, color: Color(0x99FFFFFF))),
         ]),
@@ -197,7 +205,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
           child: const Icon(Icons.check_rounded, size: 100, color: Colors.white),
         ),
         const SizedBox(height: 20),
-        const Text('Teşekkür ederiz', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800)),
+        Text(_yazi('tesekkur', 'Teşekkür ederiz'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800)),
         if (toplam > 0) ...[
           const SizedBox(height: 10),
           Text(para(toplam), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: Color(0xFF4ADE80))),
@@ -235,7 +243,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
                     if (varyant != null && varyant.isNotEmpty) TextSpan(text: ' · $varyant', style: const TextStyle(fontWeight: FontWeight.w400, color: Color(0x8CFFFFFF))),
                   ]), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
                   if (not != null && not.isNotEmpty) Text('» $not', style: const TextStyle(fontSize: 16, color: Color(0x80FFFFFF))),
-                  if (adet > 1 && !ikram) Text('${para(_i(k['birim_fiyat_minor']))} / adet', style: const TextStyle(fontSize: 15, color: Color(0x73FFFFFF))),
+                  if (_ayar['birim'] != false && adet > 1 && !ikram) Text('${para(_i(k['birim_fiyat_minor']))} / adet', style: const TextStyle(fontSize: 15, color: Color(0x73FFFFFF))),
                 ]),
               ),
               const SizedBox(width: 16),

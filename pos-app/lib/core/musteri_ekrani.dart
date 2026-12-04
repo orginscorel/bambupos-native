@@ -43,6 +43,9 @@ class MusteriEkrani {
 
   String _marka = 'BamBumPOS';
   String? _logo;
+
+  /// İşletme yönetimi ayarları (logo, birim, karsilama, tesekkur, tesekkur_sn).
+  Map<String, dynamic> _ayar = const {};
   Map<String, dynamic> _son = {'durum': 'bos', 'kalemler': const []};
 
   // Windows
@@ -61,10 +64,14 @@ class MusteriEkrani {
   bool get destekli => _windows || _android;
 
   /// Marka (işletme adı + logo adresi) — ekranın başlığı ve bekleme ekranı.
-  void marka(String ad, String? logo) {
+  void marka(String ad, String? logo, [Map<String, dynamic> ayar = const {}]) {
     _marka = ad.isEmpty ? 'BamBumPOS' : ad;
-    _logo = logo;
+    _ayar = ayar;
+    _logo = ayar['logo'] == false ? null : logo;
   }
+
+  /// İşletme yönetiminde "Çift ekranlı cihazda otomatik aç" kapatıldı mı.
+  bool get _otomatikKapali => _ayar['otomatik'] == false;
 
   /// Cihaza bağlı ikinci ekran var mı?
   Future<bool> ikinciEkranVar() async {
@@ -77,7 +84,8 @@ class MusteriEkrani {
 
   /// İkinci ekran varsa ve tercih kapalı değilse açar (tezgah/kasa açılışında).
   Future<void> otomatikAc(String? tercih) async {
-    if (!destekli || acik.value || tercih == '0') return;
+    // Cihazda elle açılmışsa ('1') işletme ayarı kapalı olsa da açılır; elle kapatılmışsa ('0') açılmaz.
+    if (!destekli || acik.value || tercih == '0' || (_otomatikKapali && tercih != '1')) return;
     if (await ikinciEkranVar()) await ac();
   }
 
@@ -141,7 +149,7 @@ class MusteriEkrani {
     _gonder();
   }
 
-  String _paket() => jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ts': DateTime.now().millisecondsSinceEpoch});
+  String _paket() => jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'ts': DateTime.now().millisecondsSinceEpoch});
 
   void _gonder() {
     if (!acik.value) return;
