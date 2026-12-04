@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
+import 'cerceve.dart' show BildirimZili, TemaDugmesi, KilitDugmesi;
 import '../core/bicim.dart';
 import '../core/ses.dart';
 import '../core/durum.dart';
@@ -485,6 +486,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               ? (hazir > 0 ? '$hazir hazır' : 'Siparişler')
               : (hazir > 0 ? 'Siparişler · $hazir hazır' : 'Siparişler${bekleyen > 0 ? ' · $bekleyen' : ''}')),
         ),
+        // Web ustsuz tezgah: logo-header yok; bildirim/tema/kilit kendi üst barında.
+        const SizedBox(width: 4),
+        const BildirimZili(),
+        const TemaDugmesi(),
+        const KilitDugmesi(),
       ]),
     );
 
@@ -832,7 +838,24 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       ),
       Expanded(
         child: s.satirlar.isEmpty
-            ? Center(child: Text('Ürüne dokunarak ekleyin.', style: TextStyle(color: Renk.ikinci)))
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.local_cafe_outlined, size: 34, color: Renk.soluk),
+                    const SizedBox(height: 10),
+                    Text.rich(
+                      TextSpan(children: [
+                        const TextSpan(text: 'Ürüne dokunun ya da karttaki '),
+                        TextSpan(text: 'K · O · B', style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
+                        const TextSpan(text: ' ile boyu seçip tek dokunuşla ekleyin.'),
+                      ]),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: Renk.ikinci, height: 1.3),
+                    ),
+                  ]),
+                ),
+              )
             : ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 itemCount: s.satirlar.length,
@@ -888,7 +911,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               if (_yontemler.any((y) => y.k == 'cash'))
                 Expanded(
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 54), backgroundColor: Renk.basari),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 54),
+                      backgroundColor: koyuTema.value ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                    ),
                     onPressed: s.satirlar.isEmpty || _gonderiliyor ? null : () => _ode('cash'),
                     icon: const Icon(Icons.payments_outlined),
                     label: const Text('Nakit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),

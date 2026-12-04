@@ -417,19 +417,28 @@ class _KabukState extends State<Kabuk> {
         if (online != _online.calisiyor) _onlineEsitle();
         final govde = EkranGecisi(anahtar: ekran, yon: _yon, child: _govde(ekran));
 
+        // Web: Tezgah <PanelShell … ustsuz> — tam ekran, logo-header yok; kilit/tema/zil
+        // tezgahın kendi üst barında. Ekran değiştirme alt şeritte olduğu için navigasyon korunur.
+        final ustsuz = ekran == PosEkrani.tezgah;
         return Scaffold(
-          appBar: UstCubuk(
-            baslik: o.isletme,
-            altSatir: [sube ?? '', o.isletmeKod].where((s) => s.isNotEmpty).join(' · '),
-            rozet: ekran.rozet,
-            zil: true,
-          ),
+          appBar: ustsuz
+              ? null
+              : UstCubuk(
+                  baslik: o.isletme,
+                  altSatir: [sube ?? '', o.isletmeKod].where((s) => s.isNotEmpty).join(' · '),
+                  rozet: ekran.rozet,
+                  zil: true,
+                ),
           bottomNavigationBar: posAltSerit(context, secili: ekran, git: _git),
-          body: Column(children: [
-            const GuncellemeSeridi(),
-            if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
-            Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
-          ]),
+          body: SafeArea(
+            top: ustsuz,
+            bottom: false,
+            child: Column(children: [
+              const GuncellemeSeridi(),
+              if (durum.ajan?.usbDestekli ?? false) UsbBulunduSeridi(ajan: durum.ajan!),
+              Expanded(child: online ? OnlineKatmani(merkez: _online, child: govde) : govde),
+            ]),
+          ),
         );
       },
     );
