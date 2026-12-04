@@ -1951,9 +1951,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           ),
           if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0)
             Padding(
-              padding: const EdgeInsets.only(left: 34, bottom: 4),
+              // Adet düğmelerinin altına hizalı (fiyat sütunu 78 px + boşluk).
+              padding: const EdgeInsets.only(right: 96, bottom: 4),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.centerRight,
                 child: Tooltip(
                   message: 'Seçenekleri düzenle (boy, süt, şurup…)',
                   child: OutlinedButton.icon(
