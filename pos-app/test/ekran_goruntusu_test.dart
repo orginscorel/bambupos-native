@@ -1001,6 +1001,21 @@ void main() {
     await _boyut(t, const Size(1280, 800));
     final kat = (jsonDecode(_veri('katalog')) as Map).cast<String, dynamic>();
     for (final p in (kat['products'] as List).cast<Map>()) {
+      // Az seçenekli + buz gruplu (Ice Americano örneği): pencere sabit boyda kalmalı.
+      if (p['name'] == 'Americano') {
+        p['variants'] = [
+          {'id': 9101, 'name': 'Orta', 'price_minor': 12000, 'is_default': true},
+          {'id': 9102, 'name': 'Büyük', 'price_minor': 14000, 'is_default': false},
+        ];
+        p['option_groups'] = [
+          {'id': 90, 'name': 'Buz', 'selection_type': 'single', 'is_required': false, 'max_select': 1, 'options': [
+            {'id': 901, 'name': 'Normal buz', 'price_minor': 0, 'is_default': true}, {'id': 902, 'name': 'Az buz', 'price_minor': 0}, {'id': 903, 'name': 'Bol buz', 'price_minor': 0}, {'id': 904, 'name': 'Buzsuz', 'price_minor': 0},
+          ]},
+          {'id': 91, 'name': 'Ekstra shot', 'selection_type': 'single', 'is_required': false, 'max_select': 1, 'options': [
+            {'id': 911, 'name': '+1 shot espresso', 'price_minor': 3000},
+          ]},
+        ];
+      }
       if (p['name'] == 'Latte') {
         p['variants'] = [
           {'id': 9001, 'name': 'Küçük', 'price_minor': 11000, 'is_default': false},
@@ -1075,6 +1090,17 @@ void main() {
     await t.tap(find.text('Az buzlu'));
     await _bekle(t);
     await _yaz(t, '15-tezgah-secim');
+    await t.tap(find.byTooltip('Kapat').last);
+    await _bekle(t);
+    await t.tap(find.text('Americano').first);
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-secim-az');
+    await t.tap(find.byTooltip('Kapat').last);
+    await _bekle(t);
+    await t.tap(find.text('Latte').first);
+    await _bekle(t);
+    await t.tap(find.byKey(const ValueKey('tz-sec-782')));
+    await _bekle(t);
     await t.tap(find.byKey(const ValueKey('tz-secim-ekle')));
     await _bekle(t);
     await _yaz(t, '15-tezgah-secim-sepet');
