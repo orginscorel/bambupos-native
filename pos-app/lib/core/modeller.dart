@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'bicim.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -491,9 +492,44 @@ class Urun {
 class Katalog {
   Katalog(Json ham)
       : kategoriler = _liste(ham['categories']).map(Kategori.new).toList(),
-        urunler = _liste(ham['products']).map(Urun.new).toList();
+        urunler = _liste(ham['products']).map(Urun.new).toList(),
+        happyHour = _json(ham['happy_hour']);
 
   final List<Kategori> kategoriler;
+
+  /// Sunucunun happy hour katmanı (HappyHourMotoru::katalogKatmani): {aktif, fiyatlar}. Boş = yok.
+  final Json happyHour;
+
+  /// Şu an geçerli kurallar ({ad, bitis, bitis_ts}); süresi dolmuşlar elenir.
+  List<Json> get hhAktif {
+    final simdi = DateTime.now().millisecondsSinceEpoch / 1000;
+    return [
+      for (final a in _liste(happyHour['aktif']))
+        if (((a['bitis_ts'] as num?) ?? 0) > simdi) a,
+    ];
+  }
+
+  /// Ürünün HH fiyatı (pickup/pos kanalı): (f: hh, l: liste) ya da null. İstemci HESAPLAMAZ.
+  ({int f, int l})? hhFiyat(Urun u, {int? varyantId}) {
+    if (hhAktif.isEmpty) return null;
+    final fy = _json(happyHour['fiyatlar']);
+    final x = _json(_json(fy['pickup'])['${u.id}']).isNotEmpty ? _json(_json(fy['pickup'])['${u.id}']) : _json(_json(fy['pos'])['${u.id}']);
+    if (x.isEmpty) return null;
+    final v = x['v'] is Map ? (x['v'] as Map) : const {};
+    int? vf(int id) => (v['$id'] as num?)?.toInt();
+    if (varyantId != null) {
+      final f = vf(varyantId);
+      final l = u.varyantlar.where((e) => e.id == varyantId).firstOrNull?.fiyat;
+      return f != null && l != null && f < l ? (f: f, l: l) : null;
+    }
+    if (u.varyantlar.isNotEmpty) {
+      final l = u.varyantlar.map((e) => e.fiyat).reduce(math.min);
+      final f = u.varyantlar.map((e) => vf(e.id) ?? e.fiyat).reduce(math.min);
+      return f < l ? (f: f, l: l) : null;
+    }
+    final f = (x['f'] as num?)?.toInt() ?? 0, l = (x['l'] as num?)?.toInt() ?? 0;
+    return f < l ? (f: f, l: l) : null;
+  }
   final List<Urun> urunler;
 
   late final Map<int, Urun> _idIle = {for (final u in urunler) u.id: u};

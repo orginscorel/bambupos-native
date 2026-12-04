@@ -100,6 +100,8 @@ const _cekmeceGizli = {'inventory', 'wifi', 'discounts', 'catalog', 'runner', 'b
 const _tezgahGizli = {
   PosEkrani.siparis, PosEkrani.masalar, PosEkrani.kasa, PosEkrani.hizliSatis,
   PosEkrani.self, PosEkrani.teslimat, PosEkrani.borclar, PosEkrani.komi, PosEkrani.nargile,
+  // 2026-12-05: self kafede hazırlık ekranı tek — Barista; ayrı Mutfak ekranı yok.
+  PosEkrani.mutfak,
 };
 
 /// Cihazın istasyonu → açılışta gelen ana ekran.

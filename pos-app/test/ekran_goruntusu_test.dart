@@ -912,6 +912,18 @@ void main() {
         '/api/v1/tezgah/ayarlar': jsonEncode({
           'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
           'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+          'sadakat': true, 'indirim_yetkisi': true, 'manuel_indirim': true, 'onay_esigi': 10,
+          'indirimler': [{'id': 1, 'ad': 'Öğrenci', 'etiket': '%10', 'onay': false, 'tur': 'percent', 'tutar_minor': 0}],
+        }),
+        // Sunucu hesabı (happy hour + indirim) — ekran bunu gösterir.
+        '/api/v1/tezgah/hesapla': jsonEncode({
+          'kalemler': [
+            {'i': 0, 'birim_minor': 6000, 'liste_birim_minor': 6000, 'toplam_minor': 5400, 'ikram': false, 'hh': null},
+            {'i': 1, 'birim_minor': 6800, 'liste_birim_minor': 8500, 'toplam_minor': 12240, 'ikram': false, 'hh': 'İkindi kahvesi'},
+          ],
+          'ara_minor': 19600, 'hh_minor': 3400, 'indirim_minor': 1960, 'indirim_ad': 'Öğrenci', 'iskonto_minor': 0, 'iskonto_ad': null,
+          'ikram_minor': 0, 'odul': null, 'puan_minor': 0, 'toplam_minor': 17640,
+          'sadakat_onizleme': [{'kart': 'Kahve kartı', 'damga': 3}],
         }),
         '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
         '/api/v1/tezgah/aktif': jsonEncode({

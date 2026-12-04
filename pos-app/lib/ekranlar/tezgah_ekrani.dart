@@ -13,6 +13,7 @@ import 'cerceve.dart' show kabukTumuAc;
 import 'urun_gorseli.dart';
 import 'tezgah_pencereleri.dart';
 import 'tezgah_secim.dart';
+import 'tezgah_indirim.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/bicim.dart';
 import '../core/ses.dart';
@@ -94,17 +95,53 @@ class _Sepet {
   factory _Sepet.jsondan(Map<String, dynamic> j) => _Sepet((j['id'] as num).toInt())
     ..musteri = '${j['musteri'] ?? ''}'
     ..nerede = j['nerede'] == 'burada' ? 'burada' : 'paket'
-    ..satirlar.addAll([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())]);
+    ..satirlar.addAll([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())])
+    ..indirim = (j['indirim'] as Map?)?.cast<String, dynamic>()
+    ..uye = (j['uye'] as Map?)?.cast<String, dynamic>()
+    ..odulId = (j['odulId'] as num?)?.toInt()
+    ..puan = (j['puan'] as num?)?.toInt() ?? 0;
 
   final int id;
   String musteri = '';
   String nerede = 'paket';
   final List<_Satir> satirlar = [];
+  // SADAKAT · İNDİRİM (2026-12-04): seçim burada, tutar sunucuda (/tezgah/hesapla).
+  Map<String, dynamic>? indirim;
+  Map<String, dynamic>? uye;
+  int? odulId;
+  int puan = 0;
+
+  void ekleriTemizle() {
+    indirim = null;
+    uye = null;
+    odulId = null;
+    puan = 0;
+  }
+
+  /// /tezgah/hesapla ve /tezgah/tamamla ortak gövdesi.
+  Map<String, dynamic> govde() => {
+        'kalemler': [
+          for (final x in satirlar)
+            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not},
+        ],
+        'nerede': nerede,
+        'indirim': indirim == null ? null : {for (final e in indirim!.entries) if (e.key != 'ad') e.key: e.value},
+        'sadakat': uye == null ? null : {'uye_id': uye!['id'], 'odul_id': odulId, 'puan_minor': puan > 0 ? puan : null},
+      };
 
   int get adet => satirlar.fold(0, (t, x) => t + x.adet);
   int get toplam => satirlar.fold(0, (t, x) => t + x.birim * x.adet);
 
-  Map<String, dynamic> json() => {'id': id, 'musteri': musteri, 'nerede': nerede, 'satirlar': [for (final s in satirlar) s.json()]};
+  Map<String, dynamic> json() => {
+        'id': id,
+        'musteri': musteri,
+        'nerede': nerede,
+        'satirlar': [for (final s in satirlar) s.json()],
+        'indirim': indirim,
+        'uye': uye,
+        'odulId': odulId,
+        'puan': puan,
+      };
 }
 
 String _kisaBoy(String ad) {
@@ -142,6 +179,177 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   bool _gonderiliyor = false;
   String? _maliMesaj;
 
+  // Sadakat / indirim (sunucu /tezgah/ayarlar).
+  bool _sadakatVar = false;
+  bool _indirimYetkisi = false;
+  bool _manuelIndirim = false;
+  List<Map<String, dynamic>> _indirimler = const [];
+  double _onayEsigi = 10;
+  bool get _indirimVar => _indirimYetkisi && (_indirimler.isNotEmpty || _manuelIndirim);
+
+  // SUNUCU HESABI: ekran fiyat uydurmaz; gösterilen toplam = ödenecek tutar.
+  Map<String, dynamic>? _hesap;
+  String? _hesapAnahtar;
+  String? _hesapHata;
+  Timer? _hesapZaman;
+  int _hesapNo = 0;
+  final _hesapBildirim = ValueNotifier<int>(0);
+  String _anahtarOf(_Sepet s) => '${s.id}:${jsonEncode(s.govde())}';
+  Map<String, dynamic>? get _hesapGecerli => _hesap != null && _hesapAnahtar == _anahtarOf(_aktif) ? _hesap : null;
+  bool get _hesaplaniyor => _aktif.satirlar.isNotEmpty && _hesapGecerli == null && _hesapHata == null;
+  int _toplamOf(_Sepet s) => s.id == _aktifId ? ((_hesapGecerli?['toplam_minor'] as num?)?.toInt() ?? s.toplam) : s.toplam;
+  Map<String, dynamic>? _satirHesap(int i) {
+    final l = _hesapGecerli?['kalemler'];
+    return l is List && i < l.length ? (l[i] as Map).cast<String, dynamic>() : null;
+  }
+
+  String get _kazanim => [
+        for (final k in ((_hesapGecerli?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>())
+          if (((k['damga'] as num?) ?? 0) > 0) '${k['kart']} +${k['damga']}',
+      ].join(' · ');
+
+  void _hesapIste() {
+    _hesapZaman?.cancel();
+    final s = _aktif;
+    if (s.satirlar.isEmpty) {
+      _hesap = null;
+      _hesapHata = null;
+      return;
+    }
+    final anahtar = _anahtarOf(s);
+    if (anahtar == _hesapAnahtar && _hesap != null) return;
+    _hesapZaman = Timer(const Duration(milliseconds: 220), () async {
+      final n = ++_hesapNo;
+      try {
+        final v = (await _api.post('/api/v1/tezgah/hesapla', s.govde()) as Map).cast<String, dynamic>();
+        if (!mounted || n != _hesapNo) return;
+        setState(() {
+          _hesap = v;
+          _hesapAnahtar = anahtar;
+          _hesapHata = null;
+        });
+      } on ApiHata catch (e) {
+        if (!mounted || n != _hesapNo) return;
+        setState(() {
+          _hesap = null;
+          _hesapAnahtar = null;
+          _hesapHata = e.mesaj;
+        });
+      }
+      _hesapBildirim.value++;
+      _musteriYayinla();
+    });
+  }
+
+  Future<void> _sadakatAc(void Function(VoidCallback) tazele) async {
+    final s = _aktif;
+    final r = await tezgahSadakatPenceresi(context, _api,
+        sepet: _etiket(s), musteri: s.musteri.trim(), uye: s.uye, odulId: s.odulId, puan: s.puan, kazanim: _kazanim);
+    if (r == null || !mounted) return;
+    tazele(() {
+      s.uye = r.uye;
+      s.odulId = r.odulId;
+      s.puan = r.puan;
+      if (r.uye != null && s.musteri.trim().isEmpty) s.musteri = '${r.uye!['ad'] ?? ''}'.split(' ').first;
+    });
+  }
+
+  /// HESABI BÖL: ürün seçerek (kişi başı ayrı sepet; indirim aynı oranda / tutar oranlı
+  /// bölünür, kuruş kaybolmaz) ya da tek sipariş N ödeme (eşit / tutarla).
+  Future<void> _bolAc(void Function(VoidCallback) tazele) async {
+    final s = _aktif;
+    if (_hesaplaniyor) return;
+    final r = await tezgahBolPenceresi(context,
+        sepet: _etiket(s),
+        toplam: _toplamOf(s),
+        yontemler: _yontemler,
+        satirlar: [
+          for (var i = 0; i < s.satirlar.length; i++)
+            (
+              anahtar: s.satirlar[i].anahtar,
+              ad: s.satirlar[i].ad,
+              detay: s.satirlar[i].detay,
+              adet: s.satirlar[i].adet,
+              birim: (_satirHesap(i)?['birim_minor'] as num?)?.toInt() ?? s.satirlar[i].birim,
+              hh: _satirHesap(i)?['hh'] != null,
+            ),
+        ]);
+    if (r == null || !mounted) return;
+    if (r.mod == 'odeme') {
+      await _ode(r.odemeler.first['method'] as String, parcalar: r.odemeler);
+      return;
+    }
+    final ind = s.indirim;
+    final preset = ind?['preset_id'] == null ? null : _indirimler.where((p) => p['id'] == ind!['preset_id']).firstOrNull;
+    final tutarInd = ind == null ? 0 : (ind['type'] == 'amount' ? ((ind['value'] as num?)?.toInt() ?? 0) : (preset?['tur'] == 'amount' ? ((preset?['tutar_minor'] as num?)?.toInt() ?? 0) : 0));
+    var id = _sepetler.map((x) => x.id).fold(0, math.max);
+    final yeniler = <_Sepet>[];
+    final parcaTutar = <int>[];
+    for (var k = 0; k < r.kisi; k++) {
+      final y = _Sepet(++id);
+      var t = 0;
+      for (var i = 0; i < s.satirlar.length; i++) {
+        final x = s.satirlar[i];
+        final n = (r.sahip[x.anahtar] ?? const []).where((o) => o == k).length;
+        if (n == 0) continue;
+        y.satirlar.add(_Satir(
+            anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim));
+        t += ((_satirHesap(i)?['birim_minor'] as num?)?.toInt() ?? x.birim) * n; // happy hour fiyatıyla
+      }
+      if (y.satirlar.isEmpty) {
+        id--;
+        continue;
+      }
+      y
+        ..musteri = r.adlar[k].isNotEmpty ? r.adlar[k] : '${s.musteri.trim().isEmpty ? '' : '${s.musteri.trim()} · '}Kişi ${k + 1}'
+        ..nerede = s.nerede
+        ..indirim = ind == null ? null : Map<String, dynamic>.of(ind);
+      if (k == 0) {
+        y
+          ..uye = s.uye
+          ..odulId = s.odulId
+          ..puan = s.puan;
+      }
+      yeniler.add(y);
+      parcaTutar.add(t);
+    }
+    if (tutarInd > 0) {
+      final top = parcaTutar.fold(0, (a, b) => a + b);
+      var kalan = tutarInd;
+      for (var i = 0; i < yeniler.length; i++) {
+        final pay = i == yeniler.length - 1 ? kalan : (top == 0 ? 0 : tutarInd * parcaTutar[i] ~/ top);
+        kalan -= pay;
+        final yi = yeniler[i].indirim;
+        if (yi == null) continue;
+        if (pay <= 0) {
+          yeniler[i].indirim = null;
+        } else if (yi['type'] == 'amount') {
+          yi['value'] = pay;
+          yi['ad'] = '${yi['reason'] ?? 'İndirim'} (${para(pay)} pay)';
+        } else {
+          yi['pay_minor'] = pay;
+          yi['ad'] = '${preset?['ad'] ?? 'İndirim'} (${para(pay)} pay)';
+        }
+      }
+    }
+    tazele(() {
+      final yer = _sepetler.indexWhere((x) => x.id == s.id);
+      _sepetler
+        ..removeAt(yer)
+        ..insertAll(yer, yeniler);
+      _aktifId = yeniler.first.id;
+    });
+    if (mounted) context.bildir2('${yeniler.length} ayrı hesap açıldı', 'Her kişinin indirimini / sadakatini seçip ödemesini alın.');
+  }
+
+  Future<void> _indirimAc(void Function(VoidCallback) tazele) async {
+    final s = _aktif;
+    final r = await tezgahIndirimPenceresi(context,
+        sepet: _etiket(s), indirimler: _indirimler, manuel: _manuelIndirim, onayEsigi: _onayEsigi, mevcut: s.indirim);
+    if (r == null || !mounted) return;
+    tazele(() => s.indirim = r.isEmpty ? null : r);
+  }
+
   _Sepet get _aktif => _sepetler.firstWhere((s) => s.id == _aktifId, orElse: () => _sepetler.first);
   String get _depo => 'tz_sepet_${_d.oturum?.operatorId ?? 0}';
 
@@ -166,6 +374,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _musteri.bosalt();
     _yoklama?.cancel();
     _sonZaman?.cancel();
+    _hesapZaman?.cancel();
+    _hesapBildirim.dispose();
     _ara.dispose();
     super.dispose();
   }
@@ -190,7 +400,13 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         _odemeYetkisi = r['odeme_yetkisi'] == true;
         _hazirlamaYetkisi = r['hazirlama_yetkisi'] == true;
         _siradaki = (r['siradaki_no'] as num?)?.toInt() ?? 1;
+        _sadakatVar = r['sadakat'] == true;
+        _indirimYetkisi = r['indirim_yetkisi'] == true;
+        _manuelIndirim = r['manuel_indirim'] == true;
+        _indirimler = [for (final p in (r['indirimler'] as List? ?? const []).whereType<Map>()) p.cast<String, dynamic>()];
+        _onayEsigi = (r['onay_esigi'] as num?)?.toDouble() ?? 10;
       });
+      _hesapIste();
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
     }
@@ -235,6 +451,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   void _sakla() {
     unawaited(_d.tercihYaz(_depo, jsonEncode({'s': [for (final s in _sepetler) s.json()], 'a': _aktifId})));
     _musteriYayinla();
+    _hesapIste();
   }
 
   /* ───────── müşteri ekranı (web musteriEkranTezgah) ───────── */
@@ -248,12 +465,32 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       _musteri.bosalt();
       return;
     }
+    final h = _hesapGecerli;
+    final kalemler = [
+      for (var i = 0; i < s.satirlar.length; i++)
+        () {
+          final x = s.satirlar[i];
+          final sh = h == null ? null : _satirHesap(i);
+          final birim = (sh?['birim_minor'] as num?)?.toInt() ?? x.birim;
+          return MusteriEkranKalem(
+              ad: x.ad, varyant: x.detay.isEmpty ? null : x.detay, adet: x.adet, birim: birim, tutar: birim * x.adet, ikram: sh?['ikram'] == true, not: x.not.isEmpty ? null : x.not);
+        }(),
+    ];
+    final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
     _musteri.yayinla(
       baslik: s.musteri.trim().isEmpty ? null : s.musteri.trim(),
-      kalemler: [
-        for (final x in s.satirlar)
-          MusteriEkranKalem(ad: x.ad, varyant: x.detay.isEmpty ? null : x.detay, adet: x.adet, birim: x.birim, tutar: x.birim * x.adet, not: x.not.isEmpty ? null : x.not),
-      ],
+      kalemler: kalemler,
+      indirim: h == null ? 0 : math.max(0, ara - ((h['toplam_minor'] as num?)?.toInt() ?? ara)),
+      sadakat: s.uye == null
+          ? null
+          : {
+              'uye_adi': '${s.uye!['ad'] ?? ''}',
+              'kazanim': [
+                for (final k in ((h?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>())
+                  if (((k['damga'] as num?) ?? 0) > 0) {'kart': '${k['kart']}', 'metin': '+${k['damga']} damga'},
+              ],
+              'bakiye_metni': null,
+            },
     );
   }
 
@@ -487,27 +724,33 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   ({String k, String ad})? get _kart =>
       _yontemler.where((y) => y.k == 'credit_card').firstOrNull ?? _yontemler.where((y) => y.k != 'cash').firstOrNull;
 
-  Future<void> _ode(String yontem) async {
+  Future<void> _ode(String yontem, {List<Map<String, dynamic>>? parcalar}) async {
     final s = _aktif;
-    if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor) return;
+    if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor || _hesaplaniyor) return;
+    if (_hesapHata != null) {
+      context.bildir2('Tutar hesaplanamadı', _hesapHata!, hata: true);
+      return;
+    }
+    final toplam = _toplamOf(s);
     int? alinan;
-    if (yontem == 'cash') {
-      final r = await nakitPenceresi(context, s.toplam);
+    if (yontem == 'cash' && parcalar == null) {
+      final r = await nakitPenceresi(context, toplam);
       if (r == null) return;
       alinan = r > 0 ? r : null;
     }
     final anahtar = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
-    final odenenToplam = s.toplam;
+    final odenenToplam = toplam;
+    final g = s.govde();
     setState(() => _gonderiliyor = true);
     try {
       final v = (await _api.post('/api/v1/tezgah/tamamla', {
-        'kalemler': [
-          for (final x in s.satirlar)
-            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not},
-        ],
-        'odemeler': [
-          {'method': yontem, 'amount_minor': s.toplam, 'tendered_minor': alinan},
-        ],
+        'kalemler': g['kalemler'],
+        'indirim': g['indirim'],
+        'sadakat': g['sadakat'],
+        'odemeler': parcalar ??
+            [
+              {'method': yontem, 'amount_minor': toplam, 'tendered_minor': alinan},
+            ],
         'musteri': s.musteri.trim().isEmpty ? null : s.musteri.trim(),
         'nerede': s.nerede,
         'anahtar': anahtar,
@@ -523,13 +766,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           s.satirlar.clear();
           s.musteri = '';
           s.nerede = 'paket';
+          s.ekleriTemizle();
         });
       }
+      final sad = (v['sadakat'] as Map?)?.cast<String, dynamic>();
+      final kartMetni = [
+        for (final k in ((sad?['kartlar'] as List?) ?? const []).whereType<Map>())
+          if (((k['hedef'] as num?) ?? 0) > 0) '${k['ad']} ${k['damga']}/${k['hedef']}',
+      ].join(' · ');
       final ustu = (v['para_ustu_minor'] as num?)?.toInt() ?? 0;
       _musteri.odendi(odenenToplam);
       if (mounted) setState(() => _sonSiparis = (id: (v['id'] as num?)?.toInt() ?? 0, baslik: '${v['baslik'] ?? 'Sipariş'}', ustu: ustu));
       if (_stokAcik) unawaited(_stokYukle());
-      if (mounted) context.bildir2('${v['baslik']} barista ekranına gönderildi', ustu > 0 ? 'Para üstü ${para(ustu)}' : '');
+      if (mounted) context.bildir2('${v['baslik']} barista ekranına gönderildi', [if (ustu > 0) 'Para üstü ${para(ustu)}', if (kartMetni.isNotEmpty) 'Sadakat: $kartMetni'].join(' · '));
       unawaited(_siparisYukle());
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Sipariş tamamlanamadı', e.mesaj, hata: true);
@@ -724,7 +973,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       Material(
         color: Renk.yuzey,
         child: InkWell(
-          onTap: () => cekmeceAc<void>(context, baslik: _etiket(s), icerik: (_) => StatefulBuilder(builder: (_, yen) => _sepetPaneli(yenile: () => yen(() {})))),
+          onTap: () => cekmeceAc<void>(context, baslik: _etiket(s), icerik: (_) => ValueListenableBuilder<int>(valueListenable: _hesapBildirim, builder: (_, _, _) => StatefulBuilder(builder: (_, yen) => _sepetPaneli(yenile: () => yen(() {}))))),
           child: Container(
             height: 60,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -734,7 +983,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               const SizedBox(width: 10),
               Text(s.satirlar.isEmpty ? 'Sepet boş' : '${s.adet} ürün', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               const Spacer(),
-              Text(para(s.toplam), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(para(_toplamOf(s)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(width: 6),
               const Icon(Icons.keyboard_arrow_up_rounded),
             ]),
@@ -1038,7 +1287,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       // Otomatik = türün SABİT sayısı (konsolda yazan); kart boyutu sayıyı değiştirmez.
       final n = (tur != null && tur.etkinSutun > 0) ? tur.etkinSutun : math.max(1, ((kutu.maxWidth + bosluk) / (128 + bosluk)).floor());
       final satirlar = [for (var i = 0; i < l.length; i += n) l.sublist(i, math.min(i + n, l.length))];
-      final ust = <Widget>[if (_duzenleModu) _duzenBandi()];
+      final hhA = _katalog?.hhAktif ?? const [];
+      final ust = <Widget>[if (_duzenleModu) _duzenBandi(), if (hhA.isNotEmpty) _hhBandi(hhA)];
       return ListView.builder(
         padding: const EdgeInsets.only(bottom: 12),
         itemCount: ust.length + (l.isEmpty ? 1 : satirlar.length),
@@ -1063,6 +1313,25 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       );
     });
   }
+
+  /// Web .tz-hh: geçerli Happy Hour kuralları (sunucu katalog katmanı).
+  Widget _hhBandi(List<Map<String, dynamic>> l) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          gradient: const LinearGradient(colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)]),
+        ),
+        child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          const Icon(Icons.auto_awesome_rounded, size: 16, color: Color(0xFF78350F)),
+          const Text('Happy Hour', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF78350F))),
+          for (final a in l)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .6), borderRadius: BorderRadius.circular(99)),
+              child: Text('${a['ad']} · ${a['bitis']}’e kadar', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF78350F))),
+            ),
+        ]),
+      );
 
   Widget _duzenBandi() => Container(
         padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
@@ -1110,6 +1379,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final boylar = u.varyantlar;
     final fiyat = boylar.isNotEmpty ? para(boylar.map((v) => v.fiyat).reduce(math.min)) : para(u.fiyat);
     final pasif = !u.mevcut && !_duzenleModu;
+    final hhF = _katalog?.hhFiyat(u);
     final gorsel = u.gorsel;
 
     Widget alt(Widget icerik, VoidCallback? bas) => Expanded(
@@ -1178,7 +1448,23 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                   const SizedBox(height: 1),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Text('$fiyat${boylar.length > 1 ? '’den' : ''}', style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka)),
+                    child: hhF == null
+                        ? Text('$fiyat${boylar.length > 1 ? '’den' : ''}', style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka))
+                        : Text.rich(
+                            TextSpan(children: [
+                              TextSpan(text: '${para(hhF.l)} ', style: TextStyle(fontSize: fiyatY - 1.5, fontWeight: FontWeight.w500, color: Renk.soluk, decoration: TextDecoration.lineThrough)),
+                              TextSpan(text: '${para(hhF.f)}${boylar.length > 1 ? '’den' : ''} '),
+                              const WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(color: Color(0xFFF59E0B), borderRadius: BorderRadius.all(Radius.circular(6))),
+                                  child: Padding(padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1), child: Text('HH', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white))),
+                                ),
+                              ),
+                            ]),
+                            maxLines: 2,
+                            style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: _turuncuKoyu),
+                          ),
                   ),
                 ]),
               ),
@@ -1223,11 +1509,63 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _sekmeler(tazele),
       _musteriAlani(s, tazele, alcak),
+      _eklerSatiri(s, tazele),
       Expanded(child: _sepetListesi(s, tazele)),
       if (_sonSiparis != null) _sonSatiri(),
       if (_fisUyari) _fisUyariSatiri(),
       _altBolum(s, tazele, alcak),
     ]);
+  }
+
+  /// Web .tz-ekler: Sadakat (üye · ödül · puan) + İndirim (hazır · elle) düğmeleri.
+  Widget _eklerSatiri(_Sepet s, void Function(VoidCallback) tazele) {
+    Widget d(IconData ikon, String bas, String alt, bool on, VoidCallback f) => Expanded(
+          child: Material(
+            color: on ? Renk.markaAcik : Renk.yuzey,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: f,
+              child: SizedBox(
+                height: 46,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(children: [
+                    Icon(ikon, size: 16, color: on ? Renk.marka : Renk.soluk),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(bas, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                        Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: on ? Renk.marka : Renk.soluk)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+    final uye = s.uye;
+    final odul = uye == null ? null : ((uye['oduller'] as List?) ?? const []).whereType<Map>().where((o) => o['id'] == s.odulId).firstOrNull;
+    final kartlar = uye == null
+        ? ''
+        : [
+            for (final k in ((uye['kartlar'] as List?) ?? const []).whereType<Map>())
+              if (((k['hedef'] as num?) ?? 0) > 0) '${k['ad']} ${k['damga']}/${k['hedef']}',
+          ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+      child: Row(children: [
+        if (_sadakatVar)
+          d(Icons.card_giftcard_rounded, uye == null ? 'Sadakat' : '${uye['ad']}',
+              uye == null ? 'Üye bul · ödül · puan' : (odul != null ? '${odul['ad']}' : (kartlar.isEmpty ? 'Sadakat üyesi' : kartlar)), uye != null, () => _sadakatAc(tazele)),
+        if (_sadakatVar && _indirimVar) const SizedBox(width: 6),
+        if (_indirimVar) d(Icons.percent_rounded, 'İndirim', s.indirim == null ? 'Hazır · elle' : '${s.indirim!['ad'] ?? ''}', s.indirim != null, () => _indirimAc(tazele)),
+        if (_sadakatVar || _indirimVar) const SizedBox(width: 6),
+        d(Icons.call_split_rounded, 'Hesabı böl', 'Ürün seçerek · eşit · tutar', false,
+            () => s.satirlar.isEmpty || !_odemeYetkisi ? null : _bolAc(tazele)),
+      ]),
+    );
   }
 
   /// Web .tz-sekmeler: kart sekmeler (seçili: üstte 3px marka çizgisi) + kesik çizgili "+".
@@ -1254,7 +1592,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                   padding: EdgeInsets.fromLTRB(9, on ? 3 : 5, 22, 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     Text(_etiket(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.yazi : Renk.soluk)),
-                    Text(s.satirlar.isEmpty ? 'boş' : para(s.toplam), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
+                    Text(s.satirlar.isEmpty ? 'boş' : para(_toplamOf(s)), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
                   ]),
                 ),
               ),
@@ -1474,16 +1812,39 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               SizedBox(width: 28, child: Text('${x.adet}', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Renk.yazi))),
               kare(Icons.add_rounded, 'Artır', () => tazele(() => _adet(x, 1))),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 70,
-                child: Text(para(x.birim * x.adet), textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
-              ),
+              SizedBox(width: 78, child: _satirFiyati(i, x)),
             ]),
           ),
           _KesikCizgi(renk: Renk.cizgi),
         ]);
       },
     );
+  }
+
+  /// Sepet satırı tutarı: sunucu hesabı varsa HH (üstü çizili liste + HH) ya da ödül (ikram).
+  Widget _satirFiyati(int i, _Satir x) {
+    final h = _satirHesap(i);
+    final birim = (h?['birim_minor'] as num?)?.toInt() ?? x.birim;
+    final liste = (h?['liste_birim_minor'] as num?)?.toInt() ?? birim;
+    final ikram = h?['ikram'] == true;
+    final hh = h?['hh'] as String?;
+    Widget rozet(String t, Color c) => Container(
+          margin: const EdgeInsets.only(top: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(6)),
+          child: Text(t, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white)),
+        );
+    final ustCizili = TextStyle(fontSize: 11, color: Renk.soluk, decoration: TextDecoration.lineThrough);
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+      if (ikram) ...[
+        Text(para(birim * x.adet), style: ustCizili),
+        rozet('Ödül', Renk.basari),
+      ] else ...[
+        if (hh != null && liste > birim) Text(para(liste * x.adet), style: ustCizili),
+        Text(para(birim * x.adet), textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
+        if (hh != null) Tooltip(message: hh, child: rozet('HH', const Color(0xFFF59E0B))),
+      ],
+    ]);
   }
 
   /// Web .tz-son: son gönderilen sipariş + para üstü + Fiş · etiket.
@@ -1589,6 +1950,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       padding: EdgeInsets.fromLTRB(12, alcak ? 8 : 10, 12, 12 + MediaQuery.paddingOf(context).bottom),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ..._kirilim(),
         Row(children: [
           Text('Toplam', style: TextStyle(fontSize: 14, color: Renk.yazi)),
           if (!bos) ...[
@@ -1606,7 +1968,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             ),
           ],
           const Spacer(),
-          Text(para(s.toplam), style: TextStyle(fontSize: alcak ? 22 : 26, fontWeight: FontWeight.w800, color: Renk.yazi)),
+          Opacity(
+            opacity: _hesaplaniyor ? .55 : 1,
+            child: Text(para(_toplamOf(s)), style: TextStyle(fontSize: alcak ? 22 : 26, fontWeight: FontWeight.w800, color: Renk.yazi)),
+          ),
         ]),
         if (!_odemeYetkisi) ...[
           SizedBox(height: alcak ? 6 : 8),
@@ -1661,6 +2026,50 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         ],
       ]),
     );
+  }
+
+  /// Web .tz-alt .kir: Happy Hour / ödül / indirim / iskonto kırılımı + kazanım + hata.
+  List<Widget> _kirilim() {
+    final h = _hesapGecerli;
+    int m(String k) => (h?[k] as num?)?.toInt() ?? 0;
+    Widget satir(String ad, int t) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(children: [
+            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: Renk.soluk))),
+            Text('−${para(t)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.basari)),
+          ]),
+        );
+    final odul = (h?['odul'] as Map?)?.cast<String, dynamic>();
+    return [
+      if (m('hh_minor') > 0) satir('Happy Hour', m('hh_minor')),
+      if (m('ikram_minor') > 0) satir('${odul?['gerekce'] ?? 'Ödül ürünü'}', m('ikram_minor')),
+      if (m('indirim_minor') > 0) satir('${h?['indirim_ad'] ?? 'İndirim'}', m('indirim_minor')),
+      if (m('iskonto_minor') > 0) satir('${h?['iskonto_ad'] ?? 'İskonto'}', m('iskonto_minor')),
+      if (_kazanim.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(children: [
+            Icon(Icons.card_giftcard_rounded, size: 14, color: Renk.marka),
+            const SizedBox(width: 6),
+            Expanded(child: Text('Ödeyince: $_kazanim damga', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.marka))),
+          ]),
+        ),
+      if (_hesapHata != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(children: [
+            Expanded(child: Text(_hesapHata!, style: TextStyle(fontSize: 12.5, color: Renk.uyari))),
+            TextButton(
+              onPressed: () => _degis(() {
+                _aktif.indirim = null;
+                _aktif.odulId = null;
+                _aktif.puan = 0;
+              }),
+              child: const Text('İndirim/ödülü kaldır'),
+            ),
+          ]),
+        ),
+    ];
   }
 
   Future<void> _siparislerCekmecesi() async {
