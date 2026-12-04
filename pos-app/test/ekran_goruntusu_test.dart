@@ -1104,6 +1104,7 @@ void main() {
       'ara_toplam_minor': 58000, 'indirim_minor': 0, 'toplam_minor': 58000, 'odenen_minor': 0, 'kalan_minor': 58000,
     }),
     ('bos', {'durum': 'bos', 'marka': 'Demo Kafe'}),
+    ('markasiz', {'durum': 'bos'}),
     ('tesekkur', {'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 58000}),
   ]) {
     testWidgets('musteri-ekrani $ad', (t) async {

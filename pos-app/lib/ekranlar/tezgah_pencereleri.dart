@@ -909,6 +909,7 @@ class FisKagidi extends StatelessWidget {
       if ('${v['branch'] ?? ''}'.isNotEmpty) Text('${v['branch']}', style: _kagitKucuk),
       Text('${v['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
       Text('${v['time'] ?? ''}', style: _kagitKucuk),
+      if ((v['staff'] ?? '').toString().isNotEmpty) Text('Personel: ${v['staff']}', style: _kagitKucuk),
       const _Kesik(),
       for (final x in l('lines')) _sr('${x['name'] ?? ''}', '${x['amount'] ?? ''}'),
       const _Kesik(),

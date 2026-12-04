@@ -970,6 +970,7 @@ class FisGorunumu extends StatelessWidget {
         const SizedBox(height: 6),
         iki('${fis['destination'] ?? ''}', '#${fis['orderNo'] ?? ''}', kalin: true),
         Text('${fis['time'] ?? ''}', style: mono.copyWith(fontSize: 11)),
+        if ((fis['staff'] ?? '').toString().isNotEmpty) Text('Personel: ${fis['staff']}', style: mono.copyWith(fontSize: 11)),
         cizgi(true),
         iki('ÜRÜN', 'TUTAR', kalin: true),
         cizgi(),

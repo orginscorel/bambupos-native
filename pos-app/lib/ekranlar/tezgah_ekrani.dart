@@ -140,6 +140,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   Timer? _yoklama;
   int _tik = 0;
   bool _gonderiliyor = false;
+  String? _maliMesaj;
 
   _Sepet get _aktif => _sepetler.firstWhere((s) => s.id == _aktifId, orElse: () => _sepetler.first);
   String get _depo => 'tz_sepet_${_d.oturum?.operatorId ?? 0}';
@@ -512,6 +513,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         'anahtar': anahtar,
       }) as Map)
           .cast<String, dynamic>();
+      // MALİ CİHAZ (İnPOS GMP3): ödeme cihaza gittiyse sonucu bekle; red → sipariş iptal, sepet kalır.
+      final bekleyen = [for (final x in (v['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
+      if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen)) return;
       if (_sepetler.length > 1) {
         await _sepetiKapat(s, sor: false);
       } else {
@@ -531,6 +535,43 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       if (mounted) context.bildir2('Sipariş tamamlanamadı', e.mesaj, hata: true);
     } finally {
       if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  /// Web maliBekle ile aynı: ~90 sn /payments/{id}/query yoklaması.
+  Future<bool> _maliBekle(int siparisId, List<int> idler) async {
+    final kalan = [...idler];
+    final bitis = DateTime.now().add(const Duration(seconds: 90));
+    if (mounted) setState(() => _maliMesaj = 'Mali cihazda ödeme bekleniyor…');
+    try {
+      while (kalan.isNotEmpty && DateTime.now().isBefore(bitis)) {
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        for (final id in [...kalan]) {
+          try {
+            final r = (await _api.post('/api/v1/payments/$id/query', const {}) as Map).cast<String, dynamic>();
+            final st = '${((r['payment'] as Map?) ?? const {})['status'] ?? ''}';
+            if (st == 'succeeded') {
+              kalan.remove(id);
+            } else if (st == 'failed' || st == 'cancelled') {
+              try {
+                await _api.post('/api/v1/tezgah/$siparisId/mali-iptal', const {});
+              } on ApiHata catch (_) {}
+              final m = '${((r['provider_result'] as Map?) ?? const {})['message'] ?? 'Mali cihaz işlemi reddetti'}';
+              if (mounted) context.bildir2('Ödeme alınamadı', '$m. Sipariş iptal edildi, sepet duruyor.', hata: true);
+              unawaited(_siparisYukle());
+              return false;
+            }
+          } on ApiHata catch (_) {
+            // geçici hata → beklemeye devam
+          }
+        }
+      }
+      if (kalan.isNotEmpty && mounted) {
+        context.bildir2('Mali cihaz yanıtı gecikti', 'Sipariş barista ekranında; ödemeyi Kasa › Sorgula ile kontrol edin.', hata: true);
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _maliMesaj = null);
     }
   }
 
@@ -1062,7 +1103,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final tur = _ekranTuru;
     final boyut = tur?.boyut ?? 'oto';
     final gorselsiz = tur?.gorsel == 'gizle';
-    final gorselY = switch (boyut) { 'komp' => alcak ? 50.0 : 58.0, 'buyuk' => alcak ? 88.0 : 100.0, _ => alcak ? 64.0 : 74.0 };
+    final gorselY = switch (boyut) { 'komp' => alcak ? 46.0 : 52.0, 'normal' => alcak ? 56.0 : 62.0, 'buyuk' => alcak ? 88.0 : 100.0, _ => alcak ? 64.0 : 74.0 };
     final adY = switch (boyut) { 'komp' => 12.5, 'buyuk' => 15.5, _ => 13.5 };
     final fiyatY = switch (boyut) { 'komp' => 12.0, 'buyuk' => 14.0, _ => 12.5 };
     final eylemY = switch (boyut) { 'komp' => 32.0, 'buyuk' => 46.0, _ => 38.0 };
@@ -1571,6 +1612,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           SizedBox(height: alcak ? 6 : 8),
           Text('Ödeme alma yetkiniz yok.', style: TextStyle(fontSize: 12.5, color: Renk.hata)),
         ],
+        if (_maliMesaj != null) ...[
+          SizedBox(height: alcak ? 6 : 8),
+          Row(children: [
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_maliMesaj!, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.yazi))),
+          ]),
+        ],
         SizedBox(height: alcak ? 6 : 8),
         Row(children: [
           if (nakit != null) Expanded(child: nakit),
@@ -1781,7 +1830,8 @@ class _SiparisListesiState extends State<_SiparisListesi> {
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: renk)),
           ),
         ]),
-        Text('${s['saat'] ?? ''} · ${s['dakika'] ?? 0} dk · ${para((s['toplam_minor'] as num?)?.toInt() ?? 0)}', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        // Siparişi giren personel (cihaz hesabı değil) — web tezgâhı ile aynı.
+        Text('${s['saat'] ?? ''} · ${s['dakika'] ?? 0} dk${(s['personel'] ?? '').toString().isNotEmpty ? ' · ${s['personel']}' : ''} · ${para((s['toplam_minor'] as num?)?.toInt() ?? 0)}', style: TextStyle(fontSize: 12, color: Renk.soluk)),
         const SizedBox(height: 6),
         for (final k in kalemler)
           Text(
