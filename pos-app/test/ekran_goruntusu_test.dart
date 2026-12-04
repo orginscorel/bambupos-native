@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
+import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
@@ -944,6 +945,123 @@ void main() {
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // TEZGAH PENCERELERİ (web birebir): düzenle modu, ürünü düzenle, ek ürünler,
+  // fiş ve etiket paneli (örnek kâğıtlar), sipariş fiş/etiket önizlemesi.
+  testWidgets('tezgah-pencereler', (t) async {
+    await _boyut(t, const Size(1280, 800));
+    final kat = (jsonDecode(_veri('katalog')) as Map).cast<String, dynamic>();
+    for (final p in (kat['products'] as List).cast<Map>()) {
+      if (p['name'] == 'Latte') {
+        p['variants'] = [
+          {'id': 9001, 'name': 'Küçük', 'price_minor': 11000, 'is_default': false},
+          {'id': 9002, 'name': 'Orta', 'price_minor': 13500, 'is_default': true},
+          {'id': 9003, 'name': 'Büyük', 'price_minor': 15500, 'is_default': false},
+        ];
+        p['option_groups'] = [
+          {'id': 77, 'name': 'Süt seçimi', 'selection_type': 'single', 'is_required': false, 'options': [
+            {'id': 771, 'name': 'Yulaf sütü', 'price_minor': 2000}, {'id': 772, 'name': 'Badem sütü', 'price_minor': 2500}, {'id': 773, 'name': 'Laktozsuz', 'price_minor': 0},
+          ]},
+        ];
+      }
+    }
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      'yetkiler': ['catalog.view', 'catalog.update', 'catalog.change_price', 'orders.create', 'orders.view', 'payments.take'],
+    }, ek: {
+      '/api/v1/orders/catalog': jsonEncode(kat),
+      '/api/v1/tezgah/ayarlar': jsonEncode({
+        'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}],
+        'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+      }),
+      '/api/v1/tezgah/yazici': jsonEncode({
+        'yazicilar': [
+          {'id': 1, 'ad': 'Kasa yazıcısı', 'istasyon': 'Kasa', 'fis': true, 'hazirlik': false, 'etiket': 0, 'genislik': 80},
+          {'id': 2, 'ad': 'Etiket (Xprinter)', 'istasyon': 'Bar', 'fis': false, 'hazirlik': false, 'etiket': 2, 'genislik': 58},
+        ],
+        'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe',
+      }),
+      '/api/v1/tezgah/ekler': jsonEncode({'gruplar': [
+        {'id': 77, 'ad': 'Süt seçimi', 'urunler': ['Latte', 'Cappuccino', 'Flat White', 'Mocha'], 'secenekler': [
+          {'id': 771, 'ad': 'Yulaf sütü', 'fiyat_minor': 2000, 'aktif': true}, {'id': 772, 'ad': 'Badem sütü', 'fiyat_minor': 2500, 'aktif': false}, {'id': 773, 'ad': 'Laktozsuz', 'fiyat_minor': 0, 'aktif': true},
+        ]},
+        {'id': 78, 'ad': 'Şurup', 'urunler': ['Latte'], 'secenekler': [
+          {'id': 781, 'ad': 'Karamel', 'fiyat_minor': 1500, 'aktif': true}, {'id': 782, 'ad': 'Vanilya', 'fiyat_minor': 1500, 'aktif': true},
+        ]},
+      ]}),
+      '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': [
+        {'id': 1, 'no': 41, 'baslik': 'Sipariş #41 · Elif', 'musteri': 'Elif', 'not': null, 'durum': 'hazir', 'odendi': true, 'toplam_minor': 18500, 'saat': '09:12', 'dakika': 3,
+         'kalemler': [{'id': 1, 'ad': 'Caffè Latte', 'adet': 1, 'durum': 'ready', 'detay': 'Büyük · Yulaf sütü', 'not': 'Az sıcak'}]},
+      ]}),
+      '/api/v1/tezgah/1/onizleme': jsonEncode({
+        'fis': {'business': 'DEMO KAFE', 'branch': 'Merkez', 'title': 'Sipariş #41 · Elif', 'time': '04.12.2026 09:12',
+          'lines': [{'name': '1x Caffè Latte (Büyük)', 'amount': '185,00 TL'}], 'totals': [{'label': 'TOPLAM', 'value': '185,00 TL', 'big': true}],
+          'payments': [{'label': 'Kart', 'value': '185,00 TL'}], 'footer': ['Afiyet olsun']},
+        'etiketler': [{'no': 'SİPARİŞ #41', 'count': '1/1', 'customer': 'Elif', 'name': 'Caffè Latte', 'detail': 'Büyük · Yulaf sütü', 'note': 'Az sıcak', 'orderNote': null, 'business': 'Demo Kafe', 'time': '09:12'}],
+        'hazirlik': [{'yazici': 'Bar', 'veri': {'business': 'Demo Kafe', 'station': 'BARİSTA', 'orderNo': 41, 'time': '09:12', 'destination': 'Sipariş #41 · Elif', 'serviceType': 'Gel-al',
+          'lines': [{'qty': 1, 'name': 'Caffè Latte', 'variant': 'Büyük', 'options': ['Yulaf sütü'], 'note': 'Az sıcak'}], 'note': null}}],
+      }),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-kob');
+
+    await t.tap(find.byTooltip('Ürün, fiyat ve ek ürünleri düzenle'));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-duzenle-modu');
+
+    await t.tap(find.text('Latte').first, warnIfMissed: false);
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-urun-duzenle');
+    await t.tap(find.text('Vazgeç'));
+    await _bekle(t);
+
+    await t.tap(find.text('Ek ürünler · şurup · süt · shot'));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-ek-urunler');
+    await t.tap(find.byTooltip('Kapat').last);
+    await _bekle(t);
+
+    await t.tap(find.byTooltip('Fiş ve etiket — yazıcı, önizleme'));
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-fis-etiket');
+    await t.tap(find.byIcon(Icons.close_rounded).last);
+    await _bekle(t);
+
+    await t.tap(find.byIcon(Icons.assignment_outlined).first);
+    await _bekle(t);
+    await t.tap(find.text('Fiş · etiket').first);
+    await _bekle(t);
+    await _yaz(t, '15-tezgah-onizleme');
+
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
+
+  // MÜŞTERİ EKRANI (web Panel/MusteriEkran birebir): sipariş + bekleme + teşekkür.
+  for (final (ad, veri) in [
+    ('siparis', {
+      'durum': 'siparis', 'marka': 'Demo Kafe', 'baslik': 'Elif',
+      'kalemler': [
+        {'ad': 'Caffè Latte', 'varyant': 'Büyük · Yulaf sütü', 'adet': 2, 'birim_fiyat_minor': 18500, 'tutar_minor': 37000, 'not': 'Az sıcak'},
+        {'ad': 'San Sebastian', 'adet': 1, 'birim_fiyat_minor': 21000, 'tutar_minor': 21000},
+        {'ad': 'Su', 'adet': 1, 'birim_fiyat_minor': 2000, 'tutar_minor': 2000, 'ikram': true},
+      ],
+      'ara_toplam_minor': 58000, 'indirim_minor': 0, 'toplam_minor': 58000, 'odenen_minor': 0, 'kalan_minor': 58000,
+    }),
+    ('bos', {'durum': 'bos', 'marka': 'Demo Kafe'}),
+    ('tesekkur', {'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 58000}),
+  ]) {
+    testWidgets('musteri-ekrani $ad', (t) async {
+      await _boyut(t, const Size(1280, 720));
+      await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
+      await t.pump(const Duration(milliseconds: 300));
+      await _yaz(t, '16-musteri-ekrani-$ad');
     }, skip: _dizin == null);
   }
 

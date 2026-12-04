@@ -11,6 +11,8 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import 'cerceve.dart' show kabukTumuAc;
 import 'urun_gorseli.dart';
+import 'tezgah_pencereleri.dart';
+import '../core/musteri_ekrani.dart';
 import '../core/bicim.dart';
 import '../core/ses.dart';
 import '../core/durum.dart';
@@ -149,10 +151,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _yoklama = Timer.periodic(const Duration(seconds: 8), (_) => _siparisYukle());
     unawaited(_stokYukle());
     unawaited(_yaziciYukle());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _musteriBaslat());
   }
 
   @override
   void dispose() {
+    _musteri.bosalt();
     _yoklama?.cancel();
     _sonZaman?.cancel();
     _ara.dispose();
@@ -216,6 +220,52 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   void _sakla() {
     unawaited(_d.tercihYaz(_depo, jsonEncode({'s': [for (final s in _sepetler) s.json()], 'a': _aktifId})));
+    _musteriYayinla();
+  }
+
+  /* ───────── müşteri ekranı (web musteriEkranTezgah) ───────── */
+
+  final _musteri = MusteriEkrani.ornek;
+
+  /// Aktif sepet ikinci ekrana yansır (sepet aşamasında indirim/sadakat yok).
+  void _musteriYayinla() {
+    final s = _sepetler.where((x) => x.id == _aktifId).firstOrNull;
+    if (s == null || s.satirlar.isEmpty) {
+      _musteri.bosalt();
+      return;
+    }
+    _musteri.yayinla(
+      baslik: s.musteri.trim().isEmpty ? null : s.musteri.trim(),
+      kalemler: [
+        for (final x in s.satirlar)
+          MusteriEkranKalem(ad: x.ad, varyant: x.detay.isEmpty ? null : x.detay, adet: x.adet, birim: x.birim, tutar: x.birim * x.adet, not: x.not.isEmpty ? null : x.not),
+      ],
+    );
+  }
+
+  Future<void> _musteriBaslat() async {
+    final o = _d.oturum;
+    if (o == null || !_musteri.destekli) return;
+    final logo = o.isletmeLogo;
+    _musteri.marka(o.isletme, logo == null ? null : _adres(logo));
+    await _musteri.otomatikAc(_d.tercihOku(MusteriEkrani.otomatikTercih));
+    _musteriYayinla();
+  }
+
+  /// Üst çubuk "Müşteri ekranı": aç/kapat. Elle kapatılırsa bu cihazda otomatik açılmaz.
+  Future<void> _musteriDegistir() async {
+    if (_musteri.acik.value) {
+      await _musteri.kapat();
+      unawaited(_d.tercihYaz(MusteriEkrani.otomatikTercih, '0'));
+      return;
+    }
+    if (Platform.isAndroid && !await _musteri.ikinciEkranVar()) {
+      if (mounted) context.bildir2('İkinci ekran bulunamadı', 'Müşteri ekranı çift ekranlı cihazlarda açılır.', hata: true);
+      return;
+    }
+    await _musteri.ac();
+    unawaited(_d.tercihYaz(MusteriEkrani.otomatikTercih, '1'));
+    _musteriYayinla();
   }
 
   void _degis(VoidCallback f) {
@@ -329,7 +379,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine
   // ürün düzenleme formu açılır (ad/fiyat/satışta/kategori/hızlı).
   bool _duzenleModu = false;
-  bool get _duzenleYetki => context.durum.oturum?.yetki('catalog.update') ?? false;
+  bool get _duzenYetkisi => context.durum.oturum?.yetki('catalog.update') ?? false;
+  bool get _fiyatYetkisi => context.durum.oturum?.yetki('catalog.change_price') ?? false;
+  // web duzenleYetki = fiyatYetkisi || duzenYetkisi
+  bool get _duzenleYetki => _duzenYetkisi || _fiyatYetkisi;
 
   Future<void> _urunDokun(Urun u) async {
     if (_duzenleModu) {
@@ -347,21 +400,38 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     await _pencere(u);
   }
 
-  /// Ürün düzenleme formu (web UrunFormu — çekirdek alanlar; görsel yükleme native'de
-  /// image_picker olmadığından henüz yok, mevcut görsel korunur).
+  /// Ürünü düzenle (web uf-p): görsel, satışta, ad, kategori, boy fiyatları, ek ürünleri.
   Future<void> _urunDuzenle(Urun u) async {
     final k = _katalog;
-    final ok = await cekmeceAc<bool>(
+    final ok = await urunDuzenlePenceresi(
       context,
-      baslik: 'Ürün düzenle',
-      genislik: 460,
-      icerik: (_) => _UrunDuzenleForm(urun: u, kategoriler: k == null ? const [] : _gorunurKategoriler(k)),
+      api: _api,
+      urun: u,
+      kategoriler: k == null ? const [] : k.kategoriler,
+      duzenYetkisi: _duzenYetkisi,
+      fiyatYetkisi: _fiyatYetkisi,
+      adres: _adres,
+      ekAc: (g) => _ekAc(g),
     );
     if (ok == true && mounted) {
       _bip(true);
-      await _yukle();
+      await _katalogTazele();
     }
   }
+
+  /// Ek ürünler (web ek-p): şurup/süt/shot fiyatı + satışta; [odak] grup süzgeci.
+  Future<void> _ekAc([int? odak]) async {
+    var degisti = false;
+    await ekUrunlerPenceresi(context, api: _api, odak: odak, fiyatYetkisi: _fiyatYetkisi, duzenYetkisi: _duzenYetkisi, degisti: () => degisti = true);
+    if (degisti && mounted) await _katalogTazele();
+  }
+
+  Future<void> _katalogTazele() async {
+    await _yukle(); // sunucu katalog sürümü değişti → ETag yeni katalog getirir
+  }
+
+  /// Sunucu göreli adresi ('/storage/…') tam adrese çevirir.
+  String _adres(String yol) => yol.startsWith('http') ? yol : _api.taban.resolve(yol).toString();
 
   /// Stok paneli (web /api/v1/tezgah/stok — kritik/azalan hammaddeler, salt-okunur).
   Future<void> _stokAc() async {
@@ -404,6 +474,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       alinan = r > 0 ? r : null;
     }
     final anahtar = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
+    final odenenToplam = s.toplam;
     setState(() => _gonderiliyor = true);
     try {
       final v = (await _api.post('/api/v1/tezgah/tamamla', {
@@ -429,6 +500,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         });
       }
       final ustu = (v['para_ustu_minor'] as num?)?.toInt() ?? 0;
+      _musteri.odendi(odenenToplam);
       if (mounted) setState(() => _sonSiparis = (id: (v['id'] as num?)?.toInt() ?? 0, baslik: '${v['baslik'] ?? 'Sipariş'}', ustu: ustu));
       if (_stokAcik) unawaited(_stokYukle());
       if (mounted) context.bildir2('${v['baslik']} barista ekranına gönderildi', ustu > 0 ? 'Para üstü ${para(ustu)}' : '');
@@ -484,7 +556,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _yaziciPaneliAc() async {
-    await cekmeceAc<void>(context, baslik: 'Fiş ve etiket', genislik: 520, icerik: (_) => _YaziciPaneli(api: _api, siradaki: _siradaki));
+    await cekmeceAc<void>(context, baslik: 'Fiş ve etiket', genislik: 680, icerik: (_) => _YaziciPaneli(api: _api, siradaki: _siradaki));
     unawaited(_yaziciYukle());
   }
 
@@ -494,38 +566,27 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   Future<void> _sonFisEtiket() async {
     final s = _sonSiparis;
     if (s == null) return;
-    Future<void> bas(String tur) async {
-      try {
-        final r = (await _api.post('/api/v1/tezgah/${s.id}/$tur', const <String, dynamic>{}) as Map).cast<String, dynamic>();
-        final n = (r['basilan'] as num?)?.toInt() ?? 0;
-        if (mounted) {
-          context.bildir2(switch (tur) { 'etiket' => '$n etiket yazıcıya gönderildi', 'hazirlik' => 'Barista fişi yazıcıya gönderildi', _ => 'Fiş yazıcıya gönderildi' }, '');
-        }
-      } on ApiHata catch (e) {
-        if (mounted) context.bildir2('Yazdırılamadı', e.mesaj, hata: true);
-      }
-    }
+    await _onizlemeAc(s.id, s.baslik);
+  }
 
-    await cekmeceAc<void>(
-      context,
-      baslik: '${s.baslik} · fiş ve etiket',
-      genislik: 420,
-      icerik: (c) => Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final (tur, ad, ikon) in [('fis', 'Fişi bas', Icons.receipt_long_outlined), ('etiket', 'Bardak etiketlerini bas', Icons.local_offer_outlined), ('hazirlik', 'Barista fişini bas', Icons.local_cafe_outlined)])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), alignment: Alignment.centerLeft),
-                onPressed: () => bas(tur),
-                icon: Icon(ikon, size: 19),
-                label: Text(ad, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-              ),
-            ),
-        ]),
-      ),
-    );
+  /// Web onizlemeAc: siparişin fişi, barista fişi ve bardak etiketleri + bas düğmeleri.
+  Future<void> _onizlemeAc(int id, String baslik) async {
+    if (!_yaziciYuklendi) await _yaziciYukle();
+    if (!mounted) return;
+    await siparisOnizlemePenceresi(context, api: _api, id: id, baslik: baslik, yaziciOzeti: _yaziciOzeti);
+  }
+
+  /// Web on-alt .dr: "Fiş: X · Barista: Y · Etiket: Z".
+  String get _yaziciOzeti {
+    Map<String, dynamic>? ilk(bool Function(Map<String, dynamic>) f) => _yazicilar.where(f).firstOrNull;
+    final fis = ilk((y) => y['fis'] == true);
+    final haz = ilk((y) => y['hazirlik'] == true);
+    final etk = ilk((y) => ((y['etiket'] as num?) ?? 0) > 0);
+    return [
+      fis != null ? 'Fiş: ${fis['ad']}' : 'Fiş yazıcısı yok',
+      haz != null ? 'Barista: ${haz['ad']}' : 'Barista yazıcısı yok (ekranda görünür)',
+      etk != null ? 'Etiket: ${etk['ad']}' : 'Etiket: kasa yazıcısı',
+    ].join(' · ');
   }
 
   void _katSec(Object id) => setState(() {
@@ -673,6 +734,18 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         nokta: _fisUyari,
         bas: _yaziciPaneliAc,
       ),
+      // Web: "Müşteri ekranı — ikinci ekranda sepet, fiyat ve toplam" (Windows ikinci
+      // monitör / Android çift ekranlı POS). Açıkken vurgulu.
+      if (_musteri.destekli)
+        ValueListenableBuilder<bool>(
+          valueListenable: _musteri.acik,
+          builder: (_, acik, _) => _ub(
+            ikon: Icons.desktop_windows_outlined,
+            ipucu: acik ? 'Müşteri ekranını kapat' : 'Müşteri ekranı — ikinci ekranda sepet, fiyat ve toplam',
+            vurgu: acik,
+            bas: _musteriDegistir,
+          ),
+        ),
       if (_d.oturum?.operatorVar == true) _ub(ikon: Icons.lock_outline_rounded, ipucu: 'Ekranı kilitle — geri dönmek için PIN gerekir', bas: _d.kilitle),
     ];
     final aralikli = <Widget>[
@@ -935,10 +1008,22 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             child: Text.rich(
               TextSpan(children: [
                 const TextSpan(text: 'Düzenleme açık. ', style: TextStyle(fontWeight: FontWeight.w800)),
-                const TextSpan(text: 'Fiyatını ya da adını değiştirmek istediğiniz ürüne dokunun.'),
+                const TextSpan(text: 'Fiyatını, görselini ya da adını değiştirmek istediğiniz ürüne dokunun.'),
               ]),
               style: TextStyle(fontSize: 13.5, color: Renk.marka),
             ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Renk.marka,
+              backgroundColor: Renk.yuzey,
+              side: BorderSide(color: Renk.marka),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: _ekAc,
+            icon: const Icon(Icons.water_drop_outlined, size: 16),
+            label: const Text('Ek ürünler · şurup · süt · shot', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ]),
       );
@@ -1068,34 +1153,52 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   Widget _sekmeler(void Function(VoidCallback) tazele) {
     Widget sekme(_Sepet s) {
       final on = s.id == _aktifId;
-      return GestureDetector(
-        onTap: () => tazele(() => _aktifId = s.id),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-          child: Container(
-            width: 88,
-            padding: const EdgeInsets.fromLTRB(9, 5, 20, 6),
-            decoration: BoxDecoration(
-              color: on ? Renk.yuzey : Renk.ic,
-              border: Border(top: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: on ? 3 : 1), left: BorderSide(color: Renk.cizgi), right: BorderSide(color: Renk.cizgi)),
+      // × düğmesi sekmenin İÇİNDE (sağdaki 20px boşlukta) durur; önceki sürümde
+      // Stack sınırının dışına taşıyordu → dokunuş algılanmıyor, sepet kapanmıyordu.
+      return ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+        child: Container(
+          width: 88,
+          decoration: BoxDecoration(
+            color: on ? Renk.yuzey : Renk.ic,
+            border: Border(top: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: on ? 3 : 1), left: BorderSide(color: Renk.cizgi), right: BorderSide(color: Renk.cizgi)),
+          ),
+          child: Stack(children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: ValueKey('sepet-sekme-${s.id}'),
+                onTap: () => tazele(() => _aktifId = s.id),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(9, on ? 3 : 5, 22, 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(_etiket(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.yazi : Renk.soluk)),
+                    Text(s.satirlar.isEmpty ? 'boş' : para(s.toplam), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
+                  ]),
+                ),
+              ),
             ),
-            child: Stack(clipBehavior: Clip.none, children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(_etiket(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.yazi : Renk.soluk)),
-                Text(s.satirlar.isEmpty ? 'boş' : para(s.toplam), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
-              ]),
-              if (_sepetler.length > 1)
-                Positioned(
-                  top: -1,
-                  right: -17,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(5),
-                    onTap: () => _sepetiKapat(s),
-                    child: SizedBox(width: 18, height: 18, child: Icon(Icons.close_rounded, size: 13, color: Renk.soluk)),
+            if (_sepetler.length > 1)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: Tooltip(
+                  message: 'Sepeti kapat',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: ValueKey('sepet-kapat-${s.id}'),
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () async {
+                        await _sepetiKapat(s);
+                        tazele(() {});
+                      },
+                      child: SizedBox(width: 24, height: 24, child: Icon(Icons.close_rounded, size: 14, color: Renk.soluk)),
+                    ),
                   ),
                 ),
-            ]),
-          ),
+              ),
+          ]),
         ),
       );
     }
@@ -1665,143 +1768,18 @@ class _SiparisListesiState extends State<_SiparisListesi> {
                   }),
               child: const Text('Teslim edildi'),
             ),
+          // web: receipt = fiş ve etiket önizlemesi, printer = bardak etiketini bas
+          OutlinedButton.icon(
+            onPressed: mesgul ? null : () => e._onizlemeAc(id, '${s['baslik'] ?? '#${s['no']}'}'),
+            icon: const Icon(Icons.receipt_outlined, size: 16),
+            label: const Text('Fiş · etiket'),
+          ),
           OutlinedButton.icon(
             onPressed: mesgul ? null : () => _yap(id, () => _bas(id, 'etiket')),
-            icon: const Icon(Icons.label_outline_rounded, size: 16),
-            label: const Text('Etiket'),
-          ),
-          OutlinedButton.icon(
-            onPressed: mesgul ? null : () => _yap(id, () => _bas(id, 'fis')),
-            icon: const Icon(Icons.receipt_outlined, size: 16),
-            label: const Text('Fiş'),
-          ),
-          OutlinedButton.icon(
-            onPressed: mesgul ? null : () => _yap(id, () => _bas(id, 'hazirlik')),
-            icon: const Icon(Icons.coffee_outlined, size: 16),
-            label: const Text('Barista fişi'),
+            icon: const Icon(Icons.print_outlined, size: 16),
+            label: const Text('Etiket bas'),
           ),
         ]),
-      ]),
-    );
-  }
-}
-
-/// ÜRÜN DÜZENLEME FORMU (web Panel/HizliSatis/UrunFormu.vue — çekirdek alanlar).
-/// Kaydeder: POST /api/v1/hizli-satis/urun/{id}. Görsel yükleme native'de henüz yok
-/// (image_picker paketi gerekir); mevcut görsel korunur.
-class _UrunDuzenleForm extends StatefulWidget {
-  const _UrunDuzenleForm({required this.urun, required this.kategoriler});
-  final Urun urun;
-  final List<Kategori> kategoriler;
-
-  @override
-  State<_UrunDuzenleForm> createState() => _UrunDuzenleFormState();
-}
-
-class _UrunDuzenleFormState extends State<_UrunDuzenleForm> {
-  late final _ad = TextEditingController(text: widget.urun.ad);
-  late final _fiyat = TextEditingController(text: (widget.urun.fiyat / 100).toStringAsFixed(2).replaceAll('.', ','));
-  late bool _satista = widget.urun.mevcut;
-  late bool _hizli = widget.urun.ham['hizli'] == true || widget.urun.ham['is_featured'] == true;
-  late int? _kategori = widget.urun.kategoriId;
-  bool _kaydediliyor = false;
-  String? _hata;
-
-  int? _kurus(String s) {
-    final t = s.trim().replaceAll('.', '').replaceAll(',', '.');
-    final d = double.tryParse(t);
-    return d == null ? null : (d * 100).round();
-  }
-
-  Future<void> _kaydet() async {
-    final fiyatMinor = _kurus(_fiyat.text);
-    if (_ad.text.trim().length < 2) {
-      setState(() => _hata = 'Ürün adını yazın (en az 2 harf).');
-      return;
-    }
-    if (fiyatMinor == null) {
-      setState(() => _hata = 'Geçerli bir satış fiyatı yazın.');
-      return;
-    }
-    setState(() {
-      _kaydediliyor = true;
-      _hata = null;
-    });
-    try {
-      await context.api.post('/api/v1/hizli-satis/urun/${widget.urun.id}', {
-        'ad': _ad.text.trim(),
-        'fiyat_minor': fiyatMinor,
-        'satista': _satista ? '1' : '0',
-        'hizli': _hizli ? '1' : '0',
-        if (_kategori != null) 'kategori_id': _kategori,
-      });
-      if (mounted) Navigator.pop(context, true);
-    } on ApiHata catch (e) {
-      if (mounted) {
-        setState(() {
-          _kaydediliyor = false;
-          _hata = e.mesaj;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _kaydediliyor = false;
-          _hata = 'Kaydedilemedi, tekrar deneyin.';
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _ad.dispose();
-    _fiyat.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(
-          controller: _ad,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Ürün adı', border: OutlineInputBorder()),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _fiyat,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Satış fiyatı (₺)', border: OutlineInputBorder(), prefixText: '₺ '),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int?>(
-          initialValue: _kategori,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Reyon / kategori', border: OutlineInputBorder()),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('— kategori yok —')),
-            for (final c in widget.kategoriler) DropdownMenuItem(value: c.id, child: Text(c.ad, overflow: TextOverflow.ellipsis)),
-          ],
-          onChanged: (v) => setState(() => _kategori = v),
-        ),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Satışta'), value: _satista, onChanged: (v) => setState(() => _satista = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Hızlı tuş (Sık satılan)'), value: _hizli, onChanged: (v) => setState(() => _hizli = v)),
-        if (_hata != null)
-          Padding(padding: const EdgeInsets.only(top: 6, bottom: 2), child: Text(_hata!, style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600))),
-        const SizedBox(height: 10),
-        Text('Görseli web panelinden düzenleyebilirsiniz; burada ad, fiyat ve kategori güncellenir.',
-            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: _kaydediliyor ? null : _kaydet,
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-          child: _kaydediliyor
-              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Text('Kaydet', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-        ),
       ]),
     );
   }
@@ -2006,7 +1984,7 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
     setState(() => _kaydediliyor = true);
     try {
       await widget.api.post('/api/v1/tezgah/etiket-ayar', {'printer_id': _etiketId, 'mod': _mod});
-      if (mounted) context.bildir2('Etiket ayarı kaydedildi', '');
+      if (mounted) context.bildir2(_etiketId != null ? 'Etiket yazıcısı kaydedildi.' : 'Etiket basımı kapatıldı.', '');
       await _yukle();
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Kaydedilemedi', e.mesaj, hata: true);
@@ -2015,26 +1993,49 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
     }
   }
 
+  /// Web .yd: tamam → gri zemin + yeşil simge; eksik → sarı zemin + kahve simge.
   Widget _durum(IconData ikon, String baslik, String metin, bool tamam) => Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: tamam ? Renk.ic : const Color(0xFFFFF8EB),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tamam ? Renk.cizgi : const Color(0xFFF3C27A)),
+        ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: tamam ? Renk.markaAcik : Renk.ic, borderRadius: BorderRadius.circular(10)),
-            child: Icon(ikon, size: 18, color: tamam ? Renk.marka : const Color(0xFFD97706)),
-          ),
+          Icon(ikon, size: 20, color: tamam ? Renk.basari : const Color(0xFF92400E)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(baslik, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
-              const SizedBox(height: 2),
-              Text(metin, style: TextStyle(fontSize: 12.5, height: 1.4, color: tamam ? Renk.soluk : const Color(0xFFB45309))),
+              Text(baslik, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: koyuTema.value ? Renk.yazi : const Color(0xFF0F172A))),
+              Text(metin, style: TextStyle(fontSize: 12.5, height: 1.4, color: Renk.soluk)),
             ]),
           ),
         ]),
+      );
+
+  Widget _baslik(String e) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 8),
+        child: Text(e, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
+      );
+
+  Widget _yaziciKarti(String ad, String? alt, bool on, VoidCallback? bas) => Material(
+        color: on ? Renk.markaAcik : Renk.yuzey,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11), side: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: 2)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: bas,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(ad, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                if (alt != null) Text(alt, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Renk.soluk)),
+              ]),
+            ),
+          ),
+        ),
       );
 
   @override
@@ -2043,65 +2044,59 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
     final fis = _l.where((y) => y['fis'] == true).firstOrNull;
     final haz = _l.where((y) => y['hazirlik'] == true).firstOrNull;
     final et = _l.where((y) => ((y['etiket'] as num?) ?? 0) > 0).firstOrNull;
-    return ListView(shrinkWrap: true, padding: const EdgeInsets.all(14), children: [
+    final ornek = ornekKagitlar(_isletme, widget.siradaki);
+    return ListView(padding: const EdgeInsets.all(14), children: [
       _durum(Icons.receipt_long_outlined, 'Fiş', fis != null ? '${fis['ad']} · ödeme alınınca otomatik basılır' : 'Otomatik fiş yazıcısı yok — ödeme alınınca fiş çıkmaz.', fis != null),
       _durum(Icons.local_cafe_outlined, 'Barista fişi', haz != null ? '${haz['ad']} · sipariş alınınca otomatik basılır' : 'Hazırlık yazıcısı yok — siparişler barista ekranında görünür, kâğıt çıkmaz.', haz != null),
-      if (_destek)
-        _durum(
-          Icons.local_offer_outlined,
-          'Bardak etiketi',
-          et != null ? '${et['ad']} · ${((et['etiket'] as num?) ?? 0).toInt() == 2 ? 'ödeme alınınca otomatik basılır' : 'yalnız elle basılır'}' : 'Etiket yazıcısı seçilmedi — bardak etiketi basılmaz.',
-          et != null,
-        ),
+      _durum(
+        Icons.local_offer_outlined,
+        'Bardak etiketi',
+        et != null
+            ? '${et['ad']}${((et['etiket'] as num?) ?? 0).toInt() == 2 ? ' · sipariş alınınca otomatik' : ' · elle (Siparişler › yazıcı düğmesi)'}'
+            : 'Etiket yazıcısı seçilmedi — elle basımda kasa yazıcısı kullanılır.',
+        et != null,
+      ),
       if (_l.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text('Tanımlı yazıcı yok. Yazıcıyı Ayarlar › Yazıcılar bölümünden ekleyin.', style: TextStyle(fontSize: 13, color: Renk.soluk)),
+          child: Text(
+            'Bu işletmede henüz yazıcı tanımlı değil. Kasa yazıcısını (fiş) ve varsa etiket yazıcısını Ayarlar › Yazıcılar bölümünden ekleyin; kasa yazıcısında “otomatik fiş” açık olmalı.',
+            style: TextStyle(fontSize: 13, height: 1.45, color: Renk.soluk),
+          ),
         ),
       if (_destek && _l.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Text('Etiket yazıcısı', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Renk.yazi)),
-        const SizedBox(height: 6),
-        if (!_yetki)
-          Text('Etiket ayarını yalnız yönetici değiştirebilir.', style: TextStyle(fontSize: 12.5, color: Renk.soluk))
-        else ...[
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            SecimHapi(etiket: 'Kapalı', secili: _etiketId == null, bas: () => setState(() => _etiketId = null)),
-            for (final y in _l)
-              SecimHapi(etiket: '${y['ad']}', secili: _etiketId == (y['id'] as num).toInt(), bas: () => setState(() => _etiketId = (y['id'] as num).toInt())),
+        _baslik('Etiket yazıcısı'),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          _yaziciKarti('Kapalı', null, _etiketId == null, _yetki ? () => setState(() => _etiketId = null) : null),
+          for (final y in _l)
+            _yaziciKarti('${y['ad']}', '${y['istasyon'] ?? ''} · ${y['genislik'] ?? 80} mm', _etiketId == (y['id'] as num).toInt(),
+                _yetki ? () => setState(() => _etiketId = (y['id'] as num).toInt()) : null),
+        ]),
+        if (_etiketId != null) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [
+            SecimHapi(etiket: 'Otomatik bas', secili: _mod == 2, bas: _yetki ? () => setState(() => _mod = 2) : () {}),
+            SecimHapi(etiket: 'Yalnız elle', secili: _mod == 1, bas: _yetki ? () => setState(() => _mod = 1) : () {}),
           ]),
-          if (_etiketId != null) ...[
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, children: [
-              SecimHapi(etiket: 'Otomatik bas', secili: _mod == 2, bas: () => setState(() => _mod = 2)),
-              SecimHapi(etiket: 'Yalnız elle', secili: _mod == 1, bas: () => setState(() => _mod = 1)),
-            ]),
-          ],
-          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 10),
+        if (_yetki)
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton(onPressed: _kaydediliyor ? null : _kaydet, child: Text(_kaydediliyor ? 'Kaydediliyor…' : 'Kaydet')),
-          ),
-        ],
+          )
+        else
+          Text('Etiket ayarını yalnız yönetici değiştirebilir.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
       ],
-      const SizedBox(height: 14),
-      Text('Örnek fiş', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Renk.yazi)),
-      const SizedBox(height: 6),
+      _baslik('Önizleme (örnek)'),
       Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Renk.cizgi)),
-        child: DefaultTextStyle(
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45, color: Color(0xFF0F172A)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(_isletme.isEmpty ? 'İŞLETME' : _isletme.toUpperCase(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
-            Text('Sipariş #${widget.siradaki} · Al-götür', textAlign: TextAlign.center),
-            const Text('--------------------------------', textAlign: TextAlign.center),
-            Row(children: [const Expanded(child: Text('1 x Latte (Orta)')), Text(para(9500))]),
-            Row(children: [const Expanded(child: Text('1 x Kurabiye')), Text(para(4500))]),
-            const Text('--------------------------------', textAlign: TextAlign.center),
-            Row(children: [const Expanded(child: Text('TOPLAM', style: TextStyle(fontWeight: FontWeight.w800))), Text(para(14000), style: const TextStyle(fontWeight: FontWeight.w800))]),
-          ]),
-        ),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(14)),
+        child: Wrap(spacing: 14, runSpacing: 14, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.start, children: [
+          SizedBox(width: 300, child: FisKagidi(ornek.fis)),
+          SizedBox(width: 270, child: HazirlikKagidi(ornek.hazirlik)),
+          SizedBox(width: 230, child: EtiketKagidi(ornek.etiket)),
+        ]),
       ),
       const SizedBox(height: 10),
       Text('Gerçek siparişin fişi ve etiketleri için: Siparişler › fiş düğmesi.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),

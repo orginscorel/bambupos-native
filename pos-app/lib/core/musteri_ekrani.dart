@@ -1,0 +1,200 @@
+// BAMBUM CUSTOMER DISPLAY — uygulamada müşteri ekranı (web composables/musteriEkran.ts karşılığı).
+//
+// Kasa/tezgâh açık sepeti aynı cihazın İKİNCİ ekranına yansıtır. Ağ/sunucu gerekmez.
+//   • Windows: uygulamanın ikinci bir kopyası `--musteri-ekrani --port=N` ile açılır;
+//     çalıştırıcı (windows/runner/main.cpp) onu ikinci monitörde kenarlıksız tam
+//     ekran yerleştirir. Veri 127.0.0.1 üzerindeki WebSocket ile akar.
+//   • Android (Sunmi D2 vb. çift ekranlı POS): Presentation API — MainActivity'deki
+//     MusteriEkraniKopru ikinci ekranda `secondaryDisplayMain` girişini çalıştırır;
+//     veri "bambumpos/musteri_ekrani" kanalıyla gider.
+// İkinci ekran algılanırsa (ve cihaz tercihi kapatılmadıysa) otomatik açılır.
+// Yayın her zaman zararsızdır: ekran kapalıysa hiçbir şey olmaz, kasa akışı etkilenmez.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Müşteri ekranına gönderilen anlık görüntü (web MusteriEkranDurum ile aynı alanlar).
+class MusteriEkranKalem {
+  const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not});
+  final String ad;
+  final String? varyant;
+  final int adet;
+  final int birim;
+  final int tutar;
+  final bool ikram;
+  final String? not;
+
+  Map<String, dynamic> json() => {'ad': ad, 'varyant': varyant, 'adet': adet, 'birim_fiyat_minor': birim, 'tutar_minor': tutar, 'ikram': ikram, 'not': not};
+}
+
+class MusteriEkrani {
+  MusteriEkrani._();
+  static final ornek = MusteriEkrani._();
+
+  /// Cihaz tercihi anahtarı: '0' → ikinci ekran olsa da otomatik açma.
+  static const otomatikTercih = 'musteri_ekrani_otomatik';
+
+  /// Ekran açık mı (üst çubuk düğmesinin vurgusu için).
+  final acik = ValueNotifier<bool>(false);
+
+  String _marka = 'BamBumPOS';
+  String? _logo;
+  Map<String, dynamic> _son = {'durum': 'bos', 'kalemler': const []};
+
+  // Windows
+  HttpServer? _sunucu;
+  final _soketler = <WebSocket>{};
+  Process? _surec;
+
+  // Android
+  static const _kanal = MethodChannel('bambumpos/musteri_ekrani');
+  bool _androidAcik = false;
+
+  bool get _windows => !kIsWeb && Platform.isWindows;
+  bool get _android => !kIsWeb && Platform.isAndroid;
+
+  /// Bu platformda müşteri ekranı kurulabilir mi (düğme yalnız burada görünür).
+  bool get destekli => _windows || _android;
+
+  /// Marka (işletme adı + logo adresi) — ekranın başlığı ve bekleme ekranı.
+  void marka(String ad, String? logo) {
+    _marka = ad.isEmpty ? 'BamBumPOS' : ad;
+    _logo = logo;
+  }
+
+  /// Cihaza bağlı ikinci ekran var mı?
+  Future<bool> ikinciEkranVar() async {
+    try {
+      if (_windows) return _monitorSayisi() > 1;
+      if (_android) return ((await _kanal.invokeMethod<int>('ekranSayisi')) ?? 0) > 0;
+    } catch (_) {}
+    return false;
+  }
+
+  /// İkinci ekran varsa ve tercih kapalı değilse açar (tezgah/kasa açılışında).
+  Future<void> otomatikAc(String? tercih) async {
+    if (!destekli || acik.value || tercih == '0') return;
+    if (await ikinciEkranVar()) await ac();
+  }
+
+  Future<void> ac() async {
+    if (!destekli || acik.value) return;
+    try {
+      if (_windows) {
+        await _windowsAc();
+      } else if (_android) {
+        await _androidAc();
+      }
+    } catch (e) {
+      debugPrint('müşteri ekranı açılamadı: $e');
+      acik.value = false;
+    }
+  }
+
+  Future<void> kapat() async {
+    acik.value = false;
+    try {
+      for (final s in _soketler.toList()) {
+        s.add(jsonEncode({'kapat': true}));
+        await s.close();
+      }
+      _soketler.clear();
+      _surec?.kill();
+      _surec = null;
+      await _sunucu?.close(force: true);
+      _sunucu = null;
+      if (_androidAcik) await _kanal.invokeMethod('kapat');
+      _androidAcik = false;
+    } catch (_) {}
+  }
+
+  /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
+  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis'}) {
+    final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
+    final toplam = ara - indirim;
+    _son = {
+      'durum': kalemler.isEmpty && durum == 'siparis' ? 'bos' : durum,
+      'baslik': baslik,
+      'kalemler': [for (final k in kalemler) k.json()],
+      'ara_toplam_minor': ara,
+      'indirim_minor': indirim,
+      'toplam_minor': toplam,
+      'odenen_minor': odenen,
+      'kalan_minor': toplam - odenen,
+      'sadakat': null,
+    };
+    _gonder();
+  }
+
+  /// Ödeme tamam: "Teşekkür ederiz" (birkaç saniye sonra bekleme ekranı).
+  void odendi(int toplam) {
+    _son = {'durum': 'odendi', 'kalemler': const [], 'toplam_minor': toplam, 'ara_toplam_minor': toplam, 'indirim_minor': 0, 'odenen_minor': toplam, 'kalan_minor': 0};
+    _gonder();
+  }
+
+  void bosalt() {
+    _son = {'durum': 'bos', 'kalemler': const []};
+    _gonder();
+  }
+
+  String _paket() => jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ts': DateTime.now().millisecondsSinceEpoch});
+
+  void _gonder() {
+    if (!acik.value) return;
+    final p = _paket();
+    for (final s in _soketler.toList()) {
+      try {
+        s.add(p);
+      } catch (_) {
+        _soketler.remove(s);
+      }
+    }
+    if (_androidAcik) _kanal.invokeMethod('gonder', p).ignore();
+  }
+
+  /* ── Windows: ikinci süreç + yerel WebSocket ── */
+
+  Future<void> _windowsAc() async {
+    _sunucu = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _sunucu!.listen((r) async {
+      if (!WebSocketTransformer.isUpgradeRequest(r)) {
+        r.response.statusCode = HttpStatus.notFound;
+        await r.response.close();
+        return;
+      }
+      final s = await WebSocketTransformer.upgrade(r);
+      _soketler.add(s);
+      s.add(_paket());
+      s.listen((_) {}, onDone: () => _soketler.remove(s), onError: (_) => _soketler.remove(s));
+    });
+    _surec = await Process.start(Platform.resolvedExecutable, ['--musteri-ekrani', '--port=${_sunucu!.port}'], mode: ProcessStartMode.detached);
+    acik.value = true;
+  }
+
+  /// user32 GetSystemMetrics(SM_CMONITORS = 80): bağlı monitör sayısı (Windows 2000+).
+  int _monitorSayisi() {
+    try {
+      final f = DynamicLibrary.open('user32.dll').lookupFunction<Int32 Function(Int32), int Function(int)>('GetSystemMetrics');
+      return f(80);
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  /* ── Android: Presentation ── */
+
+  Future<void> _androidAc() async {
+    final ok = await _kanal.invokeMethod<bool>('ac');
+    if (ok != true) return;
+    _androidAcik = true;
+    acik.value = true;
+    // İkinci motor kanalını kurana dek ilk paket kaybolabilir: kısa aralıklarla tekrar gönder.
+    for (final ms in const [400, 1200, 2500]) {
+      Timer(Duration(milliseconds: ms), _gonder);
+    }
+  }
+}

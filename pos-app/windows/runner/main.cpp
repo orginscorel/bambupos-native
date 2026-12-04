@@ -2,8 +2,42 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <string>
+#include <vector>
+
 #include "flutter_window.h"
 #include "utils.h"
+
+// MÜŞTERİ EKRANI (BamBum Customer Display): `--musteri-ekrani` ile açılan ikinci
+// kopya, birincil OLMAYAN ilk monitörü kenarlıksız tam ekran kaplar. İkinci
+// monitör yoksa birincil ekranda normal pencere kalır (deneme için).
+// EnumDisplayMonitors / GetMonitorInfo: Windows 2000+ (Win7 uyumlu).
+static BOOL CALLBACK MusteriMonitorBul(HMONITOR monitor, HDC, LPRECT, LPARAM veri) {
+  MONITORINFO bilgi{};
+  bilgi.cbSize = sizeof(bilgi);
+  if (::GetMonitorInfo(monitor, &bilgi) && !(bilgi.dwFlags & MONITORINFOF_PRIMARY)) {
+    *reinterpret_cast<RECT*>(veri) = bilgi.rcMonitor;
+    return FALSE;  // ilk ikincil monitör yeter
+  }
+  return TRUE;
+}
+
+static bool MusteriEkraniMi(const std::vector<std::string>& args) {
+  for (const auto& a : args) {
+    if (a == "--musteri-ekrani") return true;
+  }
+  return false;
+}
+
+static void MusteriEkraniYerlestir(HWND pencere) {
+  RECT alan{0, 0, 0, 0};
+  ::EnumDisplayMonitors(nullptr, nullptr, MusteriMonitorBul, reinterpret_cast<LPARAM>(&alan));
+  if (alan.right - alan.left <= 0) return;
+  ::SetWindowLongPtr(pencere, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+  ::SetWindowLongPtr(pencere, GWL_EXSTYLE, WS_EX_TOOLWINDOW);  // görev çubuğunda ayrı düğme olmasın
+  ::SetWindowPos(pencere, HWND_TOP, alan.left, alan.top, alan.right - alan.left,
+                 alan.bottom - alan.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+}
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -22,6 +56,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  const bool musteri_ekrani = MusteriEkraniMi(command_line_arguments);
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
@@ -31,6 +66,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  if (musteri_ekrani) {
+    MusteriEkraniYerlestir(window.GetHandle());
+  }
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

@@ -70,5 +70,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Ürün fotoğrafı çekmek için kamera kullanılır (tezgâh › ürün düzenle).</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Ürün görseli seçmek için fotoğraf arşivine erişilir (tezgâh › ürün düzenle).</string>
 </dict>
 </plist>

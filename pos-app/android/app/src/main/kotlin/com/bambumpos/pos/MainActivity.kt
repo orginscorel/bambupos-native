@@ -8,15 +8,20 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     /** USB yazıcı / kart POS köprüsü (lib/core/usb_android.dart). */
     private var usb: UsbKopru? = null
+    /** Çift ekranlı POS: müşteri ekranı (lib/core/musteri_ekrani.dart). */
+    private var musteri: MusteriEkraniKopru? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         usb = UsbKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        musteri = MusteriEkraniKopru(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         usb?.kapat()
         usb = null
+        musteri?.kapat()
+        musteri = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
