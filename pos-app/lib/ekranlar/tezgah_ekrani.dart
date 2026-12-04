@@ -138,6 +138,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   List<Map<String, dynamic>> _siparisler = const [];
   Timer? _yoklama;
+  int _tik = 0;
   bool _gonderiliyor = false;
 
   _Sepet get _aktif => _sepetler.firstWhere((s) => s.id == _aktifId, orElse: () => _sepetler.first);
@@ -148,7 +149,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     super.initState();
     _geriYukle();
     _yukle();
-    _yoklama = Timer.periodic(const Duration(seconds: 8), (_) => _siparisYukle());
+    _yoklama = Timer.periodic(const Duration(seconds: 8), (_) {
+      _siparisYukle();
+      // Konsolda ürün/boy/ek ürün değişince açık tezgâh da görsün: ~30 sn'de bir
+      // katalog sorulur; değişmediyse sunucu 304 döner (gövde yok).
+      if (++_tik % 4 == 0) unawaited(_katalogYokla());
+    });
     unawaited(_stokYukle());
     unawaited(_yaziciYukle());
     WidgetsBinding.instance.addPostFrameCallback((_) => _musteriBaslat());
@@ -188,6 +194,13 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
     }
     unawaited(_siparisYukle());
+  }
+
+  Future<void> _katalogYokla() async {
+    try {
+      final k = await KatalogDeposu.ornek.yukle(_d);
+      if (mounted && k != null && !identical(k, _katalog)) setState(() => _katalog = k);
+    } catch (_) {}
   }
 
   Future<void> _siparisYukle() async {
