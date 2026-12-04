@@ -951,12 +951,12 @@ void main() {
       }
       await _yaz(t, '14-tezgah-$ad');
       // Seçerek ödeme: ilk satırı seç → "1 ürün seçili" kutusu.
-      final sec = find.byTooltip('Seç — Nakit/Kart yalnız seçilenleri öder');
+      final sec = find.text('Türk Kahvesi');
       if (sec.evaluate().isNotEmpty) {
-        await t.tap(sec.first, warnIfMissed: false);
+        await t.tap(sec.last, warnIfMissed: false);
         await _bekle(t);
         await _yaz(t, '14-tezgah-secili-$ad');
-        await t.tap(sec.first, warnIfMissed: false);
+        await t.tap(sec.last, warnIfMissed: false);
         await _bekle(t);
       }
       await t.tap(find.byIcon(Icons.assignment_outlined).first);
