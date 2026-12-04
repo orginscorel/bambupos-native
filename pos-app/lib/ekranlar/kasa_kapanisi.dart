@@ -236,6 +236,8 @@ class _KasaKapanisiEkraniState extends State<KasaKapanisiEkrani> {
   }
 
   Future<void> _masalariYukle() async {
+    // Self kafe (tezgâh): masa yok, ödeme önden → açık masa uyarısı olmaz.
+    if (context.durum.oturum?.tezgahTuru ?? false) return;
     try {
       final r = await _api.get('/api/v1/orders/board');
       final masalar = _liste(r is Map ? r['tables'] : null);

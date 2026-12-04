@@ -693,7 +693,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   }
 
   Future<void> _raporAc() async {
-    final s = await _secimAc('Rapor', [for (final (k, grup, ad) in _yapraklar) if (k != 'self-satis' || _selfAcik) (grup, k, ad)], _aktif);
+    final s = await _secimAc('Rapor', [for (final (k, grup, ad) in _yapraklar) if (_yaprakGorunur(k)) (grup, k, ad)], _aktif);
     if (s != null) _raporSec(s);
   }
 
@@ -895,13 +895,13 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     final kategoriler = paylar([for (final r in _liste(kat['rows'])) ('${r['name']}', tamSayi(r['qty']), tamSayi(r['revenue_minor']))]);
     final odemeler = paylar([for (final r in _liste(tah['rows'])) ('${r['label']}', tamSayi(r['count']), tamSayi(r['amount_minor']))]);
     final borcAcik = borc?['enabled'] == true;
-    final borclular = !borcAcik
+    final borclular = !borcAcik || _tezgah
         ? const <_Pay>[]
         : [for (final k in _liste(borc!['kisiler'])) _Pay('${k['name']}', tamSayi(k['count']), tamSayi(k['amount_minor']), 0)];
 
     return _OzetVeri(
       kutular: [
-        ('Açık Masa Tutarı', _tl(tamSayi(acik['amount_minor']))),
+        if (!_tezgah) ('Açık Masa Tutarı', _tl(tamSayi(acik['amount_minor']))),
         ('Toplam Ürün Adedi', '${_sayi(kategoriler.fold<int>(0, (a, r) => a + r.adet))} Adet'),
         ('Toplam Ürün Tutarı', _tl(fi('items_total_minor'))),
         ('İkram Tutarı', _tl(fi('comp_minor'))),
@@ -911,7 +911,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
         ('Ödeme Adedi', '${_sayi(fi('collected_count'))} Adet'),
         ('Ödeme Tutarı', _tl(fi('collected_minor'))),
         // BİZİM EKİMİZ: onuncu kutu (referansın boş yuvası).
-        ('Borca Yazılan', '${_tl(borcAcik ? tamSayi(borc!['total_minor']) : 0)} · ${_sayi(borcAcik ? borc!['count'] ?? 0 : 0)} adisyon'),
+        if (!_tezgah) ('Borca Yazılan', '${_tl(borcAcik ? tamSayi(borc!['total_minor']) : 0)} · ${_sayi(borcAcik ? borc!['count'] ?? 0 : 0)} adisyon'),
         // SELF SATIŞ (web OzetTab ile aynı üç kutu; yalnız eklenti açıkken).
         if (_selfAcik) ...() {
           final so = _harita(_veri('sales-self')?['summary']);
@@ -942,7 +942,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       if (v != null)
         for (final (ad, deger) in v.kutular) _Kutucuk(ad: ad, deger: deger, vurgu: ad == 'Ödeme Tutarı')
       else
-        for (final ad in [..._kutuAdlari, if (_selfAcik) ...['Self Satış Adedi', 'Self Satış Tutarı', 'Self İptal Tutarı']]) _Kutucuk(ad: ad, deger: null),
+        for (final ad in [..._kutuAdlari.where((a) => !_tezgah || (a != 'Açık Masa Tutarı' && a != 'Borca Yazılan')), if (_selfAcik) ...['Self Satış Adedi', 'Self Satış Tutarı', 'Self İptal Tutarı']]) _Kutucuk(ad: ad, deger: null),
     ]);
 
     List<List<String>> satirlar(List<_Pay> l) => [for (final s in l) [_oran(s.pay), s.ad, '${_sayi(s.adet)} Adet', _tl(s.tutar)]];
@@ -1050,9 +1050,9 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     final yazilan = tamSayi(b?['yazilan_minor']);
     final acikBorc = tamSayi(b?['acik_borc_sonu_minor']);
     final kpi = <_Kpi>[
-      _Kpi('Ciro — tahsil edilen', s == null || b == null ? null : _tl(ciro - yazilan), alt: 'kapanan adisyonların parası kasaya giren kısmı', ton: Kabuk.success),
-      _Kpi('Borca yazılan', b == null ? null : _tl(yazilan), alt: '${_sayi(b?['yazilan_adet'] ?? 0)} adisyon · satıldı, parası ALINMADI', ton: Kabuk.warning),
-      _Kpi('Ciro toplamı', s == null ? null : _tl(ciro), fark: fark('revenue_minor'), alt: 'tahsil edilen + borca yazılan'),
+      if (!_tezgah) _Kpi('Ciro — tahsil edilen', s == null || b == null ? null : _tl(ciro - yazilan), alt: 'kapanan adisyonların parası kasaya giren kısmı', ton: Kabuk.success),
+      if (!_tezgah) _Kpi('Borca yazılan', b == null ? null : _tl(yazilan), alt: '${_sayi(b?['yazilan_adet'] ?? 0)} adisyon · satıldı, parası ALINMADI', ton: Kabuk.warning),
+      _Kpi('Ciro toplamı', s == null ? null : _tl(ciro), fark: fark('revenue_minor'), alt: _tezgah ? 'ödenen siparişlerin toplamı' : 'tahsil edilen + borca yazılan'),
       _Kpi('Sipariş', s == null ? null : _sayi(c['orders']), fark: fark('orders')),
       _Kpi('Ortalama sepet', s == null ? null : _tl(tamSayi(c['avg_basket_minor'])), fark: fark('avg_basket_minor')),
       _Kpi('Kişi başı harcama', s == null ? null : (c['per_guest_minor'] == null ? '—' : _tl(tamSayi(c['per_guest_minor']))),
@@ -1060,7 +1060,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     ];
     final ust = <Widget>[
       _kpiler(kpi, g, xl: 3),
-      if (b?['available'] == true && (yazilan > 0 || acikBorc > 0))
+      if (!_tezgah && b?['available'] == true && (yazilan > 0 || acikBorc > 0))
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _BilgiSeridi([
@@ -1134,7 +1134,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
                 : _YiginCubuk(dilimler: [for (var i = 0; i < satir.length; i++) ('${satir[i]['label']}', tamSayi(satir[i]['revenue_minor']), i)]),
           );
         }, genis: _tekGun, iskelet: 90),
-        _Bolum('Masa hizmeti', ['sales-service'], () {
+        if (!_tezgah) _Bolum('Masa hizmeti', ['sales-service'], () {
           final v = _m('sales-service');
           final m = _harita(v['masa']), mz = _harita(v['masasiz']);
           if (tamSayi(m['servis']) + tamSayi(mz['servis']) == 0) return null;
@@ -1199,7 +1199,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   List<Widget> _urunler(double g) {
     const urun = [_Sutun('name', 'Ürün'), _Sutun('qty', 'Adet', _Tur.sayi, true), _Sutun('orders', 'Sipariş', _Tur.sayi), _Sutun('revenue_minor', 'Ciro', _Tur.para, true)];
     return _diz([
-      _tabloBolumu('Şu an açık masalarda bekleyen ürünler', 'sales-open-items',
+      if (!_tezgah) _tabloBolumu('Şu an açık masalarda bekleyen ürünler', 'sales-open-items',
           const [_Sutun('name', 'Ürün'), _Sutun('kategori', 'Kategori'), _Sutun('qty', 'Adet', _Tur.sayi, true), _Sutun('revenue_minor', 'Tutar', _Tur.para, true)],
           ozet: (v) => '${_sayi(v['qty'] ?? 0)} adet · ${_tl(tamSayi(v['amount_minor']))}', gizleBossa: true),
       _tabloBolumu('Kategori satışları', 'sales-category-products',
@@ -1210,7 +1210,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       _tabloBolumu('Varyant satışları', 'sales-variants',
           const [_Sutun('name', 'Ürün'), _Sutun('variant', 'Varyant'), _Sutun('qty', 'Adet', _Tur.sayi, true), _Sutun('revenue_minor', 'Ciro', _Tur.para, true)],
           bos: 'Bu dönemde varyantlı satış yok.', ozet: (v) => '${_sayi(_liste(v['rows']).length)} satır'),
-      _tabloBolumu('Masa satışları ve devir', 'sales-tables',
+      if (!_tezgah) _tabloBolumu('Masa satışları ve devir', 'sales-tables',
           const [_Sutun('name', 'Masa'), _Sutun('orders', 'Sipariş', _Tur.sayi, true), _Sutun('turns', 'Devir', _Tur.sayi), _Sutun('avg_minutes', 'Ort. süre', _Tur.dk), _Sutun('revenue_minor', 'Ciro', _Tur.para, true)],
           bos: 'Bu dönemde masa satışı yok.'),
     ], g);
@@ -1275,8 +1275,8 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     final f = _veri('finance-summary');
     final kpi = <_Kpi>[
       _Kpi('Tahsil edilen', t == null ? null : _tl(tamSayi(t['total_minor'])), alt: '${_sayi(t?['total_count'] ?? 0)} işlem', ton: Kabuk.success),
-      _Kpi('Adisyon tahsilatı', t == null ? null : _tl(tamSayi(t['adisyon_minor'])), alt: '${_sayi(t?['adisyon_count'] ?? 0)} ödeme'),
-      _Kpi('Borçtan tahsilat', t == null ? null : _tl(tamSayi(t['borc_minor'])), alt: '${_sayi(t?['borc_count'] ?? 0)} tahsilat'),
+      _Kpi(_tezgah ? 'Sipariş tahsilatı' : 'Adisyon tahsilatı', t == null ? null : _tl(tamSayi(t['adisyon_minor'])), alt: '${_sayi(t?['adisyon_count'] ?? 0)} ödeme'),
+      if (!_tezgah) _Kpi('Borçtan tahsilat', t == null ? null : _tl(tamSayi(t['borc_minor'])), alt: '${_sayi(t?['borc_count'] ?? 0)} tahsilat'),
       _Kpi('İade', f == null ? null : _tl(tamSayi(f['refund_payments_minor'])),
           alt: '${_sayi(f?['refund_payments_count'] ?? 0)} iade', ton: tamSayi(f?['refund_payments_minor']) > 0 ? Kabuk.negative : null),
     ];
@@ -1331,7 +1331,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
           _Sutun('difference_minor', 'Fark', _Tur.para, true),
         ], bos: 'Bu dönemde kasa oturumu yok.', ozet: (v) => '${_sayi(_liste(v['rows']).length)} oturum',
             vurgu: (s, r) => s.anahtar == 'difference_minor' && tamSayi(r['difference_minor']) != 0 ? Kabuk.negative : null),
-        _tabloBolumu('Bakiyesi kalan adisyonlar', 'finance-open-accounts', const [
+        if (!_tezgah) _tabloBolumu('Bakiyesi kalan adisyonlar', 'finance-open-accounts', const [
           _Sutun('id', 'Adisyon'),
           _Sutun('table', 'Masa'),
           _Sutun('customer', 'Müşteri'),
@@ -1580,7 +1580,11 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   /* ───────────────────────── PERSONEL (web StaffTab) ───────────────────────── */
 
   /// Self Satış eklentisi açık mı (oturumdaki eklentiler; ≤10 sn'de tazelenir).
-  bool get _selfAcik => context.durum.oturum?.eklenti('self_satis', varsayilan: false) ?? false;
+  /// SELF SERVİS KAFE (tezgâh): ödeme önden alınır → açık masa, borca yazma,
+  /// borç tahsilatı, masa hizmeti raporları YOK (web TEZGAH_GIZLI_SEKMELER ile aynı).
+  bool get _tezgah => context.durum.oturum?.tezgahTuru ?? false;
+  bool get _selfAcik => !_tezgah && (context.durum.oturum?.eklenti('self_satis', varsayilan: false) ?? false);
+  bool _yaprakGorunur(String k) => (k != 'self-satis' || _selfAcik) && !(_tezgah && k == 'borclar');
 
   /// SELF SATIŞ (web Raporlar › Self satış — SelfSatisTab). Kaynak sales-self.
   List<Widget> _selfSatis(double g) {

@@ -100,7 +100,8 @@ class UygulamaDurumu extends ChangeNotifier {
 
   bool get _kilitYerineHatirlat {
     final o = oturum;
-    return o != null && o.istasyon == 'kasa' && (o.yetki('payments.take') || o.yetkiler.contains('*'));
+    // Self kafe: ayrı kasa yok, tezgâh sipariş ekranıdır → boşta PIN'e döner.
+    return o != null && !o.tezgahTuru && o.istasyon == 'kasa' && (o.yetki('payments.take') || o.yetkiler.contains('*'));
   }
 
   void _bostaDenetle() {

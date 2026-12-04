@@ -125,6 +125,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
       ),
       child: Text(ad.isEmpty ? 'B' : ad.characters.first.toUpperCase(), style: TextStyle(fontSize: yazi, fontWeight: FontWeight.w800, color: Colors.white)),
     );
+    // İşletme adı/logosu yoksa sahte "B" kutusu değil, GERÇEK BamBumPOS işareti (site logosu).
+    final markasiz = ad.trim().isEmpty || ad == 'BamBumPOS';
+    if ((logo == null || logo.isEmpty) && markasiz) return BambumIsaret(boy: boy);
     if (logo == null || logo.isEmpty) return harf;
     return Container(
       width: boy,
@@ -173,6 +176,11 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
               ]),
             ),
             Expanded(child: govde),
+            // İmza: BamBumPOS ikonu + yazı (sitedeki logo, koyu zemin sürümü).
+            const Padding(
+              padding: EdgeInsets.only(bottom: 14, top: 6),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [BambumLogo(boy: 22, yazi: 15, soluk: true)]),
+            ),
           ]),
         ),
       ),
@@ -295,4 +303,45 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
           : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: liste), SizedBox(width: 400, child: ozet)]),
     );
   }
+}
+
+
+/// BamBumPOS MARKA İŞARETİ — uygulamanın kendi ikonu (assets/simge/logo.png:
+/// mor yuvarlak kare + QR glifi; web favicon.svg ile aynı kimlik).
+class BambumIsaret extends StatelessWidget {
+  const BambumIsaret({super.key, required this.boy, this.golge});
+  final double boy;
+  final List<BoxShadow>? golge;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: boy,
+        height: boy,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(boy * 14 / 64), boxShadow: golge),
+        child: Image.asset('assets/simge/logo.png', width: boy, height: boy, filterQuality: FilterQuality.medium),
+      );
+}
+
+/// İşaret + "BamBum**POS**" yazısı (sitede koyu zeminde: beyaz + #c3bdfa).
+class BambumLogo extends StatelessWidget {
+  const BambumLogo({super.key, this.boy = 28, this.yazi = 18, this.soluk = false});
+  final double boy;
+  final double yazi;
+  final bool soluk;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: soluk ? .7 : 1,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          BambumIsaret(boy: boy),
+          SizedBox(width: boy * .3),
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'BamBum', style: TextStyle(color: Colors.white)),
+              const TextSpan(text: 'POS', style: TextStyle(color: Color(0xFFC3BDFA))),
+            ]),
+            style: TextStyle(fontFamily: 'Poppins', fontSize: yazi, fontWeight: FontWeight.w700, letterSpacing: -.2),
+          ),
+        ]),
+      );
 }

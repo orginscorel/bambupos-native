@@ -97,6 +97,11 @@ enum PosEkrani {
 /// (şeritte kısayolu olan ya da yönetimde duran bölümler).
 const _cekmeceGizli = {'inventory', 'wifi', 'discounts', 'catalog', 'runner', 'barista', 'kds', 'tables', 'staff', 'shifts', 'tasks', 'mesailer', 'settings', 'self'};
 
+const _tezgahGizli = {
+  PosEkrani.siparis, PosEkrani.masalar, PosEkrani.kasa, PosEkrani.hizliSatis,
+  PosEkrani.self, PosEkrani.teslimat, PosEkrani.borclar, PosEkrani.komi, PosEkrani.nargile,
+};
+
 /// Cihazın istasyonu → açılışta gelen ana ekran.
 PosEkrani anaEkran(Oturum o) {
   // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
@@ -124,6 +129,9 @@ PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
   if (e == PosEkrani.tezgah) return o.tezgahTuru && tezgahYetkisi(o);
+  // SELF KAFE (tezgâh): masa/adisyon yok, ödeme tezgâhta önden alınır → sipariş
+  // panosu, masalar, ayrı kasa, hızlı satış kasası, self satış, teslimat, borç YOK.
+  if (o.tezgahTuru && _tezgahGizli.contains(e)) return false;
   if (e == PosEkrani.hizliSatis) return o.hizliSatisTuru && hizliSatisYetkisi(o);
   if (e.izin != null && !o.yetki(e.izin!)) return false;
   final ist = o.istasyonlar;

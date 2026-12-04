@@ -83,7 +83,8 @@ class Oturum {
   ({String? mod, int? dakika})? get cihazKilit {
     final grup = switch (istasyon) {
       '' => null,
-      'kasa' => 'kasa',
+      // Self kafe (2026-12-04): ayrı kasa yok — kasa eşli cihaz da tezgâhtır (CihazKilit::grup).
+      'kasa' => tezgahTuru ? 'siparis' : 'kasa',
       'order_entry' => 'siparis',
       _ => 'hazirlik',
     };
