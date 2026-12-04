@@ -16,12 +16,21 @@ import 'ekranlar/aktivasyon_ekrani.dart';
 import 'ekranlar/bildirim_baloncuklari.dart';
 import 'ekranlar/kabuk.dart';
 import 'ekranlar/kasa_hatirlatma.dart';
+import 'ekranlar/musteri_ekrani_gorunumu.dart';
 import 'ekranlar/pin_ekrani.dart';
 import 'ekranlar/ortak.dart';
 import 'ekranlar/ust_bildirim.dart';
 
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // MÜŞTERİ EKRANI (Windows): ana uygulama kendini `--musteri-ekrani --port=N` ile
+  // ikinci kez açar; çalıştırıcı bu pencereyi ikinci monitöre tam ekran koyar.
+  if (args.contains('--musteri-ekrani')) {
+    final port = int.tryParse(args.firstWhere((a) => a.startsWith('--port='), orElse: () => '').replaceFirst('--port=', ''));
+    runApp(MusteriEkraniUygulamasi(port: port));
+    return;
+  }
 
   if (defaultTargetPlatform == TargetPlatform.android) {
     // POS tableti: sistem çubukları gizli, kaydırınca geçici görünür.
@@ -149,4 +158,12 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
       ),
     );
   }
+}
+
+/// MÜŞTERİ EKRANI (Android çift ekranlı POS): presentation_displays ikinci ekranda
+/// bu girişi çalıştırır. Oturum kurulmaz; veri ana ekrandan kanal ile gelir.
+@pragma('vm:entry-point')
+void secondaryDisplayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MusteriEkraniUygulamasi());
 }

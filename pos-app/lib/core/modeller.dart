@@ -22,6 +22,8 @@ class Oturum {
 
   String get isletme => _metin(_json(ham['isletme'])['ad']) ?? '';
   String get isletmeKod => _metin(_json(ham['isletme'])['kod']) ?? '';
+  /// İşletme logosu (sunucu göreli yolu, '/storage/…'); yoksa null.
+  String? get isletmeLogo => _metin(_json(ham['isletme'])['logo']);
   // Zaman-ücretli mekân (bilardo/internet/PS): masa başı saatlik süre ücreti.
   bool get sureUcretli => _json(_json(ham['isletme_turu'])['yetenekler'])['sure_ucreti'] == true;
   String? get sube => _metin(_json(ham['sube'])['ad']);
@@ -69,6 +71,10 @@ class Oturum {
   /// Şahıslar sekmesinde yeni (web gibi) kart görünümü. İşletme yönetimi ›
   /// Ekran yönetimi'nden açılır; açılmadıkça eski kartlar AYNEN.
   bool get sahisYeniKart => _metin(_json(ham['ayarlar'])['sahis_kart']) == 'yeni';
+
+  /// MÜŞTERİ EKRANI (İşletme yönetimi › Cihaz ayarları): otomatik, logo, birim,
+  /// karsilama, tesekkur, tesekkur_sn. Sunucu eskiyse boş → varsayılanlar.
+  Json get musteriEkrani => _json(_json(ham['ayarlar'])['musteri_ekrani']);
 
   /// CİHAZ AYARLARI (2026-11-29): İşletme yönetimi › Cihazlar › Cihaz ayarları.
   /// Bu cihazın istasyon grubu için (kasa / siparis / hazirlik) işletmenin
