@@ -180,6 +180,9 @@ class AdisyonOzet {
   int get servisUcreti => tamSayi(ham['service_charge_minor']);
   int get yuvarlama => tamSayi(ham['rounding_minor']);
   int? get kisi => ham['guest_count'] == null ? null : tamSayi(ham['guest_count']);
+  /// OYUN DURUMU (bilardo/PS/internet): sunucu board'u her adisyonda döner — {saniye,
+  /// saatlik_minor, acilis_minor, tutar_minor, basladi, durduruldu, bitti}. Yoksa null.
+  Json? get oyun => ham['oyun'] is Map ? _json(ham['oyun']) : null;
   String? get not => _metin(ham['note']);
   String? get musteri => _metin(ham['customer_name']);
   String? get acan => _metin(ham['opened_by']);

@@ -420,10 +420,29 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       ]),
     );
 
-    final katalog = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _kategoriSeridi(),
-      Expanded(child: _izgara()),
-    ]);
+    // Web kasa yerleşimi: geniş ekranda kategoriler SOLDA dikey panel + üstte arama;
+    // dar ekranda eski üst yatay şerit (arama + kategoriler bir arada).
+    final katalog = genis
+        ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              width: 170,
+              decoration: BoxDecoration(color: Renk.zemin, border: Border(right: BorderSide(color: Renk.cizgi))),
+              child: ListView(
+                padding: const EdgeInsets.all(8),
+                children: [for (final c in _katCipListesi()) Padding(padding: const EdgeInsets.only(bottom: 4), child: Align(alignment: Alignment.centerLeft, child: c))],
+              ),
+            ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _aramaSerit(),
+                Expanded(child: _izgara()),
+              ]),
+            ),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _kategoriSeridi(),
+            Expanded(child: _izgara()),
+          ]);
 
     if (genis) {
       return Column(children: [
@@ -479,6 +498,40 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         kapat: _sepetler.length > 1 ? () => _sepetiKapat(s) : null,
         ikon: Icons.shopping_bag_outlined,
         etiket: '${_etiket(s)}${s.adet > 0 ? ' · ${s.adet}' : ''}',
+      ),
+    );
+  }
+
+  /// Kategori chip'leri (Sık + görünür kategoriler) — tek kaynak; geniş ekranda sol
+  /// panelde dikey, dar ekranda üstte yatay dizilir (web kasa ile aynı yerleşim).
+  List<Widget> _katCipListesi() {
+    final k = _katalog;
+    final kats = k == null ? const <Kategori>[] : _gorunurKategoriler(k);
+    return [
+      if (k != null && k.sikKullanilan.isNotEmpty) _katCip('Sık', 'sik', Icons.bolt_rounded),
+      for (final c in kats) _katCip(c.ad, c.id, null),
+    ];
+  }
+
+  /// Yalnız arama kutusu (geniş ekran üst şeridi — kategoriler solda).
+  Widget _aramaSerit() {
+    final arama = _ara.text.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: Renk.zemin, border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: SizedBox(
+        height: 40,
+        child: TextField(
+          controller: _ara,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Ürün ara',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            suffixIcon: arama ? IconButton(onPressed: () => setState(_ara.clear), icon: const Icon(Icons.close_rounded, size: 16)) : null,
+            border: const OutlineInputBorder(),
+          ),
+        ),
       ),
     );
   }
