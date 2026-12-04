@@ -254,93 +254,141 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     });
   }
 
-  /// HESABI BÖL: ürün seçerek (kişi başı ayrı sepet; indirim aynı oranda / tutar oranlı
-  /// bölünür, kuruş kaybolmaz) ya da tek sipariş N ödeme (eşit / tutarla).
+  /// HESABI BÖL (v2): Eşit böl / Tutarla — seçili ürün varsa onlar, yoksa tüm hesap; tek sipariş N ödeme.
   Future<void> _bolAc(void Function(VoidCallback) tazele) async {
     final s = _aktif;
-    if (_hesaplaniyor) return;
-    final r = await tezgahBolPenceresi(context,
-        sepet: _etiket(s),
-        toplam: _toplamOf(s),
-        yontemler: _yontemler,
-        satirlar: [
-          for (var i = 0; i < s.satirlar.length; i++)
-            (
-              anahtar: s.satirlar[i].anahtar,
-              ad: s.satirlar[i].ad,
-              detay: s.satirlar[i].detay,
-              adet: s.satirlar[i].adet,
-              birim: (_satirHesap(i)?['birim_minor'] as num?)?.toInt() ?? s.satirlar[i].birim,
-              hh: _satirHesap(i)?['hh'] != null,
-            ),
-        ]);
-    if (r == null || !mounted) return;
-    if (r.mod == 'odeme') {
-      await _ode(r.odemeler.first['method'] as String, parcalar: r.odemeler);
+    if (_hesaplaniyor || _seciliHesaplaniyor) return;
+    final kismi = _secimSepeti;
+    final odemeler = await tezgahBolPenceresi(context,
+        baslik: kismi != null ? 'Seçili $_secAdedi ürün' : _etiket(s), toplam: _odenecek, yontemler: _yontemler);
+    if (odemeler == null || !mounted) return;
+    await _ode(odemeler.first['method'] as String, parcalar: odemeler);
+  }
+
+  /* ───────── SEÇEREK ÖDEME (web sec/secimSepeti birebir) ─────────
+     Seçim yoksa Nakit/Kart TÜM hesabı öder; satır seçilince yalnız seçilenler
+     (ayrı sipariş/fiş), kalanlar sepette kalır. İndirim aynı oranda gider: yüzde
+     aynen, tutar indirimi oranlı pay (kalan pay sepette, kuruş kaybolmaz). */
+  final Map<String, int> _sec = {};
+  int _secSepetId = -1;
+  Map<String, int> get _secim {
+    if (_secSepetId != _aktifId) {
+      _sec.clear();
+      _secSepetId = _aktifId;
+    }
+    _sec.removeWhere((k, n) => !_aktif.satirlar.any((x) => x.anahtar == k));
+    for (final x in _aktif.satirlar) {
+      if ((_sec[x.anahtar] ?? 0) > x.adet) _sec[x.anahtar] = x.adet;
+    }
+    return _sec;
+  }
+
+  int get _secAdedi => _secim.values.fold(0, (a, b) => a + b);
+  bool get _tumuSecili => _aktif.satirlar.every((x) => (_secim[x.anahtar] ?? 0) >= x.adet);
+
+  int _tutarIndirimi(_Sepet s) {
+    final i = s.indirim;
+    if (i == null) return 0;
+    if (i['type'] == 'amount') return (i['value'] as num?)?.toInt() ?? 0;
+    final p = i['preset_id'] == null ? null : _indirimler.where((x) => x['id'] == i['preset_id']).firstOrNull;
+    return p?['tur'] == 'amount' ? ((i['pay_minor'] as num?)?.toInt() ?? (p?['tutar_minor'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  _Sepet? get _secimSepeti {
+    final s = _aktif;
+    if (_secAdedi == 0 || _tumuSecili) return null;
+    final y = _Sepet(-s.id)
+      ..musteri = s.musteri
+      ..nerede = s.nerede
+      ..uye = s.uye;
+    var secT = 0, tumT = 0;
+    for (var i = 0; i < s.satirlar.length; i++) {
+      final x = s.satirlar[i];
+      final b = (_satirHesap(i)?['birim_minor'] as num?)?.toInt() ?? x.birim;
+      tumT += b * x.adet;
+      final n = _secim[x.anahtar] ?? 0;
+      if (n == 0) continue;
+      y.satirlar.add(_Satir(
+          anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim));
+      secT += b * n;
+    }
+    final ind = s.indirim == null ? null : Map<String, dynamic>.of(s.indirim!);
+    final ti = _tutarIndirimi(s);
+    if (ind != null && ti > 0) {
+      final pay = tumT > 0 ? ti * secT ~/ tumT : 0;
+      if (pay > 0) {
+        ind[ind['type'] == 'amount' ? 'value' : 'pay_minor'] = pay;
+        y.indirim = ind;
+      }
+    } else {
+      y.indirim = ind;
+    }
+    return y;
+  }
+
+  ({String k, int t})? _seciliHesap;
+  String? _seciliHata;
+  Timer? _secZaman;
+  int _secNo = 0;
+  String _seciliAnahtarOf(_Sepet? y) => y == null ? '' : jsonEncode(y.govde());
+  bool get _seciliHesaplaniyor {
+    final y = _secimSepeti;
+    return y != null && _seciliHesap?.k != _seciliAnahtarOf(y) && _seciliHata == null;
+  }
+
+  int get _odenecek {
+    final y = _secimSepeti;
+    if (y == null) return _toplamOf(_aktif);
+    final k = _seciliAnahtarOf(y);
+    return _seciliHesap?.k == k ? _seciliHesap!.t : 0;
+  }
+
+  void _seciliIste() {
+    _secZaman?.cancel();
+    final y = _secimSepeti;
+    if (y == null) {
+      _seciliHesap = null;
+      _seciliHata = null;
       return;
     }
-    final ind = s.indirim;
-    final preset = ind?['preset_id'] == null ? null : _indirimler.where((p) => p['id'] == ind!['preset_id']).firstOrNull;
-    final tutarInd = ind == null ? 0 : (ind['type'] == 'amount' ? ((ind['value'] as num?)?.toInt() ?? 0) : (preset?['tur'] == 'amount' ? ((preset?['tutar_minor'] as num?)?.toInt() ?? 0) : 0));
-    var id = _sepetler.map((x) => x.id).fold(0, math.max);
-    final yeniler = <_Sepet>[];
-    final parcaTutar = <int>[];
-    for (var k = 0; k < r.kisi; k++) {
-      final y = _Sepet(++id);
-      var t = 0;
-      for (var i = 0; i < s.satirlar.length; i++) {
-        final x = s.satirlar[i];
-        final n = (r.sahip[x.anahtar] ?? const []).where((o) => o == k).length;
-        if (n == 0) continue;
-        y.satirlar.add(_Satir(
-            anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim));
-        t += ((_satirHesap(i)?['birim_minor'] as num?)?.toInt() ?? x.birim) * n; // happy hour fiyatıyla
+    final k = _seciliAnahtarOf(y);
+    if (_seciliHesap?.k == k) return;
+    _secZaman = Timer(const Duration(milliseconds: 220), () async {
+      final n = ++_secNo;
+      try {
+        final v = (await _api.post('/api/v1/tezgah/hesapla', y.govde()) as Map).cast<String, dynamic>();
+        if (!mounted || n != _secNo) return;
+        setState(() {
+          _seciliHesap = (k: k, t: (v['toplam_minor'] as num?)?.toInt() ?? 0);
+          _seciliHata = null;
+        });
+      } on ApiHata catch (e) {
+        if (!mounted || n != _secNo) return;
+        setState(() {
+          _seciliHesap = null;
+          _seciliHata = e.mesaj;
+        });
       }
-      if (y.satirlar.isEmpty) {
-        id--;
-        continue;
-      }
-      y
-        ..musteri = r.adlar[k].isNotEmpty ? r.adlar[k] : '${s.musteri.trim().isEmpty ? '' : '${s.musteri.trim()} · '}Kişi ${k + 1}'
-        ..nerede = s.nerede
-        ..indirim = ind == null ? null : Map<String, dynamic>.of(ind);
-      if (k == 0) {
-        y
-          ..uye = s.uye
-          ..odulId = s.odulId
-          ..puan = s.puan;
-      }
-      yeniler.add(y);
-      parcaTutar.add(t);
-    }
-    if (tutarInd > 0) {
-      final top = parcaTutar.fold(0, (a, b) => a + b);
-      var kalan = tutarInd;
-      for (var i = 0; i < yeniler.length; i++) {
-        final pay = i == yeniler.length - 1 ? kalan : (top == 0 ? 0 : tutarInd * parcaTutar[i] ~/ top);
-        kalan -= pay;
-        final yi = yeniler[i].indirim;
-        if (yi == null) continue;
-        if (pay <= 0) {
-          yeniler[i].indirim = null;
-        } else if (yi['type'] == 'amount') {
-          yi['value'] = pay;
-          yi['ad'] = '${yi['reason'] ?? 'İndirim'} (${para(pay)} pay)';
-        } else {
-          yi['pay_minor'] = pay;
-          yi['ad'] = '${preset?['ad'] ?? 'İndirim'} (${para(pay)} pay)';
-        }
-      }
-    }
-    tazele(() {
-      final yer = _sepetler.indexWhere((x) => x.id == s.id);
-      _sepetler
-        ..removeAt(yer)
-        ..insertAll(yer, yeniler);
-      _aktifId = yeniler.first.id;
+      _hesapBildirim.value++;
     });
-    if (mounted) context.bildir2('${yeniler.length} ayrı hesap açıldı', 'Her kişinin indirimini / sadakatini seçip ödemesini alın.');
   }
+
+  void _secDegis(_Satir x, void Function(VoidCallback) tazele) => tazele(() {
+        if ((_secim[x.anahtar] ?? 0) > 0) {
+          _sec.remove(x.anahtar);
+        } else {
+          _sec[x.anahtar] = x.adet;
+        }
+      });
+
+  void _secAdet(_Satir x, int d, void Function(VoidCallback) tazele) => tazele(() {
+        final n = (_secim[x.anahtar] ?? 0) + d;
+        if (n <= 0) {
+          _sec.remove(x.anahtar);
+        } else {
+          _sec[x.anahtar] = math.min(x.adet, n);
+        }
+      });
 
   Future<void> _indirimAc(void Function(VoidCallback) tazele) async {
     final s = _aktif;
@@ -375,6 +423,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _yoklama?.cancel();
     _sonZaman?.cancel();
     _hesapZaman?.cancel();
+    _secZaman?.cancel();
     _hesapBildirim.dispose();
     _ara.dispose();
     super.dispose();
@@ -452,6 +501,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     unawaited(_d.tercihYaz(_depo, jsonEncode({'s': [for (final s in _sepetler) s.json()], 'a': _aktifId})));
     _musteriYayinla();
     _hesapIste();
+    _seciliIste();
   }
 
   /* ───────── müşteri ekranı (web musteriEkranTezgah) ───────── */
@@ -726,12 +776,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   Future<void> _ode(String yontem, {List<Map<String, dynamic>>? parcalar}) async {
     final s = _aktif;
-    if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor || _hesaplaniyor) return;
+    if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor || _hesaplaniyor || _seciliHesaplaniyor) return;
     if (_hesapHata != null) {
       context.bildir2('Tutar hesaplanamadı', _hesapHata!, hata: true);
       return;
     }
-    final toplam = _toplamOf(s);
+    final kismi = _secimSepeti;
+    if (kismi != null && _seciliHata != null) {
+      context.bildir2('Seçilenlerin tutarı hesaplanamadı', _seciliHata!, hata: true);
+      return;
+    }
+    final toplam = _odenecek;
     int? alinan;
     if (yontem == 'cash' && parcalar == null) {
       final r = await nakitPenceresi(context, toplam);
@@ -740,7 +795,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     final anahtar = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
     final odenenToplam = toplam;
-    final g = s.govde();
+    final g = (kismi ?? s).govde();
     setState(() => _gonderiliyor = true);
     try {
       final v = (await _api.post('/api/v1/tezgah/tamamla', {
@@ -759,7 +814,26 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       // MALİ CİHAZ (İnPOS GMP3): ödeme cihaza gittiyse sonucu bekle; red → sipariş iptal, sepet kalır.
       final bekleyen = [for (final x in (v['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
       if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen)) return;
-      if (_sepetler.length > 1) {
+      if (kismi != null) {
+        // Seçilenler ödendi: sepetten düş, tutar indiriminin kalan payını bırak.
+        final ti = _tutarIndirimi(s), kul = _tutarIndirimi(kismi);
+        _degis(() {
+          for (final k in kismi.satirlar) {
+            final x = s.satirlar.where((y) => y.anahtar == k.anahtar).firstOrNull;
+            if (x != null) x.adet -= k.adet;
+          }
+          s.satirlar.removeWhere((x) => x.adet <= 0);
+          if (s.indirim != null && ti > 0) {
+            final kalan = ti - kul;
+            if (kalan <= 0) {
+              s.indirim = null;
+            } else {
+              s.indirim![s.indirim!['type'] == 'amount' ? 'value' : 'pay_minor'] = kalan;
+            }
+          }
+          _sec.clear();
+        });
+      } else if (_sepetler.length > 1) {
         await _sepetiKapat(s, sor: false);
       } else {
         _degis(() {
@@ -1562,7 +1636,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         if (_sadakatVar && _indirimVar) const SizedBox(width: 6),
         if (_indirimVar) d(Icons.percent_rounded, 'İndirim', s.indirim == null ? 'Hazır · elle' : '${s.indirim!['ad'] ?? ''}', s.indirim != null, () => _indirimAc(tazele)),
         if (_sadakatVar || _indirimVar) const SizedBox(width: 6),
-        d(Icons.call_split_rounded, 'Hesabı böl', 'Ürün seçerek · eşit · tutar', false,
+        d(Icons.call_split_rounded, 'Hesabı böl', 'Eşit · tutarla (nakit + kart)', false,
             () => s.satirlar.isEmpty || !_odemeYetkisi ? null : _bolAc(tazele)),
       ]),
     );
@@ -1777,12 +1851,33 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         final x = s.satirlar[i];
         final u = _katalog?.urun(x.urunId);
         final gorsel = x.gorsel ?? u?.gorsel;
+        final secN = _secim[x.anahtar] ?? 0;
         return Column(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-            decoration: BoxDecoration(color: _sonEklenen == x.anahtar ? Renk.markaAcik : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: _sonEklenen == x.anahtar || secN > 0 ? Renk.markaAcik : Colors.transparent, borderRadius: BorderRadius.circular(8)),
             child: Row(children: [
+              Tooltip(
+                message: 'Seç — Nakit/Kart yalnız seçilenleri öder',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _secDegis(x, tazele),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: secN > 0 ? Renk.marka : Renk.yuzey,
+                        border: Border.all(color: secN > 0 ? Renk.marka : Renk.cizgi, width: 2),
+                      ),
+                      child: secN > 0 ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
@@ -1815,6 +1910,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               SizedBox(width: 78, child: _satirFiyati(i, x)),
             ]),
           ),
+          if (secN > 0 && x.adet > 1)
+            Padding(
+              padding: const EdgeInsets.only(left: 34, bottom: 6),
+              child: Row(children: [
+                Text('Seçili ', style: TextStyle(fontSize: 12, color: Renk.marka)),
+                kare(Icons.remove_rounded, 'Azalt', () => _secAdet(x, -1, tazele)),
+                SizedBox(width: 34, child: Text('$secN/${x.adet}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.marka))),
+                kare(Icons.add_rounded, 'Artır', () => _secAdet(x, 1, tazele)),
+              ]),
+            ),
           _KesikCizgi(renk: Renk.cizgi),
         ]);
       },
@@ -1951,6 +2056,25 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ..._kirilim(),
+        if (_secAdedi > 0 && !_tumuSecili)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              Icon(Icons.check_circle_outline_rounded, size: 16, color: Renk.marka),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('$_secAdedi ürün seçili · ${_seciliHesaplaniyor ? '…' : para(_odenecek)}',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Renk.marka)),
+                  Text('Nakit / Kart yalnız seçilenleri öder, kalanı sepette kalır.', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+                  if (_seciliHata != null) Text(_seciliHata!, style: TextStyle(fontSize: 11.5, color: Renk.uyari)),
+                ]),
+              ),
+              TextButton(onPressed: () => tazele(_sec.clear), child: const Text('Seçimi kaldır')),
+            ]),
+          ),
         Row(children: [
           Text('Toplam', style: TextStyle(fontSize: 14, color: Renk.yazi)),
           if (!bos) ...[
