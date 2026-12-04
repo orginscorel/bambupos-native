@@ -20,6 +20,7 @@ import 'kabuk.dart';
 import 'masa_panosu.dart';
 import 'nedenler.dart';
 import 'ekran_klavyesi.dart';
+import 'urun_gorseli.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
@@ -2381,8 +2382,10 @@ class _UrunKarti extends StatelessWidget {
     final Widget icerik;
     if (gorselli) {
       final gorsel = u.gorsel;
-      Widget resim(BoxFit fit) => CachedNetworkImage(
-            imageUrl: gorsel!,
+      Widget resim(BoxFit fit) => svgMi(gorsel!)
+          ? UrunGorseli(gorsel, fit: fit, yedek: monogram(20))
+          : CachedNetworkImage(
+            imageUrl: gorsel,
             fit: fit,
             memCacheWidth: (400 * oran).round().clamp(200, 800),
             fadeInDuration: const Duration(milliseconds: 120),
@@ -2403,7 +2406,7 @@ class _UrunKarti extends StatelessWidget {
               // Bulanık zemin: aynı görsel 16 px'e küçük çözülüp gerilir — GPU
               // bulanıklığı (ImageFiltered) ve saydamlık katmanı yok; ürün
               // ızgarası kaydırılırken kart başına iki ekran dışı katman açılıyordu.
-              CachedNetworkImage(
+              if (svgMi(gorsel)) ColoredBox(color: Renk.ic) else CachedNetworkImage(
                 imageUrl: gorsel,
                 fit: BoxFit.cover,
                 memCacheWidth: 16,

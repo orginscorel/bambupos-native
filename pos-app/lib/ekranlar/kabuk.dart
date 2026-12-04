@@ -181,6 +181,13 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     ));
   }
   final cekmece = cekmeceEkranlari(o);
+  final VoidCallback? tumuAc = cekmece.isEmpty
+      ? null
+      : () => tumBolumlerAc(context, [
+            for (final e in cekmece) CekmeceOgesi(ad: e.etiket, ikon: e.ikon, secili: e == secili, bas: () => git(e)),
+          ]);
+  // Tezgahın "Menü — diğer ekranlar" düğmesi (web .ub dashboard) aynı kutuyu açar.
+  kabukTumuAc = tumuAc;
 
   return AltCubuk(
     isletme: (kim['isletme'] as String?) ?? o.isletme,
@@ -194,11 +201,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
       personelDegistir: durum.kilitle,
     ),
     kisayollar: kisayollar,
-    tumu: cekmece.isEmpty
-        ? null
-        : () => tumBolumlerAc(context, [
-              for (final e in cekmece) CekmeceOgesi(ad: e.etiket, ikon: e.ikon, secili: e == secili, bas: () => git(e)),
-            ]),
+    tumu: tumuAc,
     cihazlar: [
       _internetOgesi(),
       if (durum.ajan != null) _ajanOgesi(durum.ajan!),
@@ -421,7 +424,8 @@ class _KabukState extends State<Kabuk> {
         // tezgahın kendi üst barında. Ekran değiştirme alt şeritte olduğu için navigasyon korunur.
         // Geniş ekranda (POS terminal/iPad/masaüstü) tam ekran; dar ekranda header kalır
         // (tezgahın üst barı dar ekranda taşmasın, kilit/tema/zil orada erişilebilir kalsın).
-        final ustsuz = ekran == PosEkrani.tezgah && MediaQuery.sizeOf(context).width >= 900;
+        // Web tezgahı başlıksızdır; Menü/arama/Siparişler/Kilitle kendi üst çubuğunda.
+    final ustsuz = ekran == PosEkrani.tezgah;
         return Scaffold(
           appBar: ustsuz
               ? null

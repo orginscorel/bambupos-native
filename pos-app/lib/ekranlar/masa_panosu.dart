@@ -945,8 +945,8 @@ class _MasaPanosuState extends State<MasaPanosu> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '₺', style: TextStyle(fontSize: 12, color: Renk.hata.withValues(alpha: .7))),
                   TextSpan(text: para(toplam, simge: false)),
-                  TextSpan(text: ' ₺', style: TextStyle(fontSize: 12, color: Renk.hata.withValues(alpha: .7))),
                 ]), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.hata)),
               ),
             ),

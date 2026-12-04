@@ -1,4 +1,5 @@
-/// Kuruş (minor) → "1.234,50 ₺". Sunucu tutarları her zaman minor tutar.
+/// Kuruş (minor) → "₺1.234,50" (web formatCurrencyMinor = Intl tr-TR TRY ile aynı;
+/// ₺ önde, boşluksuz). Sunucu tutarları her zaman minor tutar.
 String para(int minor, {bool simge = true}) {
   final negatif = minor < 0;
   final mutlak = minor.abs();
@@ -11,7 +12,7 @@ String para(int minor, {bool simge = true}) {
     b.write(lira[i]);
   }
 
-  return '${negatif ? '-' : ''}$b,$kurus${simge ? ' ₺' : ''}';
+  return '${negatif ? '-' : ''}${simge ? '₺' : ''}$b,$kurus';
 }
 
 /// ISO zamandan bu yana geçen dakika (sunucu saatiyle düzeltilmiş).

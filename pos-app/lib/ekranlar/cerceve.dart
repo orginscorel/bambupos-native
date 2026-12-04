@@ -130,6 +130,10 @@ class MarkaIsareti extends StatelessWidget {
 Widget _baslikAlani({required bool esnek, required Widget child}) =>
     esnek ? Expanded(child: child) : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 320), child: child);
 
+/// Alt şeridin "Tümü" (diğer ekranlar) kutusunu açar; Kabuk her çizimde günceller.
+/// Header'sız ekranlar (tezgah) kendi "Menü" düğmesinden çağırır.
+VoidCallback? kabukTumuAc;
+
 class UstCubuk extends StatelessWidget implements PreferredSizeWidget {
   const UstCubuk({super.key, required this.baslik, this.altSatir, this.rozet, this.sol, this.orta, this.sag = const [], this.zil = false});
 

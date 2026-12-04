@@ -336,8 +336,8 @@ void main() {
       ..['discount_reason'] = 'Öğrenci'
       ..['discount_percent'] = 10;
     final (d, s) = await _kur(t, manuel: false, ek: {'/api/v1/orders/300': (200, jsonEncode({'order': o}))});
-    expect(find.byTooltip('Uygulanan: −28,00 ₺'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('kasa-indirim-satiri')), matching: find.text('−28,00 ₺')), findsOneWidget);
+    expect(find.byTooltip('Uygulanan: −₺28,00'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('kasa-indirim-satiri')), matching: find.text('−₺28,00')), findsOneWidget);
     expect(find.byKey(const ValueKey('kasa-indirim-satiri')), findsOneWidget);
     await t.tap(find.descendant(of: find.byKey(const ValueKey('kasa-indirim-satiri')), matching: find.byIcon(Icons.close_rounded)));
     await _bekle(t);

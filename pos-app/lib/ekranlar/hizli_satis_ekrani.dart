@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,6 +12,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/durum.dart';
 import '../core/ses.dart';
+import 'urun_gorseli.dart';
 import 'ortak.dart';
 import 'tezgah_ekrani.dart' show nakitPenceresi;
 
@@ -775,7 +775,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                         ? Center(
                             child: Text(u.ad.isEmpty ? '?' : u.ad.characters.first.toUpperCase(),
                                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.soluk)))
-                        : CachedNetworkImage(imageUrl: u.gorsel!, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox()),
+                        : UrunGorseli(u.gorsel!),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
