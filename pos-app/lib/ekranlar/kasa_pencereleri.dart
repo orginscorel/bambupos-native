@@ -11,6 +11,7 @@ import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'nedenler.dart';
 import 'ekran_klavyesi.dart';
+import 'urun_gorseli.dart';
 import 'ortak.dart';
 
 /// Kasa ekranının pencereleri (web Cashier.vue §5). Şartname:
@@ -1201,7 +1202,9 @@ class _UrunSatiri extends StatelessWidget {
             borderRadius: koseYuvarlak,
             child: g == null
                 ? yer
-                : CachedNetworkImage(
+                : svgMi(g)
+                    ? UrunGorseli(g, genislik: _boy, yukseklik: _boy, yedek: yer)
+                    : CachedNetworkImage(
                     imageUrl: g,
                     width: _boy,
                     height: _boy,

@@ -1,10 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
+import 'urun_gorseli.dart';
 import 'ortak.dart';
 
 class UrunSecimi {
@@ -126,9 +126,9 @@ class _UrunSecimiState extends State<_UrunSecimi> {
               InkWell(
                 onTap: () => pencereAc<void>(
                   context: context,
-                  builder: (ctx) => Dialog(child: InkWell(onTap: () => Navigator.pop(ctx), child: CachedNetworkImage(imageUrl: u.ham['image_url']?.toString() ?? gorsel))),
+                  builder: (ctx) => Dialog(child: InkWell(onTap: () => Navigator.pop(ctx), child: UrunGorseli(u.ham['image_url']?.toString() ?? gorsel, fit: BoxFit.contain))),
                 ),
-                child: ClipRRect(borderRadius: koseYuvarlak, child: CachedNetworkImage(imageUrl: gorsel, width: 64, height: 64, fit: BoxFit.cover)),
+                child: ClipRRect(borderRadius: koseYuvarlak, child: UrunGorseli(gorsel, genislik: 64, yukseklik: 64)),
               ),
               const SizedBox(width: 12),
             ],

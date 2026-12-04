@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +11,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'kabuk.dart';
+import 'urun_gorseli.dart';
 import 'ortak.dart';
 
 /// HAZIRLIK (Mutfak / Barista / Nargile — web Kitchen.vue) ve KOMİ (Runner.vue)
@@ -1386,7 +1386,7 @@ class _KdsEkraniState extends State<KdsEkrani> {
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (_m(x['image_url']) != null)
-                    ClipRRect(borderRadius: koseYuvarlak, child: CachedNetworkImage(imageUrl: '${x['image_url']}', height: 180, fit: BoxFit.cover)),
+                    ClipRRect(borderRadius: koseYuvarlak, child: UrunGorseli('${x['image_url']}', yukseklik: 180)),
                   const SizedBox(height: 10),
                   Text('${x['qty'] ?? 1}× ${x['name'] ?? ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   if (_m(x['variant_name']) != null) Text('${x['variant_name']}', style: TextStyle(color: Renk.ikinci)),
@@ -1551,7 +1551,7 @@ class _KalemGorseli extends StatelessWidget {
           builder: (ctx) => Dialog(
             backgroundColor: Colors.black,
             insetPadding: const EdgeInsets.all(12),
-            child: InkWell(onTap: () => Navigator.pop(ctx), child: InteractiveViewer(child: CachedNetworkImage(imageUrl: u, fit: BoxFit.contain))),
+            child: InkWell(onTap: () => Navigator.pop(ctx), child: InteractiveViewer(child: UrunGorseli(u, fit: BoxFit.contain))),
           ),
         ),
         child: Container(
@@ -1559,12 +1559,7 @@ class _KalemGorseli extends StatelessWidget {
           height: boyut,
           decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
           clipBehavior: Clip.antiAlias,
-          child: CachedNetworkImage(
-            imageUrl: u,
-            fit: BoxFit.cover,
-            memCacheWidth: (boyut * MediaQuery.devicePixelRatioOf(context)).round(),
-            errorWidget: (_, _, _) => yer,
-          ),
+          child: UrunGorseli(u, yedek: yer, onbellekGenislik: (boyut * MediaQuery.devicePixelRatioOf(context)).round()),
         ),
       ),
     );

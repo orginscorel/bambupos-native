@@ -1931,8 +1931,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       FittedBox(
         fit: BoxFit.scaleDown,
         child: Text.rich(TextSpan(children: [
+          TextSpan(text: '₺', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: vurgu)),
           TextSpan(text: para(a.kalan, simge: false), style: TextStyle(fontSize: g >= 1280 ? 17 : 16, fontWeight: FontWeight.w800, color: vurgu)),
-          TextSpan(text: ' ₺', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: vurgu)),
         ])),
       ),
     ]);
@@ -2081,7 +2081,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     final Widget? rozet = bakiye == enYuksek && bakiye > 0
         ? Tooltip(message: 'Listedeki en yüksek borç', child: Rozet('En yüksek borç', renk: Renk.hata, dolu: true, ikon: Icons.warning_amber_rounded))
         : bakiye >= 1000000
-            ? Tooltip(message: 'Borcu 10.000,00 ₺ üzerinde', child: Rozet('Yüksek borç', renk: Renk.uyari, ikon: Icons.error_outline_rounded))
+            ? Tooltip(message: 'Borcu ₺10.000,00 üzerinde', child: Rozet('Yüksek borç', renk: Renk.uyari, ikon: Icons.error_outline_rounded))
             : null;
     final son = d['last_payment_at']?.toString();
     final adisyon = tamSayi(d['open_debt_orders_count']);

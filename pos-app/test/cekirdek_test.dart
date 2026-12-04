@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('para biçimi', () {
-    expect(para(0), '0,00 ₺');
-    expect(para(5), '0,05 ₺');
-    expect(para(123450), '1.234,50 ₺');
-    expect(para(100000000), '1.000.000,00 ₺');
-    expect(para(-2500), '-25,00 ₺');
+    expect(para(0), '₺0,00');
+    expect(para(5), '₺0,05');
+    expect(para(123450), '₺1.234,50');
+    expect(para(100000000), '₺1.000.000,00');
+    expect(para(-2500), '-₺25,00');
   });
 
   test('süre metni', () {

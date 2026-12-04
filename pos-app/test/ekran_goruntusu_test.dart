@@ -902,7 +902,7 @@ void main() {
     d2.ajan?.dispose();
   });
 
-  for (final (ad, boyut) in [('posbank', posbank), ('telefon', const Size(400, 860))]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) {
     testWidgets('tezgah $ad', (t) async {
       await _boyut(t, boyut);
       final d = await _durum(oturumDegis: {
@@ -912,6 +912,7 @@ void main() {
           'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
           'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
         }),
+        '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
         '/api/v1/tezgah/aktif': jsonEncode({
           'siradaki_no': 42,
           'siparisler': [
@@ -936,7 +937,7 @@ void main() {
         }
       }
       await _yaz(t, '14-tezgah-$ad');
-      await t.tap(find.byIcon(Icons.receipt_long_outlined).first);
+      await t.tap(find.byIcon(Icons.assignment_outlined).first);
       await _bekle(t);
       await _yaz(t, '14-tezgah-siparisler-$ad');
       await t.pumpWidget(const SizedBox());
