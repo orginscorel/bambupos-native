@@ -323,7 +323,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     });
   }
 
+  // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine
+  // ürün düzenleme formu açılır (ad/fiyat/satışta/kategori/hızlı).
+  bool _duzenleModu = false;
+  bool get _duzenleYetki => context.durum.oturum?.yetki('catalog.update') ?? false;
+
   Future<void> _urunDokun(Urun u) async {
+    if (_duzenleModu) {
+      await _urunDuzenle(u);
+      return;
+    }
     if (!u.mevcut) {
       _bip(false);
       return;
@@ -333,6 +342,22 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       return;
     }
     await _pencere(u);
+  }
+
+  /// Ürün düzenleme formu (web UrunFormu — çekirdek alanlar; görsel yükleme native'de
+  /// image_picker olmadığından henüz yok, mevcut görsel korunur).
+  Future<void> _urunDuzenle(Urun u) async {
+    final k = _katalog;
+    final ok = await cekmeceAc<bool>(
+      context,
+      baslik: 'Ürün düzenle',
+      genislik: 460,
+      icerik: (_) => _UrunDuzenleForm(urun: u, kategoriler: k == null ? const [] : _gorunurKategoriler(k)),
+    );
+    if (ok == true && mounted) {
+      _bip(true);
+      await _yukle();
+    }
   }
 
   Future<void> _boyDokun(Urun u, Varyant v) async {
@@ -432,6 +457,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           const SizedBox(width: 10),
         ],
         const SizedBox(width: 6),
+        // DÜZENLE (web: ürün/fiyat düzenle) — açıkken ürüne dokununca düzenleme formu açılır.
+        if (_duzenleYetki) ...[
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _duzenleModu = !_duzenleModu),
+            icon: Icon(_duzenleModu ? Icons.check_rounded : Icons.edit_outlined, size: 18),
+            label: Text(_duzenleModu ? 'Bitti' : 'Düzenle'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _duzenleModu ? Renk.basari : null,
+              side: BorderSide(color: _duzenleModu ? Renk.basari : Renk.cizgi),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
         FilledButton.icon(
           onPressed: () => _siparislerCekmecesi(),
           icon: const Icon(Icons.receipt_long_outlined, size: 18),
@@ -677,7 +715,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final boylar = u.varyantlar;
     final fiyat = boylar.isNotEmpty ? para(boylar.map((v) => v.fiyat).reduce(math.min)) : para(u.fiyat);
     return Opacity(
-      opacity: u.mevcut ? 1 : .45,
+      opacity: (u.mevcut || _duzenleModu) ? 1 : .45,
       child: Material(
         color: Renk.yuzey,
         borderRadius: BorderRadius.circular(12),
@@ -712,29 +750,39 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               // EYLEM: tek varyant → "+ Ekle" butonu; çok varyant → K/O/B boy butonları (web .boylar).
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: boylar.length > 1
-                    ? Row(children: [
-                        for (final v in boylar.take(3))
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: OutlinedButton(
-                                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34), padding: EdgeInsets.zero),
-                                onPressed: u.mevcut ? () => _boyDokun(u, v) : null,
-                                child: Text(_kisaBoy(v.ad), style: const TextStyle(fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                          ),
-                      ])
-                    : SizedBox(
+                child: _duzenleModu
+                    ? SizedBox(
                         width: double.infinity,
                         child: FilledButton.tonalIcon(
-                          onPressed: u.mevcut ? () => _urunDokun(u) : null,
+                          onPressed: () => _urunDuzenle(u),
                           style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 8)),
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                          label: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.w700)),
+                          icon: const Icon(Icons.edit_outlined, size: 17),
+                          label: const Text('Düzenle', style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                      ),
+                      )
+                    : boylar.length > 1
+                        ? Row(children: [
+                            for (final v in boylar.take(3))
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34), padding: EdgeInsets.zero),
+                                    onPressed: u.mevcut ? () => _boyDokun(u, v) : null,
+                                    child: Text(_kisaBoy(v.ad), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  ),
+                                ),
+                              ),
+                          ])
+                        : SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.tonalIcon(
+                              onPressed: u.mevcut ? () => _urunDokun(u) : null,
+                              style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                              icon: const Icon(Icons.add_rounded, size: 17),
+                              label: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                          ),
               ),
             ]),
           ),
@@ -1074,6 +1122,127 @@ class _SiparisListesiState extends State<_SiparisListesi> {
             label: const Text('Barista fişi'),
           ),
         ]),
+      ]),
+    );
+  }
+}
+
+/// ÜRÜN DÜZENLEME FORMU (web Panel/HizliSatis/UrunFormu.vue — çekirdek alanlar).
+/// Kaydeder: POST /api/v1/hizli-satis/urun/{id}. Görsel yükleme native'de henüz yok
+/// (image_picker paketi gerekir); mevcut görsel korunur.
+class _UrunDuzenleForm extends StatefulWidget {
+  const _UrunDuzenleForm({required this.urun, required this.kategoriler});
+  final Urun urun;
+  final List<Kategori> kategoriler;
+
+  @override
+  State<_UrunDuzenleForm> createState() => _UrunDuzenleFormState();
+}
+
+class _UrunDuzenleFormState extends State<_UrunDuzenleForm> {
+  late final _ad = TextEditingController(text: widget.urun.ad);
+  late final _fiyat = TextEditingController(text: (widget.urun.fiyat / 100).toStringAsFixed(2).replaceAll('.', ','));
+  late bool _satista = widget.urun.mevcut;
+  late bool _hizli = widget.urun.ham['hizli'] == true || widget.urun.ham['is_featured'] == true;
+  late int? _kategori = widget.urun.kategoriId;
+  bool _kaydediliyor = false;
+  String? _hata;
+
+  int? _kurus(String s) {
+    final t = s.trim().replaceAll('.', '').replaceAll(',', '.');
+    final d = double.tryParse(t);
+    return d == null ? null : (d * 100).round();
+  }
+
+  Future<void> _kaydet() async {
+    final fiyatMinor = _kurus(_fiyat.text);
+    if (_ad.text.trim().length < 2) {
+      setState(() => _hata = 'Ürün adını yazın (en az 2 harf).');
+      return;
+    }
+    if (fiyatMinor == null) {
+      setState(() => _hata = 'Geçerli bir satış fiyatı yazın.');
+      return;
+    }
+    setState(() {
+      _kaydediliyor = true;
+      _hata = null;
+    });
+    try {
+      await context.api.post('/api/v1/hizli-satis/urun/${widget.urun.id}', {
+        'ad': _ad.text.trim(),
+        'fiyat_minor': fiyatMinor,
+        'satista': _satista ? '1' : '0',
+        'hizli': _hizli ? '1' : '0',
+        if (_kategori != null) 'kategori_id': _kategori,
+      });
+      if (mounted) Navigator.pop(context, true);
+    } on ApiHata catch (e) {
+      if (mounted) {
+        setState(() {
+          _kaydediliyor = false;
+          _hata = e.mesaj;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _kaydediliyor = false;
+          _hata = 'Kaydedilemedi, tekrar deneyin.';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ad.dispose();
+    _fiyat.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+          controller: _ad,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Ürün adı', border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _fiyat,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Satış fiyatı (₺)', border: OutlineInputBorder(), prefixText: '₺ '),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int?>(
+          initialValue: _kategori,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Reyon / kategori', border: OutlineInputBorder()),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('— kategori yok —')),
+            for (final c in widget.kategoriler) DropdownMenuItem(value: c.id, child: Text(c.ad, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => setState(() => _kategori = v),
+        ),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Satışta'), value: _satista, onChanged: (v) => setState(() => _satista = v)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Hızlı tuş (Sık satılan)'), value: _hizli, onChanged: (v) => setState(() => _hizli = v)),
+        if (_hata != null)
+          Padding(padding: const EdgeInsets.only(top: 6, bottom: 2), child: Text(_hata!, style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600))),
+        const SizedBox(height: 10),
+        Text('Görseli web panelinden düzenleyebilirsiniz; burada ad, fiyat ve kategori güncellenir.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: _kaydediliyor ? null : _kaydet,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+          child: _kaydediliyor
+              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Text('Kaydet', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
       ]),
     );
   }
