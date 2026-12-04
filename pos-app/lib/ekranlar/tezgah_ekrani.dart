@@ -808,6 +808,44 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     );
   }
 
+  /// Sepet satırı avatarı (web tz-sepet .g): görsel varsa resim, yoksa marka renkli baş-harf.
+  Widget _satirAvatar(Urun? u, String ad) {
+    final g = u?.gorsel;
+    final parcalar = ad.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final bas = parcalar.isEmpty
+        ? '?'
+        : parcalar.length == 1
+            ? parcalar.first.characters.take(2).toString().toUpperCase()
+            : (parcalar[0].characters.first + parcalar[1].characters.first).toUpperCase();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 42,
+        height: 42,
+        child: (g != null && g.isNotEmpty)
+            ? CachedNetworkImage(
+                imageUrl: g,
+                fit: BoxFit.cover,
+                errorWidget: (_, _, _) => _avatarHarf(bas),
+                placeholder: (_, _) => Container(color: Renk.markaAcik),
+              )
+            : _avatarHarf(bas),
+      ),
+    );
+  }
+
+  Widget _avatarHarf(String bas) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Renk.marka, Renk.markaKoyu],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(bas, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+      );
+
   Widget _sepetPaneli({VoidCallback? yenile}) {
     final s = _aktif;
     void tazele(VoidCallback f) {
@@ -871,6 +909,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                     color: _sonEklenen == x.anahtar ? Renk.markaAcik : Colors.transparent,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(children: [
+                      _satirAvatar(u, x.ad),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: InkWell(
                           onTap: u == null || (u.varyantlar.isEmpty && u.gruplar.isEmpty) ? null : () => _pencere(u, duzenle: x),
