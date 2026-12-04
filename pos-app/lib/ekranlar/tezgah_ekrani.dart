@@ -99,9 +99,15 @@ class _Sepet {
     ..indirim = (j['indirim'] as Map?)?.cast<String, dynamic>()
     ..uye = (j['uye'] as Map?)?.cast<String, dynamic>()
     ..odulId = (j['odulId'] as num?)?.toInt()
-    ..puan = (j['puan'] as num?)?.toInt() ?? 0;
+    ..puan = (j['puan'] as num?)?.toInt() ?? 0
+    ..odenen.addAll([for (final o in (j['odenen'] as List? ?? const [])) (o as Map).cast<String, dynamic>()]);
 
   final int id;
+  /// Seçerek ödeme: alınan ödemeler {method, amount_minor, tendered_minor, adet{anahtar:n}};
+  /// hesap kapanınca hepsi TEK siparişle gider (web Sepet.odenen birebir).
+  final List<Map<String, dynamic>> odenen = [];
+  int odenenAdet(String k) => odenen.fold(0, (t, o) => t + (((o['adet'] as Map?)?[k] as num?)?.toInt() ?? 0));
+  int get alinan => odenen.fold(0, (t, o) => t + ((o['amount_minor'] as num?)?.toInt() ?? 0));
   String musteri = '';
   String nerede = 'paket';
   final List<_Satir> satirlar = [];
@@ -141,6 +147,7 @@ class _Sepet {
         'uye': uye,
         'odulId': odulId,
         'puan': puan,
+        'odenen': odenen,
       };
 }
 
@@ -242,6 +249,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _sadakatAc(void Function(VoidCallback) tazele) async {
+    if (_aktif.satirlar.isEmpty) {
+      context.bildir2('Önce ürün ekleyin', 'Sadakat boş sepete uygulanamaz.', hata: true);
+      return;
+    }
+    if (_kismiVar) {
+      context.bildir2('Ödeme alınmaya başlandı', 'İndirim/sadakat artık değiştirilemez. Önce hesabı kapatın.', hata: true);
+      return;
+    }
     final s = _aktif;
     final r = await tezgahSadakatPenceresi(context, _api,
         sepet: _etiket(s), musteri: s.musteri.trim(), uye: s.uye, odulId: s.odulId, puan: s.puan, kazanim: _kazanim);
@@ -252,17 +267,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       s.puan = r.puan;
       if (r.uye != null && s.musteri.trim().isEmpty) s.musteri = '${r.uye!['ad'] ?? ''}'.split(' ').first;
     });
-  }
-
-  /// HESABI BÖL (v2): Eşit böl / Tutarla — seçili ürün varsa onlar, yoksa tüm hesap; tek sipariş N ödeme.
-  Future<void> _bolAc(void Function(VoidCallback) tazele) async {
-    final s = _aktif;
-    if (_hesaplaniyor || _seciliHesaplaniyor) return;
-    final kismi = _secimSepeti;
-    final odemeler = await tezgahBolPenceresi(context,
-        baslik: kismi != null ? 'Seçili $_secAdedi ürün' : _etiket(s), toplam: _odenecek, yontemler: _yontemler);
-    if (odemeler == null || !mounted) return;
-    await _ode(odemeler.first['method'] as String, parcalar: odemeler);
   }
 
   /* ───────── SEÇEREK ÖDEME (web sec/secimSepeti birebir) ─────────
@@ -278,13 +282,23 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     _sec.removeWhere((k, n) => !_aktif.satirlar.any((x) => x.anahtar == k));
     for (final x in _aktif.satirlar) {
-      if ((_sec[x.anahtar] ?? 0) > x.adet) _sec[x.anahtar] = x.adet;
+      final k = _kalanAdet(x);
+      if ((_sec[x.anahtar] ?? 0) > k) {
+        if (k > 0) {
+          _sec[x.anahtar] = k;
+        } else {
+          _sec.remove(x.anahtar);
+        }
+      }
     }
     return _sec;
   }
 
   int get _secAdedi => _secim.values.fold(0, (a, b) => a + b);
-  bool get _tumuSecili => _aktif.satirlar.every((x) => (_secim[x.anahtar] ?? 0) >= x.adet);
+  bool get _tumuSecili => _aktif.satirlar.every((x) => (_secim[x.anahtar] ?? 0) >= _kalanAdet(x));
+  int _kalanAdet(_Satir x) => math.max(0, x.adet - _aktif.odenenAdet(x.anahtar));
+  bool get _kismiVar => _aktif.odenen.isNotEmpty;
+  int get _kalanTutar => _toplamOf(_aktif) - _aktif.alinan;
 
   int _tutarIndirimi(_Sepet s) {
     final i = s.indirim;
@@ -338,7 +352,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   int get _odenecek {
     final y = _secimSepeti;
-    if (y == null) return _toplamOf(_aktif);
+    if (y == null) return _kalanTutar;
     final k = _seciliAnahtarOf(y);
     return _seciliHesap?.k == k ? _seciliHesap!.t : 0;
   }
@@ -373,24 +387,36 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     });
   }
 
-  void _secDegis(_Satir x, void Function(VoidCallback) tazele) => tazele(() {
-        if ((_secim[x.anahtar] ?? 0) > 0) {
-          _sec.remove(x.anahtar);
-        } else {
-          _sec[x.anahtar] = x.adet;
-        }
-      });
+  void _secDegis(_Satir x, void Function(VoidCallback) tazele) {
+    if ((_secim[x.anahtar] ?? 0) > 0) {
+      tazele(() => _sec.remove(x.anahtar));
+      return;
+    }
+    if (_kalanAdet(x) <= 0) {
+      context.bildir2('Bu ürünün ödemesi zaten alındı', '', hata: true);
+      return;
+    }
+    tazele(() => _sec[x.anahtar] = _kalanAdet(x));
+  }
 
   void _secAdet(_Satir x, int d, void Function(VoidCallback) tazele) => tazele(() {
         final n = (_secim[x.anahtar] ?? 0) + d;
         if (n <= 0) {
           _sec.remove(x.anahtar);
         } else {
-          _sec[x.anahtar] = math.min(x.adet, n);
+          _sec[x.anahtar] = math.min(_kalanAdet(x), n);
         }
       });
 
   Future<void> _indirimAc(void Function(VoidCallback) tazele) async {
+    if (_aktif.satirlar.isEmpty) {
+      context.bildir2('Önce ürün ekleyin', 'İndirim boş sepete uygulanamaz.', hata: true);
+      return;
+    }
+    if (_kismiVar) {
+      context.bildir2('Ödeme alınmaya başlandı', 'İndirim/sadakat artık değiştirilemez. Önce hesabı kapatın.', hata: true);
+      return;
+    }
     final s = _aktif;
     final r = await tezgahIndirimPenceresi(context,
         sepet: _etiket(s), indirimler: _indirimler, manuel: _manuelIndirim, onayEsigi: _onayEsigi, mevcut: s.indirim);
@@ -498,6 +524,13 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   void _sakla() {
+    // Boş sepette indirim/sadakat/alınan ödeme TAKILI KALMAZ (yeni müşteriye geçmesin).
+    for (final s in _sepetler) {
+      if (s.satirlar.isEmpty) {
+        s.ekleriTemizle();
+        s.odenen.clear();
+      }
+    }
     unawaited(_d.tercihYaz(_depo, jsonEncode({'s': [for (final s in _sepetler) s.json()], 'a': _aktifId})));
     _musteriYayinla();
     _hesapIste();
@@ -581,7 +614,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       });
 
   Future<void> _sepetiKapat(_Sepet s, {bool sor = true}) async {
-    if (sor && s.satirlar.isNotEmpty && !await onayla(context, '${_etiket(s)} silinsin mi?', 'Sepetteki ürünler silinir.', onay: 'Sil', tehlikeli: true)) return;
+    if (sor && s.satirlar.isNotEmpty && !await onayla(context, '${_etiket(s)} silinsin mi?', 'Sepetteki ürünler silinir. ${_odemeUyarisi(s)}'.trim(), onay: 'Sil', tehlikeli: true)) return;
     _degis(() {
       _sepetler.remove(s);
       if (_sepetler.isEmpty) _sepetler.add(_Sepet(1));
@@ -764,10 +797,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat);
   }
 
-  void _adet(_Satir x, int d) => _degis(() {
-        x.adet = math.min(99, x.adet + d);
-        if (x.adet <= 0) _aktif.satirlar.remove(x);
-      });
+  void _adet(_Satir x, int d) {
+    if (d < 0 && x.adet + d < _aktif.odenenAdet(x.anahtar)) {
+      context.bildir2('Ödemesi alınmış ürün çıkarılamaz', '', hata: true);
+      return;
+    }
+    _degis(() {
+      x.adet = math.min(99, x.adet + d);
+      if (x.adet <= 0) _aktif.satirlar.remove(x);
+    });
+  }
+
+  String _odemeUyarisi(_Sepet s) =>
+      s.alinan > 0 ? 'DİKKAT: bu sepetten ${para(s.alinan)} ödeme alındı ama sipariş gönderilmedi — müşteriye iade edin.' : '';
 
   /* ───────── ödeme ───────── */
 
@@ -788,24 +830,41 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     final toplam = _odenecek;
     int? alinan;
+    if (!mounted) return;
     if (yontem == 'cash' && parcalar == null) {
       final r = await nakitPenceresi(context, toplam);
       if (r == null) return;
       alinan = r > 0 ? r : null;
     }
+    final bu = {'method': yontem, 'amount_minor': toplam, 'tendered_minor': alinan};
+    if (kismi != null && parcalar == null) {
+      // Seçilenlerin parası alındı → yalnız işaretle; sipariş kalan da ödenince TEK olarak gider.
+      _degis(() {
+        s.odenen.add({...bu, 'adet': {for (final k in kismi.satirlar) k.anahtar: k.adet}});
+        _sec.clear();
+      });
+      final ustu = alinan != null ? alinan - toplam : 0;
+      if (!mounted) return;
+      context.bildir2('${para(toplam)} ${yontem == 'cash' ? 'nakit' : 'kart'} alındı',
+          [if (ustu > 0) 'Para üstü ${para(ustu)}', 'Kalan ${para(math.max(0, _kalanTutar))} — kalan ödenince sipariş tek fişle gider.'].join(' · '));
+      return;
+    }
+    final onceki = [for (final o in s.odenen) {'method': o['method'], 'amount_minor': o['amount_minor'], 'tendered_minor': o['tendered_minor']}];
+    if (onceki.isNotEmpty && parcalar == null && toplam <= 0) {
+      if (!mounted) return;
+      context.bildir2('Toplam değişti', 'Toplam, alınan ödemelerin altına düştü — sepeti kontrol edin.', hata: true);
+      return;
+    }
     final anahtar = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
-    final odenenToplam = toplam;
-    final g = (kismi ?? s).govde();
+    final odenenToplam = toplam + s.alinan;
+    final g = s.govde();
     setState(() => _gonderiliyor = true);
     try {
       final v = (await _api.post('/api/v1/tezgah/tamamla', {
         'kalemler': g['kalemler'],
         'indirim': g['indirim'],
         'sadakat': g['sadakat'],
-        'odemeler': parcalar ??
-            [
-              {'method': yontem, 'amount_minor': toplam, 'tendered_minor': alinan},
-            ],
+        'odemeler': parcalar ?? [...onceki, bu],
         'musteri': s.musteri.trim().isEmpty ? null : s.musteri.trim(),
         'nerede': s.nerede,
         'anahtar': anahtar,
@@ -814,26 +873,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       // MALİ CİHAZ (İnPOS GMP3): ödeme cihaza gittiyse sonucu bekle; red → sipariş iptal, sepet kalır.
       final bekleyen = [for (final x in (v['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
       if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen)) return;
-      if (kismi != null) {
-        // Seçilenler ödendi: sepetten düş, tutar indiriminin kalan payını bırak.
-        final ti = _tutarIndirimi(s), kul = _tutarIndirimi(kismi);
-        _degis(() {
-          for (final k in kismi.satirlar) {
-            final x = s.satirlar.where((y) => y.anahtar == k.anahtar).firstOrNull;
-            if (x != null) x.adet -= k.adet;
-          }
-          s.satirlar.removeWhere((x) => x.adet <= 0);
-          if (s.indirim != null && ti > 0) {
-            final kalan = ti - kul;
-            if (kalan <= 0) {
-              s.indirim = null;
-            } else {
-              s.indirim![s.indirim!['type'] == 'amount' ? 'value' : 'pay_minor'] = kalan;
-            }
-          }
-          _sec.clear();
-        });
-      } else if (_sepetler.length > 1) {
+      if (_sepetler.length > 1) {
         await _sepetiKapat(s, sor: false);
       } else {
         _degis(() {
@@ -841,6 +881,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           s.musteri = '';
           s.nerede = 'paket';
           s.ekleriTemizle();
+          s.odenen.clear();
         });
       }
       final sad = (v['sadakat'] as Map?)?.cast<String, dynamic>();
@@ -1583,7 +1624,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _sekmeler(tazele),
       _musteriAlani(s, tazele, alcak),
-      _eklerSatiri(s, tazele),
+      if (_sadakatVar || _indirimVar) _eklerSatiri(s, tazele),
       Expanded(child: _sepetListesi(s, tazele)),
       if (_sonSiparis != null) _sonSatiri(),
       if (_fisUyari) _fisUyariSatiri(),
@@ -1634,10 +1675,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           d(Icons.card_giftcard_rounded, uye == null ? 'Sadakat' : '${uye['ad']}',
               uye == null ? 'Üye bul · ödül · puan' : (odul != null ? '${odul['ad']}' : (kartlar.isEmpty ? 'Sadakat üyesi' : kartlar)), uye != null, () => _sadakatAc(tazele)),
         if (_sadakatVar && _indirimVar) const SizedBox(width: 6),
-        if (_indirimVar) d(Icons.percent_rounded, 'İndirim', s.indirim == null ? 'Hazır · elle' : '${s.indirim!['ad'] ?? ''}', s.indirim != null, () => _indirimAc(tazele)),
-        if (_sadakatVar || _indirimVar) const SizedBox(width: 6),
-        d(Icons.call_split_rounded, 'Hesabı böl', 'Eşit · tutarla (nakit + kart)', false,
-            () => s.satirlar.isEmpty || !_odemeYetkisi ? null : _bolAc(tazele)),
+        if (_indirimVar) d(Icons.percent_rounded, 'İndirim', s.indirim == null ? 'Hazır indirimler' : '${s.indirim!['ad'] ?? ''}', s.indirim != null, () => _indirimAc(tazele)),
       ]),
     );
   }
@@ -1881,7 +1919,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               Expanded(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
-                  onTap: u == null || (u.varyantlar.isEmpty && u.gruplar.isEmpty) ? null : () => _pencere(u, duzenle: x),
+                  // Satıra dokun = SEÇ (seçerek ödeme); düzenleme kalem düğmesinde.
+                  onTap: () => _secDegis(x, tazele),
                   child: Row(children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
@@ -1910,13 +1949,44 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               SizedBox(width: 78, child: _satirFiyati(i, x)),
             ]),
           ),
-          if (secN > 0 && x.adet > 1)
+          if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 34, bottom: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  message: 'Seçenekleri düzenle (boy, süt, şurup…)',
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pencere(u, duzenle: x),
+                    icon: Icon(Icons.edit_outlined, size: 13, color: Renk.soluk),
+                    label: Text('Düzenle', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.soluk)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 26),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      side: BorderSide(color: Renk.cizgi),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (s.odenenAdet(x.anahtar) > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 34, bottom: 4),
+              child: Row(children: [
+                Icon(Icons.check_rounded, size: 13, color: Renk.basari),
+                const SizedBox(width: 4),
+                Text('${s.odenenAdet(x.anahtar)}/${x.adet} ödendi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.basari)),
+              ]),
+            ),
+          if (secN > 0 && _kalanAdet(x) > 1)
             Padding(
               padding: const EdgeInsets.only(left: 34, bottom: 6),
               child: Row(children: [
                 Text('Seçili ', style: TextStyle(fontSize: 12, color: Renk.marka)),
                 kare(Icons.remove_rounded, 'Azalt', () => _secAdet(x, -1, tazele)),
-                SizedBox(width: 34, child: Text('$secN/${x.adet}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.marka))),
+                SizedBox(width: 34, child: Text('$secN/${_kalanAdet(x)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.marka))),
                 kare(Icons.add_rounded, 'Artır', () => _secAdet(x, 1, tazele)),
               ]),
             ),
@@ -2056,6 +2126,24 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ..._kirilim(),
+        if (_kismiVar)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(color: Renk.basariZemin, borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              Icon(Icons.account_balance_wallet_outlined, size: 16, color: Renk.basari),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Alınan ${para(_aktif.alinan)} · Kalan ${para(_kalanTutar)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Renk.basari)),
+                  Text(
+                      '${_aktif.odenen.map((o) => '${para((o['amount_minor'] as num).toInt())} ${o['method'] == 'cash' ? 'nakit' : 'kart'}').join(' + ')} — kalan ödenince tek sipariş/fiş gider.',
+                      style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+                ]),
+              ),
+            ]),
+          ),
         if (_secAdedi > 0 && !_tumuSecili)
           Container(
             margin: const EdgeInsets.only(bottom: 6),
@@ -2068,7 +2156,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('$_secAdedi ürün seçili · ${_seciliHesaplaniyor ? '…' : para(_odenecek)}',
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Renk.marka)),
-                  Text('Nakit / Kart yalnız seçilenleri öder, kalanı sepette kalır.', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+                  Text('Nakit / Kart yalnız seçilenlerin ödemesini alır; sipariş hesap kapanınca tek fişle gider.', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
                   if (_seciliHata != null) Text(_seciliHata!, style: TextStyle(fontSize: 11.5, color: Renk.uyari)),
                 ]),
               ),
@@ -2082,7 +2170,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () async {
-                if (await onayla(context, 'Sepet boşaltılsın mı?', '', onay: 'Boşalt', tehlikeli: true)) tazele(s.satirlar.clear);
+                if (await onayla(context, 'Sepet boşaltılsın mı?', _odemeUyarisi(s), onay: 'Boşalt', tehlikeli: true)) {
+                  tazele(() {
+                    s.satirlar.clear();
+                    s.odenen.clear();
+                  });
+                }
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
