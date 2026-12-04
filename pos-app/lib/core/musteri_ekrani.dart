@@ -121,7 +121,7 @@ class MusteriEkrani {
   }
 
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
-  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis'}) {
+  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat}) {
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
     final toplam = ara - indirim;
     _son = {
@@ -133,7 +133,7 @@ class MusteriEkrani {
       'toplam_minor': toplam,
       'odenen_minor': odenen,
       'kalan_minor': toplam - odenen,
-      'sadakat': null,
+      'sadakat': sadakat,
     };
     _gonder();
   }
