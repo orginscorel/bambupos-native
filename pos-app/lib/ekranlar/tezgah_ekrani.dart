@@ -981,9 +981,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             : _kat == 'sik'
                 ? 'Henüz satış yok — bir kategori seçin.'
                 : 'Bu kategoride ürün yok.';
+    // Ekran yönetimi (İşletme yönetimi): bu ekran türünde sütun sayısı seçildiyse o geçer.
+    final tur = _ekranTuru;
     return LayoutBuilder(builder: (_, kutu) {
       const bosluk = 8.0;
-      final n = math.max(1, ((kutu.maxWidth + bosluk) / (128 + bosluk)).floor());
+      final enAz = switch (tur?.boyut) { 'komp' => 108.0, 'buyuk' => 156.0, _ => 128.0 };
+      final n = (tur != null && tur.sutun > 0) ? tur.sutun : math.max(1, ((kutu.maxWidth + bosluk) / (enAz + bosluk)).floor());
       final satirlar = [for (var i = 0; i < l.length; i += n) l.sublist(i, math.min(i + n, l.length))];
       final ust = <Widget>[if (_duzenleModu) _duzenBandi()];
       return ListView.builder(
@@ -1043,7 +1046,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   Widget _gorselYedek(double ikon) => Container(color: Renk.ic, alignment: Alignment.center, child: Icon(Icons.local_cafe_outlined, size: ikon, color: Renk.soluk));
 
+  /// İşletme yönetimi › Ekran yönetimi: bu cihazın ekran türü için ayar (yoksa null).
+  EkranTuru? get _ekranTuru => _d.oturum?.ekranTuru(MediaQuery.sizeOf(context).width);
+
   Widget _urunKarti(Urun u, bool alcak) {
+    final tur = _ekranTuru;
+    final boyut = tur?.boyut ?? 'oto';
+    final gorselsiz = tur?.gorsel == 'gizle';
+    final gorselY = switch (boyut) { 'komp' => alcak ? 50.0 : 58.0, 'buyuk' => alcak ? 88.0 : 100.0, _ => alcak ? 64.0 : 74.0 };
+    final adY = switch (boyut) { 'komp' => 12.5, 'buyuk' => 15.5, _ => 13.5 };
+    final fiyatY = switch (boyut) { 'komp' => 12.0, 'buyuk' => 14.0, _ => 12.5 };
+    final eylemY = switch (boyut) { 'komp' => 32.0, 'buyuk' => 46.0, _ => 38.0 };
     final boylar = u.varyantlar;
     final fiyat = boylar.isNotEmpty ? para(boylar.map((v) => v.fiyat).reduce(math.min)) : para(u.fiyat);
     final pasif = !u.mevcut && !_duzenleModu;
@@ -1086,8 +1099,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 7),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                  SizedBox(
-                    height: alcak ? 64 : 74,
+                  if (gorselsiz) const SizedBox(height: 4) else SizedBox(
+                    height: gorselY,
                     child: Stack(fit: StackFit.expand, children: [
                       if (gorsel == null) _gorselYedek(30) else UrunGorseli(gorsel, yedek: _gorselYedek(30), onbellekGenislik: 320),
                       if (!u.mevcut)
@@ -1105,12 +1118,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                   const SizedBox(height: 5),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Text(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                    child: Text(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: adY, height: 1.25, fontWeight: FontWeight.w800, color: Renk.yazi)),
                   ),
+                  if (gorselsiz && !u.mevcut)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      child: Text('Tükendi', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.hata)),
+                    ),
                   const SizedBox(height: 1),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Text('$fiyat${boylar.length > 1 ? '’den' : ''}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.marka)),
+                    child: Text('$fiyat${boylar.length > 1 ? '’den' : ''}', style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka)),
                   ),
                 ]),
               ),
@@ -1118,7 +1136,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           ),
         ),
         Container(height: 1, color: Renk.cizgi),
-        SizedBox(height: 38, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: eylem)),
+        SizedBox(height: eylemY, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: eylem)),
       ]),
     );
 

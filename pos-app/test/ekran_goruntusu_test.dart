@@ -948,6 +948,32 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // TEZGAH + EKRAN YÖNETİMİ: küçük ekranda 3 sütun / büyük kart / görselsiz.
+  testWidgets('tezgah-ekran-duzeni', (t) async {
+    await _boyut(t, posbank);
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      'ayarlar': {
+        'ekran_duzeni': {
+          'turler': {'kucuk': {'sutun': 3, 'boyut': 'buyuk', 'gorsel': 'gizle'}},
+          'sinirlar': {'kucuk': {'min': 0, 'max': 1279}},
+        },
+      },
+    }, ek: {
+      '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42}),
+      '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
+      '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': []}),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-ekran-duzeni');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
+
   // TEZGAH PENCERELERİ (web birebir): düzenle modu, ürünü düzenle, ek ürünler,
   // fiş ve etiket paneli (örnek kâğıtlar), sipariş fiş/etiket önizlemesi.
   testWidgets('tezgah-pencereler', (t) async {
