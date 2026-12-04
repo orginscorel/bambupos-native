@@ -96,6 +96,22 @@ void main() {
     expect(ekranlariHesapla(o(null, 'kasa')).contains(PosEkrani.hizliSatis), isFalse);
   });
 
+  test('self kafe: Tümü kutusunda Siparişler / Kasa / Hızlı satış yok', () {
+    for (final ist in ['kasa', 'order_entry']) {
+      final o = Oturum({
+        'cihaz': {'id': 1, 'istasyon': ist, 'para': true},
+        'operator': {'id': 5, 'name': 'Ali'},
+        'yetkiler': ['*'],
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      });
+      final hepsi = {...ekranlariHesapla(o), ...cekmeceEkranlari(o)};
+      for (final e in [PosEkrani.siparis, PosEkrani.kasa, PosEkrani.hizliSatis, PosEkrani.masalar, PosEkrani.borclar]) {
+        expect(hepsi.contains(e), isFalse, reason: '$ist: $e');
+      }
+      expect(ekranlariHesapla(o).first, PosEkrani.tezgah);
+    }
+  });
+
   test('kapalı eklentinin ekranı açılmaz', () {
     final o = Oturum({
       'cihaz': {'id': 1, 'istasyon': 'order_entry', 'para': true},
