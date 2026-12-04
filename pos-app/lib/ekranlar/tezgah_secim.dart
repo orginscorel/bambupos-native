@@ -198,10 +198,15 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ],
         _baslikSatiri(Icon(Icons.chat_outlined, size: 17, color: Renk.marka), 'Özel istek'),
         _notlar(dar),
+        // Buz grubu sol panelde, özel isteğin altında (web solGruplar birebir).
+        for (final g in _solGruplar) ...[
+          SizedBox(height: dar ? 8 : 14),
+          _grupKarti(g, 0, dar, sol: true),
+        ],
       ]),
     );
     Widget sagYap(BoxConstraints k) {
-      if (u.gruplar.isEmpty) {
+      if (_sagGruplar.isEmpty) {
         return Padding(padding: const EdgeInsets.all(14), child: Text('Bu ürünün ek seçeneği yok.', style: TextStyle(fontSize: 13, color: Renk.soluk)));
       }
       final ic = dar ? 10.0 : 16.0;
@@ -215,7 +220,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       final kutuSay = dar ? 2 : math.max(1, ((ici + 8) / (124 + 8)).floor());
       final sutun = List.generate(n, (_) => <SecenekGrubu>[]);
       final boy = List.filled(n, 0.0);
-      for (final g in u.gruplar) {
+      for (final g in _sagGruplar) {
         var k = 0;
         for (var j = 1; j < n; j++) {
           if (boy[j] < boy[k] - 1) k = j;
@@ -426,8 +431,24 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     ]);
   }
 
-  Widget _grupKarti(SecenekGrubu g, double kartW, bool dar) {
+  static bool _solGrupMu(String ad) => RegExp(r'(^|\s)(buz|buzlu|ice)', caseSensitive: false).hasMatch(ad);
+  List<SecenekGrubu> get _solGruplar => [for (final g in u.gruplar) if (_solGrupMu(g.ad)) g];
+  List<SecenekGrubu> get _sagGruplar => [for (final g in u.gruplar) if (!_solGrupMu(g.ad)) g];
+
+  Widget _grupKarti(SecenekGrubu g, double kartW, bool dar, {bool sol = false}) {
     final eksik = _eksik?.id == g.id;
+    if (sol) {
+      // Sol panel: çerçevesiz, 2 sütun (Özel istek düzeniyle aynı).
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _baslikSatiri(Icon(_grupIkon(g.ad), size: 17, color: Renk.marka), g.ad, _kural(g), eksik),
+        LayoutBuilder(builder: (_, k) {
+          final w = (k.maxWidth - 8) / 2;
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in g.secenekler) SizedBox(width: w, child: _secenek(g, s, dar)),
+          ]);
+        }),
+      ]);
+    }
     final ic = kartW - (dar ? 16 : 20) - 2.5; // iç boşluk + 1px kenarlık
     final n = dar ? 2 : math.max(1, ((ic + 8) / (124 + 8)).floor());
     final w = (ic - 8 * (n - 1)) / n;
