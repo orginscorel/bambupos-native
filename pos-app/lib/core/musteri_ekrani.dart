@@ -19,7 +19,7 @@ import 'package:flutter/services.dart';
 
 /// Müşteri ekranına gönderilen anlık görüntü (web MusteriEkranDurum ile aynı alanlar).
 class MusteriEkranKalem {
-  const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not});
+  const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not, this.liste, this.etiket});
   final String ad;
   final String? varyant;
   final int adet;
@@ -27,8 +27,12 @@ class MusteriEkranKalem {
   final int tutar;
   final bool ikram;
   final String? not;
+  /// Happy hour: indirimsiz satır tutarı (üstü çizili) + rozet.
+  final int? liste;
+  final String? etiket;
 
-  Map<String, dynamic> json() => {'ad': ad, 'varyant': varyant, 'adet': adet, 'birim_fiyat_minor': birim, 'tutar_minor': tutar, 'ikram': ikram, 'not': not};
+  Map<String, dynamic> json() =>
+      {'ad': ad, 'varyant': varyant, 'adet': adet, 'birim_fiyat_minor': birim, 'tutar_minor': tutar, 'ikram': ikram, 'not': not, 'liste_tutar_minor': liste, 'etiket': etiket};
 }
 
 class MusteriEkrani {
@@ -122,14 +126,16 @@ class MusteriEkrani {
 
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
   void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat}) {
-    final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
-    final toplam = ara - indirim;
+    final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + (k.liste ?? k.tutar));
+    final hh = kalemler.where((k) => !k.ikram && k.liste != null).fold<int>(0, (t, k) => t + (k.liste! - k.tutar));
+    final toplam = ara - hh - indirim;
     _son = {
       'durum': kalemler.isEmpty && durum == 'siparis' ? 'bos' : durum,
       'baslik': baslik,
       'kalemler': [for (final k in kalemler) k.json()],
       'ara_toplam_minor': ara,
       'indirim_minor': indirim,
+      'hh_minor': hh,
       'toplam_minor': toplam,
       'odenen_minor': odenen,
       'kalan_minor': toplam - odenen,

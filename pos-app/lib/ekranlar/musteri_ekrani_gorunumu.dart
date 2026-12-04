@@ -224,6 +224,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
 
   Widget _siparisEkrani(List<Map> kalemler) {
     final indirim = _i(_d['indirim_minor']);
+    final hhMinor = _i(_d['hh_minor']);
     final odenen = _i(_d['odenen_minor']);
     final kalan = _i(_d['kalan_minor']);
     const tabular = [FontFeature.tabularFigures()];
@@ -261,7 +262,22 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
                       decoration: BoxDecoration(color: const Color(0xFF34D399), borderRadius: BorderRadius.circular(999)),
                       child: const Text('İkram', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF0B1020))),
                     )
-                  : Text(para(_i(k['tutar_minor'])), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, fontFeatures: tabular)),
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if ('${k['etiket'] ?? ''}'.isNotEmpty)
+                        Container(
+                          margin: const EdgeInsets.only(right: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(999)),
+                          child: Text('${k['etiket']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ),
+                      if (_i(k['liste_tutar_minor']) > _i(k['tutar_minor']))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: Text(para(_i(k['liste_tutar_minor'])),
+                              style: const TextStyle(fontSize: 18, color: Color(0x73FFFFFF), decoration: TextDecoration.lineThrough, decorationColor: Color(0x73FFFFFF), fontFeatures: tabular)),
+                        ),
+                      Text(para(_i(k['tutar_minor'])), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, fontFeatures: tabular)),
+                    ]),
             ]),
           ),
         );
@@ -280,10 +296,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
       padding: const EdgeInsets.all(24),
       decoration: const BoxDecoration(color: Color(0x0AFFFFFF), border: Border(left: BorderSide(color: Color(0x1AFFFFFF)))),
       child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (indirim > 0) ...[
-          satir('Ara toplam', para(_i(_d['ara_toplam_minor'])), const Color(0xB3FFFFFF)),
-          satir('İndirim', '− ${para(indirim)}', const Color(0xFFFB7185)),
-        ],
+        if (indirim > 0 || hhMinor > 0) satir('Ara toplam', para(_i(_d['ara_toplam_minor'])), const Color(0xB3FFFFFF)),
+        if (hhMinor > 0) satir('Happy Hour', '− ${para(hhMinor)}', const Color(0xFFFBBF24)),
+        if (indirim > 0) satir('İndirim', '− ${para(indirim)}', const Color(0xFFFB7185)),
         Container(
           margin: const EdgeInsets.only(top: 20),
           padding: const EdgeInsets.only(top: 16),
