@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -10,6 +11,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
+import '../core/ses.dart';
 import '../core/durum.dart';
 import '../core/katalog_deposu.dart';
 import '../core/modeller.dart';
@@ -271,7 +273,24 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     return (v != null ? v.fiyat : u.fiyat) + u.gruplar.fold(0, (t, g) => t + _grupFiyati(g, ids));
   }
 
+  /// Ses/haptic geri bildirim — eklendi (kısa onay) / bulunamadı-tükendi (çift bip).
+  /// Hızlı satışla aynı; market/manav/bakkal taramasında sesli onay verir.
+  void _bip(bool iyi) {
+    if (iyi) {
+      HapticFeedback.selectionClick();
+      if (Platform.isWindows) BildirimSesi.onay();
+    } else {
+      HapticFeedback.heavyImpact();
+      if (Platform.isWindows) {
+        BildirimSesi.bip();
+      } else {
+        SystemSound.play(SystemSoundType.alert);
+      }
+    }
+  }
+
   void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim}) {
+    _bip(true);
     final v = u.varyantlar.where((x) => x.id == varyantId).firstOrNull;
     final sirali = [...ids]..sort();
     final anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not].join('|');
@@ -305,7 +324,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _urunDokun(Urun u) async {
-    if (!u.mevcut) return;
+    if (!u.mevcut) {
+      _bip(false);
+      return;
+    }
     if (u.varyantlar.isEmpty && u.gruplar.isEmpty) {
       _koy(u, null, const [], 1, '');
       return;
@@ -425,12 +447,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final katalog = genis
         ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(
-              width: 170,
-              decoration: BoxDecoration(color: Renk.zemin, border: Border(right: BorderSide(color: Renk.cizgi))),
-              child: ListView(
-                padding: const EdgeInsets.all(8),
-                children: [for (final c in _katCipListesi()) Padding(padding: const EdgeInsets.only(bottom: 4), child: Align(alignment: Alignment.centerLeft, child: c))],
-              ),
+              width: 172,
+              decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
+              child: ListView(padding: const EdgeInsets.all(8), children: _solMenu()),
             ),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -502,14 +521,45 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     );
   }
 
-  /// Kategori chip'leri (Sık + görünür kategoriler) — tek kaynak; geniş ekranda sol
-  /// panelde dikey, dar ekranda üstte yatay dizilir (web kasa ile aynı yerleşim).
-  List<Widget> _katCipListesi() {
+  /// GENİŞ ekran SOL MENÜ öğesi: tam genişlik satır, seçili vurgulu, ad "…" ile kesilir.
+  Widget _solMenuOgesi(String ad, Object kimlik, IconData? ikon) {
+    final secili = _kat == kimlik && _ara.text.trim().isEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: secili ? Renk.markaAcik : Colors.transparent,
+        borderRadius: koseYuvarlak,
+        child: InkWell(
+          borderRadius: koseYuvarlak,
+          onTap: () => setState(() {
+            _kat = kimlik;
+            _ara.clear();
+          }),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: secili ? Renk.markaKenar : Colors.transparent)),
+            child: Row(children: [
+              Icon(ikon ?? Icons.label_outline_rounded, size: 17, color: secili ? Renk.marka : Renk.ikinci),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(ad,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: secili ? FontWeight.w700 : FontWeight.w500, color: secili ? Renk.marka : Renk.yazi)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _solMenu() {
     final k = _katalog;
     final kats = k == null ? const <Kategori>[] : _gorunurKategoriler(k);
     return [
-      if (k != null && k.sikKullanilan.isNotEmpty) _katCip('Sık', 'sik', Icons.bolt_rounded),
-      for (final c in kats) _katCip(c.ad, c.id, null),
+      if (k != null && k.sikKullanilan.isNotEmpty) _solMenuOgesi('Sık', 'sik', Icons.bolt_rounded),
+      for (final c in kats) _solMenuOgesi(c.ad, c.id, null),
     ];
   }
 
