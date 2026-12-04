@@ -27,6 +27,8 @@ dependencies:
   package_info_plus: 8.0.2
   url_launcher: 6.3.1
   cached_network_image: 3.4.0
+  # 2.0.11+ Flutter 3.22 ister; 2.0.10+1 Flutter 3.19 (Win7) ile çalışır.
+  flutter_svg: 2.0.10+1
   device_info_plus: 10.1.2
   network_info_plus: 6.0.1
   qr_flutter: 4.1.0
