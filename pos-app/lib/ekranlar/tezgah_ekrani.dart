@@ -360,6 +360,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
   }
 
+  /// Stok paneli (web /api/v1/tezgah/stok — kritik/azalan hammaddeler, salt-okunur).
+  Future<void> _stokAc() async {
+    await cekmeceAc<void>(context, baslik: 'Stok', genislik: 520, icerik: (_) => const _StokPaneli());
+  }
+
   Future<void> _boyDokun(Urun u, Varyant v) async {
     if (!u.mevcut) return;
     if (!_hizliEklenir(u)) {
@@ -457,6 +462,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           const SizedBox(width: 10),
         ],
         const SizedBox(width: 6),
+        // STOK (web: kritik/azalan hammaddeler, salt-okunur).
+        IconButton(tooltip: 'Stok — kritik ve azalan', onPressed: _stokAc, icon: const Icon(Icons.inventory_2_outlined)),
+        const SizedBox(width: 2),
         // DÜZENLE (web: ürün/fiyat düzenle) — açıkken ürüne dokununca düzenleme formu açılır.
         if (_duzenleYetki) ...[
           OutlinedButton.icon(
@@ -1245,5 +1253,113 @@ class _UrunDuzenleFormState extends State<_UrunDuzenleForm> {
         ),
       ]),
     );
+  }
+}
+
+/// STOK PANELİ (web Panel/Tezgah stok — GET /api/v1/tezgah/stok, salt-okunur).
+class _StokPaneli extends StatefulWidget {
+  const _StokPaneli();
+
+  @override
+  State<_StokPaneli> createState() => _StokPaneliState();
+}
+
+class _StokPaneliState extends State<_StokPaneli> {
+  List<Map<String, dynamic>>? _kalemler;
+  bool _acik = true; // stok eklentisi açık mı
+  bool _yalnizUyari = true;
+  String? _hata;
+
+  @override
+  void initState() {
+    super.initState();
+    _yukle();
+  }
+
+  Future<void> _yukle() async {
+    try {
+      final r = (await context.api.get('/api/v1/tezgah/stok') as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() {
+        _acik = r['acik'] == true;
+        _kalemler = [for (final k in (r['kalemler'] as List? ?? const [])) (k as Map).cast<String, dynamic>()];
+        if (!_kalemler!.any((k) => k['durum'] != 'iyi')) _yalnizUyari = false;
+      });
+    } on ApiHata catch (e) {
+      if (mounted) setState(() => _hata = e.mesaj);
+    } catch (_) {
+      if (mounted) setState(() => _hata = 'Stok alınamadı.');
+    }
+  }
+
+  String _durumEtiket(String d) => switch (d) {
+        'bitti' => 'Bitti',
+        'kritik' => 'Kritik',
+        'azalan' => 'Azalıyor',
+        _ => 'Yeterli',
+      };
+
+  Color _durumRenk(String d) => (d == 'bitti' || d == 'kritik') ? Renk.hata : (d == 'azalan' ? Renk.uyari : Renk.basari);
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hata != null) {
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_hata!, style: TextStyle(color: Renk.hata))));
+    }
+    final k = _kalemler;
+    if (k == null) return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+    if (!_acik) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('Stok takibi bu işletmede açık değil.', textAlign: TextAlign.center, style: TextStyle(color: Renk.ikinci)),
+        ),
+      );
+    }
+    final uyari = k.where((x) => x['durum'] != 'iyi').toList();
+    final kritik = k.where((x) => x['durum'] == 'kritik' || x['durum'] == 'bitti').length;
+    final liste = _yalnizUyari ? uyari : k;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Row(children: [
+          Expanded(child: Text('$kritik kritik · ${uyari.length - kritik} azalıyor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.soluk))),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [ButtonSegment(value: true, label: Text('Uyarı')), ButtonSegment(value: false, label: Text('Tümü'))],
+            selected: {_yalnizUyari},
+            onSelectionChanged: (v) => setState(() => _yalnizUyari = v.first),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: liste.isEmpty
+            ? Center(child: Text(_yalnizUyari ? 'Kritik ya da azalan hammadde yok. 👍' : 'Stok kalemi yok.', style: TextStyle(color: Renk.ikinci)))
+            : ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                itemCount: liste.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: Renk.cizgi),
+                itemBuilder: (_, i) {
+                  final x = liste[i];
+                  final d = '${x['durum']}';
+                  final renk = _durumRenk(d);
+                  final miktar = tamSayi(x['miktar_milli']) / 1000;
+                  return ListTile(
+                    title: Text('${x['ad'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: x['kategori'] != null ? Text('${x['kategori']}') : null,
+                    trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: renk.withValues(alpha: .14), borderRadius: BorderRadius.circular(999)),
+                        child: Text(_durumEtiket(d), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: renk)),
+                      ),
+                      const SizedBox(height: 2),
+                      Text('${miktar.toStringAsFixed(miktar == miktar.roundToDouble() ? 0 : 1)} ${x['birim'] ?? ''}', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                    ]),
+                  );
+                },
+              ),
+      ),
+    ]);
   }
 }
