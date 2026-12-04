@@ -105,7 +105,9 @@ const _tezgahGizli = {
 /// Cihazın istasyonu → açılışta gelen ana ekran.
 PosEkrani anaEkran(Oturum o) {
   // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
-  if (o.tezgahTuru && tezgahYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.tezgah;
+  // Yetki listesi eksik gelse bile self kafede ana ekran ASLA kasa/sipariş panosu olmaz
+  // (bunlar self kafede yok); tezgâhın kendisi sunucuda yetkiyi denetler.
+  if (o.tezgahTuru && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.tezgah;
   // Market / manav: satış cihazı hızlı satışla açılır (web acilis_ekrani).
   if (o.hizliSatisTuru && hizliSatisYetkisi(o) && !const {'kitchen', 'barista', 'nargile', 'komi'}.contains(o.istasyon)) return PosEkrani.hizliSatis;
   return _istasyonEkrani(o);
@@ -128,7 +130,7 @@ PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
 
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
-  if (e == PosEkrani.tezgah) return o.tezgahTuru && tezgahYetkisi(o);
+  if (e == PosEkrani.tezgah) return o.tezgahTuru && (tezgahYetkisi(o) || anaEkran(o) == PosEkrani.tezgah);
   // SELF KAFE (tezgâh): masa/adisyon yok, ödeme tezgâhta önden alınır → sipariş
   // panosu, masalar, ayrı kasa, hızlı satış kasası, self satış, teslimat, borç YOK.
   if (o.tezgahTuru && _tezgahGizli.contains(e)) return false;

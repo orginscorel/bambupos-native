@@ -36,7 +36,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
     pageBuilder: (ctx, _, _) {
       final g = MediaQuery.sizeOf(ctx);
       final dar = g.width < 860;
-      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, duzenle: duzenle, dar: dar);
+      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, duzenle: duzenle, dar: dar, genislik: math.min(940, g.width - 48));
       final kutu = Material(
         color: Renk.yuzey,
         borderRadius: dar ? null : BorderRadius.circular(20),
@@ -46,9 +46,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
       if (dar) return kutu;
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 1120, maxHeight: g.height - 24),
+            // Kompakt (2026-12-04): 1120 tam ekran gibi duruyordu → 940; yükseklik ekranı aşmaz.
+            constraints: BoxConstraints(maxWidth: 940, maxHeight: math.min(g.height - 48, 760)),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
@@ -68,7 +69,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
 }
 
 class _TezgahSecim extends StatefulWidget {
-  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, required this.duzenle, required this.dar});
+  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, required this.duzenle, required this.dar, this.genislik = 940});
   final Urun urun;
   final int? varyantId;
   final List<int>? secili;
@@ -76,6 +77,9 @@ class _TezgahSecim extends StatefulWidget {
   final String? not;
   final bool duzenle;
   final bool dar;
+  /// Pencere genişliği (geniş ekranda sağ sütun hesabı — LayoutBuilder yerine,
+  /// gövde IntrinsicHeight ile içeriğe göre kısalabilsin).
+  final double genislik;
 
   @override
   State<_TezgahSecim> createState() => _TezgahSecimDurum();
@@ -196,41 +200,59 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         _notlar(dar),
       ]),
     );
-    final sag = LayoutBuilder(builder: (_, k) {
+    Widget sagYap(BoxConstraints k) {
       if (u.gruplar.isEmpty) {
         return Padding(padding: const EdgeInsets.all(14), child: Text('Bu ürünün ek seçeneği yok.', style: TextStyle(fontSize: 13, color: Renk.soluk)));
       }
       final ic = dar ? 10.0 : 14.0;
       final w = k.maxWidth - ic * 2;
-      final n = dar ? 1 : math.max(1, ((w + 10) / (290 + 10)).floor());
+      final n = dar ? 1 : math.max(1, ((w + 10) / (250 + 10)).floor());
       final kartW = (w - 10 * (n - 1)) / n;
+      // SÜTUN (masonry) YERLEŞİMİ (2026-12-04): satırdaki kartlar artık en uzuna
+      // uzatılmaz; her grup o an en kısa sütuna eklenir, kart kendi boyunda kalır.
+      final ici = kartW - (dar ? 16 : 20) - 2.5;
+      final kutuSay = dar ? 2 : math.max(1, ((ici + 6) / (112 + 6)).floor());
+      final sutun = List.generate(n, (_) => <SecenekGrubu>[]);
+      final boy = List.filled(n, 0.0);
+      for (final g in u.gruplar) {
+        var k = 0;
+        for (var j = 1; j < n; j++) {
+          if (boy[j] < boy[k] - 1) k = j;
+        }
+        sutun[k].add(g);
+        boy[k] += 44 + (g.secenekler.length / kutuSay).ceil() * 46;
+      }
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: ic, vertical: dar ? 8 : 12),
-        // Web grid gibi: aynı sıradaki kartlar eşit yükseklikte.
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var i = 0; i < u.gruplar.length; i += n)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : (dar ? 8 : 10)),
-              child: IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (var j = i; j < i + n; j++) ...[
-                    if (j > i) const SizedBox(width: 10),
-                    SizedBox(width: kartW, child: j < u.gruplar.length ? _grupKarti(u.gruplar[j], kartW, dar) : null),
-                  ],
-                ]),
-              ),
+        padding: EdgeInsets.symmetric(horizontal: ic, vertical: dar ? 8 : 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var j = 0; j < n; j++) ...[
+            if (j > 0) const SizedBox(width: 10),
+            SizedBox(
+              width: kartW,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var i = 0; i < sutun[j].length; i++)
+                  Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : (dar ? 8 : 10)), child: _grupKarti(sutun[j][i], kartW, dar)),
+              ]),
             ),
+          ],
         ]),
       );
-    });
+    }
+
+    final sag = dar ? LayoutBuilder(builder: (_, k) => sagYap(k)) : sagYap(BoxConstraints(maxWidth: widget.genislik - 249));
 
     final govde = dar
         ? SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, Container(height: 1, color: Renk.cizgi), sag]))
-        : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 300, child: Container(color: Renk.ic, child: SingleChildScrollView(child: sol))),
-            Container(width: 1, color: Renk.cizgi),
-            Expanded(child: SingleChildScrollView(child: sag)),
-          ]);
+        // Gövde içeriğe göre kısalır (az seçenekli üründe pencere küçük), uzunsa kayar.
+        : SingleChildScrollView(
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(width: 248, child: sol),
+                Container(width: 1, color: Renk.cizgi),
+                Expanded(child: sag),
+              ]),
+            ),
+          );
 
     return Column(mainAxisSize: dar ? MainAxisSize.max : MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _ust(dar),
@@ -320,18 +342,18 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() => _varyant = v.id),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: dar ? 50 : 96),
+          constraints: BoxConstraints(minHeight: dar ? 50 : 74),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Column(mainAxisAlignment: MainAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
               if (!dar)
                 SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: Align(alignment: Alignment.bottomCenter, child: _BoyIkon(boyut: 38 * olcek, renk: on ? Renk.marka : Renk.soluk)),
+                  width: 30,
+                  height: 28,
+                  child: Align(alignment: Alignment.bottomCenter, child: _BoyIkon(boyut: 28 * olcek, renk: on ? Renk.marka : Renk.soluk)),
                 ),
-              Text(v.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 14 : 15, fontWeight: FontWeight.w800, color: Renk.yazi)),
-              Text(para(v.fiyat), style: TextStyle(fontSize: dar ? 12 : 13, fontWeight: FontWeight.w700, color: Renk.soluk)),
+              Text(v.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 13.5 : 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
+              Text(para(v.fiyat), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.soluk)),
             ]),
           ),
         ),
@@ -406,7 +428,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   Widget _grupKarti(SecenekGrubu g, double kartW, bool dar) {
     final eksik = _eksik?.id == g.id;
     final ic = kartW - (dar ? 16 : 20) - 2.5; // iç boşluk + 1px kenarlık
-    final n = dar ? 2 : math.max(1, ((ic + 6) / (124 + 6)).floor());
+    final n = dar ? 2 : math.max(1, ((ic + 6) / (112 + 6)).floor());
     final w = (ic - 6 * (n - 1)) / n;
     return Container(
       padding: EdgeInsets.fromLTRB(dar ? 8 : 10, dar ? 7 : 9, dar ? 8 : 10, dar ? 8 : 10),
@@ -430,13 +452,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         borderRadius: BorderRadius.circular(13),
         onTap: () => _dokun(g, s),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: dar ? 38 : 50),
+          constraints: BoxConstraints(minHeight: dar ? 38 : 40),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: dar ? 3 : 5),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Row(children: [
               Container(
-                width: dar ? 18 : 21,
-                height: dar ? 18 : 21,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
                   color: on ? Renk.marka : Colors.transparent,
                   borderRadius: BorderRadius.circular(7),
@@ -447,8 +469,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               const SizedBox(width: 8),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(s.ad, style: TextStyle(fontSize: dar ? 12.5 : 13.5, height: 1.2, fontWeight: FontWeight.w800, color: Renk.yazi)),
-                  if (s.fiyat > 0) Text('+${para(s.fiyat)}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
+                  Text(s.ad, style: TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                  if (s.fiyat > 0) Text('+${para(s.fiyat)}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.soluk)),
                 ]),
               ),
             ]),
@@ -470,7 +492,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         const SizedBox(width: 12),
         Expanded(
           child: SizedBox(
-            height: 56,
+            height: 48,
             child: Material(
               color: eksik != null ? Renk.soluk : Renk.marka,
               borderRadius: BorderRadius.circular(15),
