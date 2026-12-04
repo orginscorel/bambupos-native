@@ -1035,8 +1035,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final tur = _ekranTuru;
     return LayoutBuilder(builder: (_, kutu) {
       const bosluk = 8.0;
-      final enAz = switch (tur?.boyut) { 'komp' => 108.0, 'buyuk' => 156.0, _ => 128.0 };
-      final n = (tur != null && tur.sutun > 0) ? tur.sutun : math.max(1, ((kutu.maxWidth + bosluk) / (enAz + bosluk)).floor());
+      // Otomatik = türün SABİT sayısı (konsolda yazan); kart boyutu sayıyı değiştirmez.
+      final n = (tur != null && tur.etkinSutun > 0) ? tur.etkinSutun : math.max(1, ((kutu.maxWidth + bosluk) / (128 + bosluk)).floor());
       final satirlar = [for (var i = 0; i < l.length; i += n) l.sublist(i, math.min(i + n, l.length))];
       final ust = <Widget>[if (_duzenleModu) _duzenBandi()];
       return ListView.builder(

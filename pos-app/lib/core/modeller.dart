@@ -115,6 +115,7 @@ class Oturum {
         if (t.isEmpty) return null;
         return EkranTuru(
           sutun: tamSayi(t['sutun']),
+          oto: tamSayi(t['oto']),
           boyut: _metin(t['boyut']) ?? 'oto',
           gorsel: _metin(t['gorsel']) ?? 'oto',
         );
@@ -223,10 +224,16 @@ class Masa {
 
 /// Ekran yönetiminde bir ekran türünün ayarı (bkz. [Oturum.ekranTuru]).
 class EkranTuru {
-  const EkranTuru({required this.sutun, required this.boyut, required this.gorsel});
+  const EkranTuru({required this.sutun, required this.boyut, required this.gorsel, this.oto = 0});
 
-  /// 0 = otomatik; 3..8 yan yana ürün.
+  /// 0 = otomatik; 2..8 yan yana ürün.
   final int sutun;
+
+  /// "Otomatik"in sabit sayısı (self kafe tezgâhı; 0 = sunucu vermedi → sığdığı kadar).
+  final int oto;
+
+  /// Ekranda kullanılacak sütun: seçilen ya da otomatiğin sabit sayısı (0 = sığdığı kadar).
+  int get etkinSutun => sutun > 0 ? sutun : oto;
 
   /// oto | komp | normal | buyuk
   final String boyut;
