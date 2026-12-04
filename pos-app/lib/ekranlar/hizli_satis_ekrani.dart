@@ -206,6 +206,8 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   void _bip(bool iyi) {
     if (iyi) {
       HapticFeedback.selectionClick();
+      // Masaüstünde haptic duyulmaz → kısa "okundu" bipi (market/manav/bakkal tarama).
+      if (Platform.isWindows) BildirimSesi.onay();
     } else {
       HapticFeedback.heavyImpact();
       if (Platform.isWindows) {
@@ -526,13 +528,51 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     return _urunler.take(60).toList();
   }
 
-  /// Kategori seçicileri (Hızlı tuşlar + kategoriler) — web kasa gibi tek kaynak;
-  /// geniş ekranda sol panelde dikey, dar ekranda üstte yatay dizilir.
+  /// DAR ekran: kategoriler yatay şerit — chip görünümü.
   List<Widget> _katChipleri() => [
         if (_hizli.isNotEmpty)
           SecimHapi(etiket: 'Hızlı tuşlar', ikon: Icons.bolt_rounded, secili: _kat == 'hizli' && _ara.text.isEmpty, bas: () => _katSec('hizli')),
         for (final k in _kategoriler)
           SecimHapi(etiket: '${k['ad'] ?? ''}', secili: _kat == _i(k['id']) && _ara.text.isEmpty, bas: () => _katSec(_i(k['id']))),
+      ];
+
+  /// GENİŞ ekran SOL MENÜ: tam genişlik dikey satırlar (web kasa paneli gibi) —
+  /// seçili vurgulu, ad uzunsa "…" ile kesilir (taşma olmaz).
+  Widget _solMenuOgesi(String etiket, IconData? ikon, Object kimlik) {
+    final secili = _kat == kimlik && _ara.text.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: secili ? Renk.markaAcik : Colors.transparent,
+        borderRadius: koseYuvarlak,
+        child: InkWell(
+          borderRadius: koseYuvarlak,
+          onTap: () => _katSec(kimlik),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: koseYuvarlak,
+              border: Border.all(color: secili ? Renk.markaKenar : Colors.transparent),
+            ),
+            child: Row(children: [
+              Icon(ikon ?? Icons.label_outline_rounded, size: 17, color: secili ? Renk.marka : Renk.ikinci),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(etiket,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: secili ? FontWeight.w700 : FontWeight.w500, color: secili ? Renk.marka : Renk.yazi)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _solMenu() => [
+        if (_hizli.isNotEmpty) _solMenuOgesi('Hızlı tuşlar', Icons.bolt_rounded, 'hizli'),
+        for (final k in _kategoriler) _solMenuOgesi('${k['ad'] ?? ''}', null, _i(k['id'])),
       ];
 
   @override
@@ -543,29 +583,36 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       decoration: BoxDecoration(color: Renk.yuzey, border: Border(bottom: BorderSide(color: Renk.cizgi))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
+          // Barkod/arama geniş ekranda tüm satırı kaplamasın — web gibi makul genişlik, sola yaslı.
           Expanded(
-            child: TextField(
-              controller: _ara,
-              focusNode: _odak,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _araEnter(),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Barkod okutun ya da ürün arayın  (3*barkod = 3 adet)',
-                prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
-                suffixIcon: _ara.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _ara.clear();
-                          setState(() {});
-                          _odakla();
-                        },
-                        icon: const Icon(Icons.close_rounded, size: 18)),
-                border: const OutlineInputBorder(),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: genis ? 560 : double.infinity),
+                child: TextField(
+                  controller: _ara,
+                  focusNode: _odak,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _araEnter(),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Barkod okutun ya da ürün arayın  (3*barkod = 3 adet)',
+                    prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
+                    suffixIcon: _ara.text.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () {
+                              _ara.clear();
+                              setState(() {});
+                              _odakla();
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 18)),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
               ),
             ),
           ),
@@ -632,12 +679,9 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             // SOL KATEGORİ PANELİ (web kasa 2026-11-15 ile aynı): üst yatay şerit yerine
             // solda dikey liste — ekranlar tutarlı olsun.
             Container(
-              width: 158,
+              width: 172,
               decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
-              child: ListView(
-                padding: const EdgeInsets.all(8),
-                children: [for (final c in _katChipleri()) Padding(padding: const EdgeInsets.only(bottom: 6), child: Align(alignment: Alignment.centerLeft, child: c))],
-              ),
+              child: ListView(padding: const EdgeInsets.all(8), children: _solMenu()),
             ),
             Expanded(child: izgara),
             Container(
