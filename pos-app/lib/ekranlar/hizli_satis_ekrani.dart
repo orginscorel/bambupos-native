@@ -536,12 +536,23 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           SecimHapi(etiket: '${k['ad'] ?? ''}', secili: _kat == _i(k['id']) && _ara.text.isEmpty, bas: () => _katSec(_i(k['id']))),
       ];
 
-  /// GENİŞ ekran SOL MENÜ: tam genişlik dikey satırlar (web kasa paneli gibi) —
-  /// seçili vurgulu, ad uzunsa "…" ile kesilir (taşma olmaz).
-  Widget _solMenuOgesi(String etiket, IconData? ikon, Object kimlik) {
+  /// Kategori adına göre ikon (web katIkon ile aynı).
+  IconData _katIkon(String ad) {
+    final a = ad.toLowerCase();
+    if (a.contains('tatlı') || a.contains('pasta') || a.contains('çikolata')) return Icons.cake_outlined;
+    if (a.contains('meyve') || a.contains('sebze') || a.contains('manav')) return Icons.eco_outlined;
+    if (a.contains('içecek') || a.contains('su') || a.contains('meşrubat') || a.contains('gazoz')) return Icons.local_drink_outlined;
+    if (a.contains('atıştır') || a.contains('cips') || a.contains('kuruyemiş')) return Icons.cookie_outlined;
+    if (a.contains('temizlik') || a.contains('deterjan')) return Icons.cleaning_services_outlined;
+    return Icons.shopping_bag_outlined;
+  }
+
+  /// GENİŞ ekran SOL MENÜ (web kasa paneli gibi): ikon kutusu + tam ad (2 satır) + ürün sayısı.
+  Widget _solMenuOgesi(String etiket, IconData? ikon, Object kimlik, [int? adet]) {
     final secili = _kat == kimlik && _ara.text.isEmpty;
+    final vurgu = secili ? Renk.marka : Renk.ikinci;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Material(
         color: secili ? Renk.markaAcik : Colors.transparent,
         borderRadius: koseYuvarlak,
@@ -549,20 +560,29 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           borderRadius: koseYuvarlak,
           onTap: () => _katSec(kimlik),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: koseYuvarlak,
-              border: Border.all(color: secili ? Renk.markaKenar : Colors.transparent),
+              border: Border.all(color: secili ? Renk.markaKenar : Renk.cizgi),
             ),
             child: Row(children: [
-              Icon(ikon ?? Icons.label_outline_rounded, size: 17, color: secili ? Renk.marka : Renk.ikinci),
-              const SizedBox(width: 8),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: secili ? Renk.markaKenar : Renk.ic, borderRadius: BorderRadius.circular(9)),
+                child: Icon(ikon ?? Icons.label_outline_rounded, size: 18, color: vurgu),
+              ),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(etiket,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: secili ? FontWeight.w700 : FontWeight.w500, color: secili ? Renk.marka : Renk.yazi)),
+                    style: TextStyle(fontSize: 13.5, height: 1.15, fontWeight: secili ? FontWeight.w700 : FontWeight.w600, color: secili ? Renk.marka : Renk.yazi)),
               ),
+              if (adet != null && adet > 0) ...[
+                const SizedBox(width: 4),
+                Text('$adet', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
+              ],
             ]),
           ),
         ),
@@ -572,7 +592,9 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   List<Widget> _solMenu() => [
         if (_hizli.isNotEmpty) _solMenuOgesi('Hızlı tuşlar', Icons.bolt_rounded, 'hizli'),
-        for (final k in _kategoriler) _solMenuOgesi('${k['ad'] ?? ''}', null, _i(k['id'])),
+        for (final k in _kategoriler)
+          _solMenuOgesi('${k['ad'] ?? ''}', _katIkon('${k['ad'] ?? ''}'), _i(k['id']),
+              _urunler.where((u) => u.kategoriId == _i(k['id'])).length),
       ];
 
   @override
@@ -679,7 +701,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             // SOL KATEGORİ PANELİ (web kasa 2026-11-15 ile aynı): üst yatay şerit yerine
             // solda dikey liste — ekranlar tutarlı olsun.
             Container(
-              width: 172,
+              width: 188,
               decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
               child: ListView(padding: const EdgeInsets.all(8), children: _solMenu()),
             ),
