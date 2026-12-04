@@ -447,7 +447,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final katalog = genis
         ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(
-              width: 172,
+              width: 188,
               decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
               child: ListView(padding: const EdgeInsets.all(8), children: _solMenu()),
             ),
@@ -522,10 +522,21 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   /// GENİŞ ekran SOL MENÜ öğesi: tam genişlik satır, seçili vurgulu, ad "…" ile kesilir.
-  Widget _solMenuOgesi(String ad, Object kimlik, IconData? ikon) {
+  /// Kategori adına göre ikon (web katIkon ile aynı).
+  IconData _katIkon(String ad) {
+    final a = ad.toLowerCase();
+    if (a.contains('tatlı') || a.contains('pasta')) return Icons.cake_outlined;
+    if (a.contains('atıştır') || a.contains('sandviç') || a.contains('yemek') || a.contains('tost')) return Icons.restaurant_outlined;
+    if (a.contains('soğuk') || a.contains('çay') || a.contains('ferah') || a.contains('meşrubat')) return Icons.local_drink_outlined;
+    return Icons.local_cafe_outlined;
+  }
+
+  /// SOL MENÜ öğesi (web kasa gibi): ikon kutusu + tam ad (2 satır) + ürün sayısı rozeti.
+  Widget _solMenuOgesi(String ad, Object kimlik, IconData? ikon, [int? adet]) {
     final secili = _kat == kimlik && _ara.text.trim().isEmpty;
+    final vurgu = secili ? Renk.marka : Renk.ikinci;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Material(
         color: secili ? Renk.markaAcik : Colors.transparent,
         borderRadius: koseYuvarlak,
@@ -536,17 +547,26 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             _ara.clear();
           }),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: secili ? Renk.markaKenar : Colors.transparent)),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: secili ? Renk.markaKenar : Renk.cizgi)),
             child: Row(children: [
-              Icon(ikon ?? Icons.label_outline_rounded, size: 17, color: secili ? Renk.marka : Renk.ikinci),
-              const SizedBox(width: 8),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: secili ? Renk.markaKenar : Renk.ic, borderRadius: BorderRadius.circular(9)),
+                child: Icon(ikon ?? Icons.label_outline_rounded, size: 18, color: vurgu),
+              ),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(ad,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: secili ? FontWeight.w700 : FontWeight.w500, color: secili ? Renk.marka : Renk.yazi)),
+                    style: TextStyle(fontSize: 13.5, height: 1.15, fontWeight: secili ? FontWeight.w700 : FontWeight.w600, color: secili ? Renk.marka : Renk.yazi)),
               ),
+              if (adet != null && adet > 0) ...[
+                const SizedBox(width: 4),
+                Text('$adet', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
+              ],
             ]),
           ),
         ),
@@ -558,8 +578,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final k = _katalog;
     final kats = k == null ? const <Kategori>[] : _gorunurKategoriler(k);
     return [
-      if (k != null && k.sikKullanilan.isNotEmpty) _solMenuOgesi('Sık', 'sik', Icons.bolt_rounded),
-      for (final c in kats) _solMenuOgesi(c.ad, c.id, null),
+      if (k != null && k.sikKullanilan.isNotEmpty) _solMenuOgesi('Sık satılan', 'sik', Icons.trending_up_rounded),
+      for (final c in kats) _solMenuOgesi(c.ad, c.id, _katIkon(c.ad), _posUrunleri(k!.kategoriUrunleri(c.id)).length),
     ];
   }
 
@@ -647,7 +667,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     return GridView.builder(
       padding: const EdgeInsets.all(10),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 196, crossAxisSpacing: 10, mainAxisSpacing: 10),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 214, crossAxisSpacing: 10, mainAxisSpacing: 10),
       itemCount: l.length,
       itemBuilder: (_, i) => _urunKarti(l[i]),
     );
@@ -681,8 +701,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
                 child: Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
               ),
+              // FİYAT (web .f ile aynı — hep görünür).
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                padding: const EdgeInsets.fromLTRB(10, 1, 10, 6),
+                child: Text(u.mevcut ? '$fiyat${boylar.length > 1 ? '’den' : ''}' : 'Tükendi',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: u.mevcut ? Renk.marka : Renk.hata)),
+              ),
+              // EYLEM: tek varyant → "+ Ekle" butonu; çok varyant → K/O/B boy butonları (web .boylar).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                 child: boylar.length > 1
                     ? Row(children: [
                         for (final v in boylar.take(3))
@@ -691,13 +720,21 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                               padding: const EdgeInsets.only(right: 4),
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34), padding: EdgeInsets.zero),
-                                onPressed: () => _boyDokun(u, v),
+                                onPressed: u.mevcut ? () => _boyDokun(u, v) : null,
                                 child: Text(_kisaBoy(v.ad), style: const TextStyle(fontWeight: FontWeight.w800)),
                               ),
                             ),
                           ),
                       ])
-                    : Text(u.mevcut ? fiyat : 'Tükendi', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: u.mevcut ? Renk.marka : Renk.hata)),
+                    : SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: u.mevcut ? () => _urunDokun(u) : null,
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                          icon: const Icon(Icons.add_rounded, size: 17),
+                          label: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      ),
               ),
             ]),
           ),
