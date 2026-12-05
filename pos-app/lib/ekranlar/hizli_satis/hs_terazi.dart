@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart';
 
 /// Tek satırı çöz → (gram, sabit?). Sayı yoksa / hata satırıysa null.
 /// useTerazi.ts teraziSatirCoz ile birebir.
-({int gram, bool? sabit})? teraziSatirCoz(String satir, [int ondalik = 3]) {
+({int gram, bool? sabit, bool? net})? teraziSatirCoz(String satir, [int ondalik = 3]) {
   final s = satir.replaceAll(RegExp(r'[\x00-\x1f]'), ' ').trim();
   if (s.isEmpty) return null;
   bool? sabit;
@@ -20,6 +20,13 @@ import 'package:flutter/foundation.dart';
     sabit = true;
   }
   if (RegExp(r'\b(OL|OVER|HATA|ERR)\b', caseSensitive: false).hasMatch(s)) return null;
+  // NT/NET = terazi darayı kendi DARA tuşuyla düşmüş; GS/GROSS = brüt.
+  bool? net;
+  if (RegExp(r'\b(NT|NET)\b', caseSensitive: false).hasMatch(s)) {
+    net = true;
+  } else if (RegExp(r'\b(GS|GROSS)\b', caseSensitive: false).hasMatch(s)) {
+    net = false;
+  }
 
   RegExpMatch? secilen;
   for (final m in RegExp(r'([-+])?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|lb)?', caseSensitive: false).allMatches(s)) {
@@ -41,7 +48,7 @@ import 'package:flutter/foundation.dart';
   }
   if (!kg.isFinite) return null;
   final gram = eksi ? 0 : (kg * 1000).round().clamp(0, 1 << 31);
-  return (gram: gram, sabit: sabit);
+  return (gram: gram, sabit: sabit, net: net);
 }
 
 int _us(int n) {
@@ -113,6 +120,9 @@ abstract class HsTerazi extends ChangeNotifier {
   /// Son okunan net ağırlık (gram); null = okuma yok.
   int? get gram;
   bool get sabit;
+
+  /// Terazi NET gönderiyor (dara terazide düşülmüş) → yazılım darası düşülmez.
+  bool get net => false;
   String get hamSatir;
   String get hata;
 
@@ -131,6 +141,7 @@ class HsTeraziOkuyucu extends HsTerazi {
   bool _bagli = false;
   int? _gram;
   bool _sabit = false;
+  bool _net = false;
   String _ham = '';
   String _hata = '';
   DateTime? _son;
@@ -144,6 +155,8 @@ class HsTeraziOkuyucu extends HsTerazi {
   int? get gram => _gram;
   @override
   bool get sabit => _sabit;
+  @override
+  bool get net => _net;
   @override
   String get hamSatir => _ham;
   @override
@@ -172,6 +185,7 @@ class HsTeraziOkuyucu extends HsTerazi {
     if (_son3.length > 3) _son3 = _son3.sublist(_son3.length - 3);
     _gram = r.gram;
     _sabit = r.sabit ?? (_son3.length == 3 && _son3.every((g) => g == _son3.first));
+    _net = r.net ?? false;
     _son = _saat();
     _hata = '';
     notifyListeners();

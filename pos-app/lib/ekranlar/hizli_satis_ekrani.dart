@@ -324,6 +324,32 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   void _daraYaz(HsDara? d) => unawaited(_d.tercihYaz('bbp_terazi_dara', jsonEncode({'g': d?.gram ?? 0, 'ad': d?.ad ?? '', 'u': d?.urunId})));
 
+  /// Ürün başına dara hafızası (web bbp_urun_dara_v1): her tartılı ürün en son
+  /// kullanılan darayı hatırlar → bir kez seçilir, sonra hep otomatik gelir.
+  static const _urunDaraAnahtar = 'bbp_urun_dara_v1';
+  Map<String, dynamic> _urunDaraHarita() {
+    try {
+      return Map<String, dynamic>.of(hsJ(jsonDecode(_d.tercihOku(_urunDaraAnahtar) ?? '{}')));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  ({HsDara? dara, bool otomatik}) _urunDaraOku(HsUrun u) {
+    final k = _urunDaraHarita()['${u.id}'];
+    if (k is Map) {
+      final g = hsI(k['g']);
+      return (dara: g > 0 ? HsDara(ad: '${k['ad'] ?? ''}', gram: g, urunId: hsIn(k['u'])) : null, otomatik: true);
+    }
+    return (dara: _daraOku(), otomatik: false);
+  }
+
+  void _urunDaraYaz(HsUrun u, HsDara? d) {
+    if (u.id <= 0) return;
+    final h = _urunDaraHarita()..['${u.id}'] = {'g': d?.gram ?? 0, 'ad': d?.ad ?? '', 'u': d?.urunId};
+    unawaited(_d.tercihYaz(_urunDaraAnahtar, jsonEncode(h)));
+  }
+
   Future<List<HsDara>?> _daraDuzenle() async {
     final l = await hsDaraPenceresi(context,
         api: _hs, mevcut: _daralar, ambalajUrunleri: _urunler.where((u) => u.stokTakip && !u.tartili).toList());
@@ -333,23 +359,29 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   /// Tartı penceresi; [satir] verilirse yeniden tartar.
   Future<void> _tartiAc(HsUrun u, {HsSatir? satir}) async {
+    final dm = satir != null ? (dara: satir.dara, otomatik: false) : _urunDaraOku(u);
     final r = await hsTartiPenceresi(
       context,
       urun: u,
       daralar: _daralar,
       terazi: _terazi,
       teraziBagla: _ayar.terazi ? _teraziAc : null,
-      baslangicDara: satir != null ? satir.dara : _daraOku(),
+      baslangicDara: dm.dara,
+      daraOtomatik: dm.otomatik,
       yenidenTart: satir != null,
       birim: _ayar.tartiBirim,
       gramajlar: _ayar.gramajlar,
-      daraSecildi: _daraYaz,
+      daraSecildi: (d) {
+        _daraYaz(d);
+        _urunDaraYaz(u, d);
+      },
       daraDuzenle: _ayar.daraDuzenle ? _daraDuzenle : null,
     );
     if (r == null || !mounted) {
       _odakla();
       return;
     }
+    _urunDaraYaz(u, r.dara);
     if (satir != null) {
       _degis(() {
         satir

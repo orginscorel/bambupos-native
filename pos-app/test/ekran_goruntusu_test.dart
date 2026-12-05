@@ -1207,7 +1207,7 @@ void main() {
         await t.tap(find.text('Fındık İçi').first);
         await _bekle(t);
         await _yaz(t, '15-hizli-tarti-$ad-gram');
-        await t.tap(find.textContaining('Tutarla'));
+        await t.tap(find.text('Tutar ₺'));
         await _bekle(t);
         await t.enterText(find.byType(TextField).last, '50');
         await _bekle(t);
@@ -1243,6 +1243,8 @@ void main() {
         // Tartılı ürün: pencere.
         await ekle('Beyaz Peynir');
         await t.enterText(find.byType(TextField).last, '1,250');
+        await t.tap(find.text('Dara (kap / poşet)'));
+        await _bekle(t);
         await t.tap(find.textContaining('Kese kağıdı (küçük)').first);
         await _bekle(t);
         await _yaz(t, '15-hizli-tarti-$ad');
