@@ -17,7 +17,7 @@ namespace BamBumPos.Connect
     {
         public const uint T = 5000;          // ExtTest: private UInt32 timeout = 5000
         const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
-        const uint KontrolZamanAsimi = 1000; // kılavuz: bağlantı kontrolünde 700 ms–1 sn
+        const uint KontrolZamanAsimi = 5000; // ExtTest durum sorgularında 5000 ms (1 sn m530'da yetmiyor)
 
         readonly InposSdk _sdk;
         readonly Ayarlar _ayar;
@@ -105,9 +105,16 @@ namespace BamBumPos.Connect
             catch (Exception ex) { Gunluk.Yaz("durum geri çağırması kurulamadı: " + ex.Message); }
             _kilitIstendi = false; // yeni bağlantıda kilit yeniden uygulanır
             int ecr, sale;
-            if (_sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale) == Hata.Yok) DurumYaz(ecr, sale);
+            int se = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
+            if (se == Hata.Yok) DurumYaz(ecr, sale);
+            else
+            {
+                Gunluk.Yaz("bağlandı ama durum okunamadı: " + Hata.Ad(se));
+                Durum.O.Hata(HataMetni("Cihaz bağlandı, durum okunamadı", se));
+                _sonKontrol = DateTime.MinValue; // bir sonraki turda tekrar dene
+            }
             TusPolitikasi(ecr);
-            Durum.O.Guncelle(d => { d.Bagli = true; d.SonHata = null; d.Asama = null; });
+            Durum.O.Guncelle(d => { d.Bagli = true; if (se == Hata.Yok) d.SonHata = null; d.Asama = null; });
             if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 10) KisimlariOku();
         }
 
@@ -163,6 +170,7 @@ namespace BamBumPos.Connect
             if (Hata.BaglantiMi(e))
             {
                 Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → Close + Initialize");
+                Durum.O.Hata("Durum sorgusu yanıt vermedi (" + Hata.Ad(e) + "), yeniden bağlanılıyor");
                 try { _sdk.Close(); } catch { }
                 _bagli = false;
                 Baglan(TimeSpan.FromSeconds(2));
