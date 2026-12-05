@@ -1,6 +1,4 @@
 // HIZLI SATIŞ — pencerelerin ortak parçaları (tuş takımı, bip, düğmeler).
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,18 +8,12 @@ import '../../core/ses.dart';
 
 /// Okuma sesi: iyi = kısa onay, kötü = uyarı (web bip 1320/220 Hz).
 void hsBip(bool iyi) {
-  final win = !kIsWeb && Platform.isWindows;
   if (iyi) {
     HapticFeedback.selectionClick();
-    if (win) BildirimSesi.onay();
   } else {
     HapticFeedback.heavyImpact();
-    if (win) {
-      BildirimSesi.bip();
-    } else {
-      SystemSound.play(SystemSoundType.alert);
-    }
   }
+  if (!kIsWeb) BildirimSesi.okuma(iyi);
 }
 
 /// Metne tuş takımından bir tuş uygular (web tus(): 'sil', tek virgül, uzunluk sınırı).
@@ -241,7 +233,8 @@ Future<T?> hsPencere<T>(
     );
 
 /// Pencere gövdesi: kayan içerik (web px-5 py-4) + kenarlıklı alt düğme çubuğu (sağa yaslı, sarmalı).
-Widget hsGovde({required Widget icerik, List<Widget> alt = const [], EdgeInsets dolgu = const EdgeInsets.fromLTRB(20, 16, 20, 16)}) => Column(
+/// [altSatir]: alt düğmeler tek satırda (Row) — çocuklar Expanded olabilir.
+Widget hsGovde({required Widget icerik, List<Widget> alt = const [], bool altSatir = false, EdgeInsets dolgu = const EdgeInsets.fromLTRB(20, 16, 20, 16)}) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -250,7 +243,9 @@ Widget hsGovde({required Widget icerik, List<Widget> alt = const [], EdgeInsets 
           Container(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
-            child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: alt),
+            child: altSatir
+                ? Row(children: [for (final (i, w) in alt.indexed) ...[if (i > 0) const SizedBox(width: 8), w]])
+                : Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: alt),
           ),
       ],
     );

@@ -10,11 +10,14 @@ class MainActivity : FlutterActivity() {
     private var usb: UsbKopru? = null
     /** Çift ekranlı POS: müşteri ekranı (lib/core/musteri_ekrani.dart). */
     private var musteri: MusteriEkraniKopru? = null
+    /** Barkod okuma bipi (lib/core/ses.dart). */
+    private var ses: SesKopru? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         usb = UsbKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         musteri = MusteriEkraniKopru(this, flutterEngine.dartExecutor.binaryMessenger)
+        ses = SesKopru(flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -22,6 +25,8 @@ class MainActivity : FlutterActivity() {
         usb = null
         musteri?.kapat()
         musteri = null
+        ses?.kapat()
+        ses = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

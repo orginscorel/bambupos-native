@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart';
 
 /// Bildirim sesi ve görev çubuğu uyarısı (Windows).
 ///
@@ -37,6 +38,24 @@ class BildirimSesi {
       _playSound(wav.cast(), nullptr, _sndMemory | _sndAsync | _sndNoDefault);
     } catch (_) {}
   }
+
+  static const _kanal = MethodChannel('bambumpos/ses');
+
+  /// Barkod okuma / ürün ekleme sesi — TÜM platformlarda (web'deki bip gibi).
+  /// Windows: winmm; iOS / macOS / Android: yerel kanal (bellekteki aynı WAV).
+  static void okuma(bool iyi) {
+    if (Platform.isWindows) {
+      iyi ? onay() : bip();
+      return;
+    }
+    if (!(Platform.isIOS || Platform.isMacOS || Platform.isAndroid)) return;
+    try {
+      final wav = iyi ? (_okumaIyi ??= _tekTon()) : (_okumaKotu ??= _ikiTon());
+      _kanal.invokeMethod<void>('cal', wav).catchError((_) {});
+    } catch (_) {}
+  }
+
+  static Uint8List? _okumaIyi, _okumaKotu;
 
   /// Pencere öndeyken değilse görev çubuğu düğmesi yanıp söner.
   static void dikkatCek() {
