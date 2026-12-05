@@ -649,6 +649,12 @@ def hazirla(yapi_no: int, surum_esitligi_zorunlu: bool = True) -> str:
                 yeni = import_ekle(yeni, UYUM_IMPORT)
                 open(yol, 'w', encoding='utf-8', newline='\n').write(yeni)
                 sayi += 1
+    # Web ile yan yana GÖRSEL karşılaştırma testleri (hs_goruntu_*): gerçek fontla
+    # piksel yerleşimi ölçer; 3.19'un metin ölçüleri farklı → legacy'de anlamsız.
+    # Ana derleme (güncel Flutter) bu testleri çalıştırmaya devam eder.
+    for d in os.listdir(os.path.join(YAPI, 'test')):
+        if d.startswith('hs_goruntu_') and d.endswith('_test.dart'):
+            os.remove(os.path.join(YAPI, 'test', d))
     yamalari_uygula(YAPI)
     print(f'Hazır: {YAPI}  (yayın {yayin}, {sayi} Dart dosyası)')
     return yayin
