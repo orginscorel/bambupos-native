@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../core/ajan.dart';
 import '../core/api.dart';
+import '../core/mali_cihaz.dart';
 import '../core/modeller.dart';
 import '../core/online_merkezi.dart';
 import 'cerceve.dart';
@@ -231,6 +233,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
       _internetOgesi(),
       if (durum.ajan != null) _ajanOgesi(durum.ajan!),
       if (durum.ajan?.usbDestekli ?? false) _usbOgesi(durum.ajan!, () => usbCihazlarAc(context, durum.ajan!)),
+      if (durum.ajan?.mali case final m? when m.aktif) _maliOgesi(m),
       for (final c in o.seritCihaz)
         _sunucuCihazi(c, mesaiQrAc: ekranlar.contains(PosEkrani.mesaiQr) ? () => git(PosEkrani.mesaiQr) : null),
     ],
@@ -294,6 +297,34 @@ SeritCihaz _ajanOgesi(YazdirmaAjani a) {
   }
 
   return SeritCihaz(ad: 'Yazdırma ajanı', ikon: Icons.wifi_tethering_rounded, balon: '', dinle: a, canli: olustur);
+}
+
+SeritCihaz _maliOgesi(MaliCihaz m) {
+  SeritCihaz olustur() {
+    final s = m.son;
+    final ecr = s['ecr_state'];
+    final sonIs = s['son_is'];
+    return SeritCihaz(
+      ad: 'Mali cihaz',
+      ikon: Icons.receipt_long_rounded,
+      durum: m.hazir ? 'iyi' : (m.hata != null ? 'kopuk' : 'uyari'),
+      balon: m.durum,
+      aciklama: 'İnPOS m530 yazar kasa POS. Bu bilgisayardaki BamBumPOS Connect cihazı yönetir; '
+          'web, Mac ya da tabletten alınan ödemelerin mali fişi bu bilgisayar üzerinden kesilir. '
+          'Bilgisayar kapalıysa ödemeler normal yoldan alınır. İlk kurulumda bir kez "Cihazı eşleştir" yapılır.',
+      ayrintilar: [
+        ('Cihaz seri no', '${s['cihaz_seri'] ?? '—'}'),
+        ('Adres', s['ip'] == null ? '—' : '${s['ip']}:${s['port'] ?? ''}'),
+        ('Cihaz durumu', ecr is Map ? '${ecr['ad'] ?? ecr['name'] ?? ecr['kod'] ?? '—'}' : '${ecr ?? '—'}'),
+        ('Tuşlar kilitli', s['tuslar_kilitli'] == true ? 'Evet' : 'Hayır'),
+        ('Son fiş', sonIs is Map && sonIs['fis_no'] != null ? 'Fiş ${sonIs['fis_no']} · Z ${sonIs['z_no'] ?? '—'}' : '—'),
+        if (s['son_hata'] != null) ('Son hata', '${s['son_hata']}'),
+      ],
+      eylem: (ad: 'Cihazı eşleştir', bas: () => unawaited(m.eslestir()), kapat: false),
+    );
+  }
+
+  return SeritCihaz(ad: 'Mali cihaz', ikon: Icons.receipt_long_rounded, balon: '', dinle: m, canli: olustur);
 }
 
 SeritCihaz _usbOgesi(YazdirmaAjani a, VoidCallback ac) {

@@ -1,0 +1,319 @@
+// Cihaz oturumu — bağlantı, yeniden bağlanma ve durum sorguları.
+// ExtTest.cs karşılıkları:
+//   reconnect()               → YenidenBaglan()   (Initialize döngüsü, errorCount ≤ 10)
+//   internalCheckEcrStatus()  → EcrDurum()        (EcrState; bağlantı hatası/Initialization → reconnect)
+//   internalCheckSaleStatus() → SatisDurum()      (SaleState + fişNo/zNo; bağlantı hatası → reconnect)
+// SDK kılavuzu "Bağlantı Kontrolü": düzenli EcrSaleState (700 ms–1 sn); zaman aşımı/bağlantı
+// hatasında Close() + Initialize().
+// TÜM SDK çağrıları TEK iş parçacığından (Isci) yapılır.
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace BamBumPos.Connect
+{
+    internal sealed class Cihaz
+    {
+        public const uint T = 5000;          // ExtTest: private UInt32 timeout = 5000
+        const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
+        const uint KontrolZamanAsimi = 1000; // kılavuz: bağlantı kontrolünde 700 ms–1 sn
+
+        readonly InposSdk _sdk;
+        readonly Ayarlar _ayar;
+        CihazAyari _c;
+        bool _bagli;
+        bool _kilitIstendi;            // BlockEcrKeys uygulandı mı (bizim kararımız)
+        DateTime _sonKontrol = DateTime.MinValue;
+        DateTime _sonKisimOkuma = DateTime.MinValue;
+        volatile int _cbEcr = -1, _cbSale = -1;
+        readonly Dictionary<uint, byte> _kdvKisim = new Dictionary<uint, byte>(); // kdv(800 ölçeği) → kısım
+
+        public Cihaz(InposSdk sdk, Ayarlar ayar) { _sdk = sdk; _ayar = ayar; }
+
+        public InposSdk Sdk { get { return _sdk; } }
+        public bool Bagli { get { return _bagli; } }
+        public CihazAyari AyarBilgisi { get { return _c; } }
+
+        public string HataAyrintisi() { return _sdk.ErrorDetailAd(); }
+
+        public string HataMetni(string islem, int e)
+        {
+            var d = _sdk.ErrorDetailAd();
+            return islem + ": " + Hata.Ad(e) + (string.IsNullOrEmpty(d) ? "" : " (" + d + ")");
+        }
+
+        /// <summary>Ayar değişti mi? Değiştiyse bağlantı kapatılır, yeni ayarla kurulur.</summary>
+        public void AyarUygula(CihazAyari yeni)
+        {
+            if (yeni == null || !yeni.Gecerli) return;
+            if (_c != null && _c.Anahtar() == yeni.Anahtar()) { _c.TerminalId = yeni.TerminalId; return; }
+            if (_bagli)
+            {
+                Gunluk.Yaz("cihaz ayarı değişti → bağlantı kapatılıyor (" + _c.Anahtar() + " → " + yeni.Anahtar() + ")");
+                try { if (_kilitIstendi) _sdk.UnblockEcrKeys(); } catch { }
+                try { _sdk.Close(); } catch { }
+                _bagli = false;
+            }
+            _c = yeni;
+            _kdvKisim.Clear();
+            Durum.O.Guncelle(d => { d.CihazSeri = yeni.SeriNo; d.Ip = yeni.DinlemeIp; d.Port = yeni.Port; d.AyarKaynak = yeni.Kaynak; d.AyarNot = yeni.Not; d.Bagli = false; });
+        }
+
+        /// <summary>Tek Initialize denemesi (700 ms). Demo Initialize_Click döngüsünün bir adımı.</summary>
+        int InitializeBirKez()
+        {
+            return _sdk.Initialize(_c.UygulamaNo, _c.SeriNo.ToUpperInvariant(), _c.DinlemeIp, (ushort)_c.Port, InitZamanAsimi);
+        }
+
+        /// <summary>Bağlantıyı kurmaya çalışır (bütçe süresince). Başarılıysa kurulum sonrası adımlar.</summary>
+        public bool Baglan(TimeSpan butce)
+        {
+            if (_c == null || !_c.Gecerli) return false;
+            var bitis = DateTime.UtcNow + butce;
+            do
+            {
+                int e = InitializeBirKez();
+                if (e == Hata.Yok) { BaglandiktanSonra(); return true; }
+                if (e != Hata.Baglanti)
+                {
+                    // ExtTest: ConnectionError dışındaki hata döngüyü bitirir (ör. port kullanımda, eşleme hatası).
+                    Durum.O.Hata(HataMetni("Bağlantı kurulamadı", e) + IpucuInitialize(e));
+                    return false;
+                }
+                if (DateTime.UtcNow >= bitis) break;
+                Thread.Sleep(300);
+            } while (true);
+            Durum.O.Guncelle(d => { d.Bagli = false; d.Asama = "Cihaz bağlantısı bekleniyor (" + _c.DinlemeIp + ":" + _c.Port + ")"; });
+            return false;
+        }
+
+        string IpucuInitialize(int e)
+        {
+            if (e == Hata.Gmp3Pairing) return " — GMP3 eşlemesi geçersiz/eski: inposgmp3.exe ile yeniden eşleyin.";
+            if (e == Hata.InvalidArgument) return " — sicil no (12 karakter), IP veya port geçersiz.";
+            return "";
+        }
+
+        void BaglandiktanSonra()
+        {
+            bool ilk = !_bagli;
+            _bagli = true;
+            _sonKontrol = DateTime.UtcNow;
+            if (ilk) Gunluk.Yaz("cihaza bağlandı: " + _c.SeriNo + " @" + _c.DinlemeIp + ":" + _c.Port + " app=" + _c.UygulamaNo);
+            try { _sdk.DurumGeriCagirmasiKur((e, s) => { _cbEcr = e; _cbSale = s; }); }
+            catch (Exception ex) { Gunluk.Yaz("durum geri çağırması kurulamadı: " + ex.Message); }
+            _kilitIstendi = false; // yeni bağlantıda kilit yeniden uygulanır
+            int ecr, sale;
+            if (_sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale) == Hata.Yok) DurumYaz(ecr, sale);
+            TusPolitikasi(ecr);
+            Durum.O.Guncelle(d => { d.Bagli = true; d.SonHata = null; d.Asama = null; });
+            if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 10) KisimlariOku();
+        }
+
+        /// <summary>ExtTest reconnect(): Initialize döngüsü (≤10 bağlantı hatası); olmazsa Close()+Initialize (kılavuz).</summary>
+        public bool YenidenBaglan(TimeSpan butce)
+        {
+            Gunluk.Yaz("yeniden bağlanılıyor...");
+            Durum.O.Guncelle(d => { d.Bagli = false; d.Asama = "Cihaza yeniden bağlanılıyor"; });
+            int errorCount = 0;
+            while (errorCount < 10)
+            {
+                int e = InitializeBirKez();
+                if (e == Hata.Yok) { BaglandiktanSonra(); return true; }
+                if (e != Hata.Baglanti) break;
+                errorCount++;
+            }
+            try { _sdk.Close(); } catch { }
+            _bagli = false;
+            return Baglan(butce);
+        }
+
+        public void Kapat()
+        {
+            if (!_bagli) return;
+            try { if (_kilitIstendi) _sdk.UnblockEcrKeys(); } catch { }
+            try { _sdk.CloseAll(); } catch { }
+            _bagli = false;
+            Durum.O.Guncelle(d => { d.Bagli = false; d.TuslarKilitli = null; });
+        }
+
+        void DurumYaz(int ecr, int sale)
+        {
+            Durum.O.Guncelle(d => { d.EcrState = ecr; d.SaleState = ecr == Ecr.Sale ? sale : -1; });
+        }
+
+        /// <summary>Boştayken düzenli bağlantı kontrolü (her 30 sn; kılavuz: dakikada bir yeterli).</summary>
+        public void BaglantiKontrol()
+        {
+            if (_c == null) return;
+            if (!_bagli) { Baglan(TimeSpan.FromSeconds(1)); return; }
+            if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < 30) return;
+            _sonKontrol = DateTime.UtcNow;
+            int ecr, sale;
+            int e = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
+            if (e == Hata.Yok)
+            {
+                DurumYaz(ecr, sale);
+                TusPolitikasi(ecr);
+                TusDurumuOku();
+                if ((DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 10 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
+                return;
+            }
+            if (Hata.BaglantiMi(e))
+            {
+                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → Close + Initialize");
+                try { _sdk.Close(); } catch { }
+                _bagli = false;
+                Baglan(TimeSpan.FromSeconds(2));
+            }
+            else Durum.O.Hata(HataMetni("Durum sorgusu", e));
+        }
+
+        // ------------------------------------------------------------ vendor internalCheck* portları
+
+        /// <summary>internalCheckEcrStatus: EcrState; bağlantı hatası ya da Initialization durumunda reconnect.</summary>
+        public int EcrDurum(out int ecr)
+        {
+            int e = _sdk.EcrState(T, out ecr);
+            if (e == Hata.Yok && ecr != Ecr.Initialization) { _sonKontrol = DateTime.UtcNow; GuncelleEcr(ecr); return e; }
+            if (Hata.BaglantiMi(e) || (e == Hata.Yok && ecr == Ecr.Initialization))
+            {
+                if (YenidenBaglan(TimeSpan.FromSeconds(30)))
+                {
+                    e = _sdk.EcrState(T, out ecr);
+                    if (e == Hata.Yok) GuncelleEcr(ecr);
+                }
+                else if (e == Hata.Yok) e = Hata.Baglanti;
+            }
+            return e;
+        }
+
+        /// <summary>EcrSaleState (tek çağrıda iki durum) + reconnect. Satış dışında sale anlamsızdır.</summary>
+        public int EcrSatisDurum(out int ecr, out int sale)
+        {
+            int e = _sdk.EcrSaleState(T, out ecr, out sale);
+            if (Hata.BaglantiMi(e) || (e == Hata.Yok && ecr == Ecr.Initialization))
+            {
+                if (YenidenBaglan(TimeSpan.FromSeconds(30))) e = _sdk.EcrSaleState(T, out ecr, out sale);
+                else if (e == Hata.Yok) e = Hata.Baglanti;
+            }
+            if (e == Hata.Yok) { _sonKontrol = DateTime.UtcNow; DurumYaz(ecr, sale); TusPolitikasi(ecr); }
+            return e;
+        }
+
+        /// <summary>internalCheckSaleStatus: SaleState + o anki fişNo/zNo; bağlantı hatasında reconnect (≤10).</summary>
+        public int SatisDurum(out int sale, ref FisKimligi fis)
+        {
+            KisaToplam kt;
+            int e = _sdk.SaleState(T, out sale, out kt, ref fis);
+            int errorCount = 0;
+            while (Hata.BaglantiMi(e) && errorCount < 10)
+            {
+                if (!YenidenBaglan(TimeSpan.FromSeconds(30))) break;
+                e = _sdk.SaleState(T, out sale, out kt, ref fis);
+                errorCount++;
+            }
+            if (e == Hata.Yok) { int s = sale; Durum.O.Guncelle(d => d.SaleState = s); }
+            return e;
+        }
+
+        /// <summary>ReceiptData (ext) + vendor CheckPayment'taki tekrar denemeleri:
+        /// bağlantı hatası → reconnect; InvalidArgument / SaleNotFinished(101) → ≤10 tekrar.</summary>
+        public int FisVerisi(ref FisKimligi fis, out FisToplam toplam)
+        {
+            int e = _sdk.ReceiptData(T, ref fis, out toplam);
+            int deneme = 0;
+            while (e != Hata.Yok && deneme < 10)
+            {
+                if (Hata.BaglantiMi(e)) { if (!YenidenBaglan(TimeSpan.FromSeconds(30))) break; }
+                else if (e == Hata.InvalidArgument || e == Hata.SaleNotFinished) Thread.Sleep(e == Hata.SaleNotFinished ? 500 : 100);
+                else break;
+                e = _sdk.ReceiptData(T, ref fis, out toplam);
+                deneme++;
+            }
+            return e;
+        }
+
+        void GuncelleEcr(int ecr)
+        {
+            Durum.O.Guncelle(d => { d.EcrState = ecr; if (ecr != Ecr.Sale) d.SaleState = -1; });
+            TusPolitikasi(ecr);
+        }
+
+        // ------------------------------------------------------------ tuş kilidi
+
+        /// <summary>Cihaz tuşları kilitli tutulur (BENİ OKU: "kesinlikle tavsiye"). İnsan müdahalesi gereken
+        /// durumlarda (Z gerekli, işyeri slibi, kart iptali, hata, yemek kartı seçimi) kilit açılır,
+        /// ana menü/satışa dönünce yeniden kilitlenir.</summary>
+        public void TusPolitikasi(int ecr)
+        {
+            if (!_ayar.TusKilidi || !_bagli) return;
+            bool insanGerekli = ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
+                || ecr == Ecr.NotUsable || ecr == Ecr.SaleWithCardPaymentCanceled || ecr == Ecr.MealcardApplicationSelection;
+            try
+            {
+                if (insanGerekli && _kilitIstendi)
+                {
+                    int e = _sdk.UnblockEcrKeys();
+                    if (e == Hata.Yok) { _kilitIstendi = false; Durum.O.Guncelle(d => d.TuslarKilitli = false); Gunluk.Yaz("tuş kilidi açıldı (" + Ecr.Ad(ecr) + ")"); }
+                }
+                else if (!insanGerekli && !_kilitIstendi && ecr != Ecr.Initialization)
+                {
+                    int e = _sdk.BlockEcrKeys();
+                    if (e == Hata.Yok) { _kilitIstendi = true; Durum.O.Guncelle(d => d.TuslarKilitli = true); }
+                    else Gunluk.Yaz(HataMetni("BlockEcrKeys", e));
+                }
+            }
+            catch (Exception ex) { Gunluk.Yaz("tuş politikası: " + ex.Message); }
+        }
+
+        void TusDurumuOku()
+        {
+            int st;
+            if (_sdk.EcrKeyBlockingStatus(KontrolZamanAsimi, out st) == Hata.Yok)
+                Durum.O.Guncelle(d => d.TuslarKilitli = st != 0);
+        }
+
+        // ------------------------------------------------------------ kısımlar (KDV)
+
+        /// <summary>Cihazın 8 kısmını okur (SectionData). multiplier = KDV oranı.
+        /// Ölçek: sunucu %8 → 800 bekler. Değerler ≤ 20 ise yüzde kabul edilip ×100 yapılır (BELİRSİZ ölçek koruması).</summary>
+        public void KisimlariOku()
+        {
+            _kdvKisim.Clear();
+            var liste = new List<Dictionary<string, object>>();
+            var ham = new List<KeyValuePair<byte, uint>>();
+            var adlar = new Dictionary<byte, string>();
+            for (byte s = 1; s <= 8; s++)
+            {
+                string ad; uint kdv;
+                int e;
+                try { e = _sdk.SectionData(T, s, out ad, out kdv); }
+                catch (Exception ex) { Gunluk.Yaz("SectionData: " + ex.Message); return; }
+                if (e != Hata.Yok) { if (Hata.BaglantiMi(e)) return; continue; }
+                ham.Add(new KeyValuePair<byte, uint>(s, kdv));
+                adlar[s] = (ad ?? "").Trim();
+            }
+            bool yuzde = ham.Count > 0 && ham.TrueForAll(x => x.Value <= 20);
+            foreach (var kv in ham)
+            {
+                uint kdv = yuzde ? kv.Value * 100 : kv.Value;
+                if (!_kdvKisim.ContainsKey(kdv)) _kdvKisim[kdv] = kv.Key; // aynı KDV'de ilk kısım
+                liste.Add(new Dictionary<string, object> { { "section_no", (int)kv.Key }, { "vat_rate", (int)kdv }, { "name", adlar[kv.Key] }, { "ham", (long)kv.Value } });
+            }
+            _sonKisimOkuma = DateTime.UtcNow;
+            Durum.O.Guncelle(d => d.Kisimlar = liste);
+            Gunluk.Yaz("kısımlar okundu: " + Js.Yaz(liste));
+        }
+
+        /// <summary>KDV (800 ölçeği) → cihaz kısmı; yoksa null.</summary>
+        public byte? KdvKismi(uint kdv)
+        {
+            byte s;
+            return _kdvKisim.TryGetValue(kdv, out s) ? (byte?)s : null;
+        }
+
+        public bool KisimVar { get { return _kdvKisim.Count > 0; } }
+    }
+}
