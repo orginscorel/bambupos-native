@@ -1,6 +1,4 @@
 // HIZLI SATIŞ — pencerelerin ortak parçaları (tuş takımı, bip, düğmeler).
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,18 +8,12 @@ import '../../core/ses.dart';
 
 /// Okuma sesi: iyi = kısa onay, kötü = uyarı (web bip 1320/220 Hz).
 void hsBip(bool iyi) {
-  final win = !kIsWeb && Platform.isWindows;
   if (iyi) {
     HapticFeedback.selectionClick();
-    if (win) BildirimSesi.onay();
   } else {
     HapticFeedback.heavyImpact();
-    if (win) {
-      BildirimSesi.bip();
-    } else {
-      SystemSound.play(SystemSoundType.alert);
-    }
   }
+  if (!kIsWeb) BildirimSesi.okuma(iyi);
 }
 
 /// Metne tuş takımından bir tuş uygular (web tus(): 'sil', tek virgül, uzunluk sınırı).
