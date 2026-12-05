@@ -432,7 +432,7 @@ class _ParcaliState extends State<_Parcali> {
         hsCip(label: const Text('Kalanın tamamı'), onPressed: _kalan == 0 ? null : () => setState(() => _tutar(hsTutarYaz(_kalan)))),
         for (final n in const [2, 3, 4])
           hsCip(
-            label: Text(n == 2 ? '½' : (n == 3 ? '⅓' : '¼')),
+            label: Text('1/$n'),
             onPressed: _kalan == 0 ? null : () => setState(() => _tutar(hsTutarYaz((_kalan / n).ceil()))),
           ),
       ]),
