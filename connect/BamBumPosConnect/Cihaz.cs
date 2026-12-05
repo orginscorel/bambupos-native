@@ -115,7 +115,7 @@ namespace BamBumPos.Connect
             }
             TusPolitikasi(ecr);
             Durum.O.Guncelle(d => { d.Bagli = true; if (se == Hata.Yok) d.SonHata = null; d.Asama = null; });
-            if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 2) KisimlariOku();
+            if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30) KisimlariOku();
         }
 
         /// <summary>ExtTest reconnect(): Initialize döngüsü (≤10 bağlantı hatası); olmazsa Close()+Initialize (kılavuz).</summary>
@@ -164,7 +164,7 @@ namespace BamBumPos.Connect
                 DurumYaz(ecr, sale);
                 TusPolitikasi(ecr);
                 TusDurumuOku();
-                if ((DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 2 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
+                if ((DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
                 return;
             }
             if (Hata.BaglantiMi(e))
