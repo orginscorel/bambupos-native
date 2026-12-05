@@ -136,10 +136,12 @@ void main() {
       for (final k in ['1', ',', '2', '5', '0']) {
         await t.tap(find.text(k).last);
       }
-      await t.tap(find.text('Kese kağıdı (küçük)'));
+      await t.tap(find.textContaining('Dara:'));
+      await t.pump();
+      await t.tap(find.textContaining('Kese kağıdı (küçük)'));
       await t.pump();
       await _yaz(t, 'b1-$ad-tarti-2');
-      await t.tap(find.text('Sepete ekle (Enter)'));
+      await t.tap(find.text('Sepete ekle'));
       await t.pumpAndSettle();
       expect(sonuc?.gram, 1245);
     });
@@ -152,12 +154,12 @@ void main() {
           .then((v) => sonuc = v);
       await t.pumpAndSettle();
       await _yaz(t, 'b1-$ad-tarti-kuru');
-      await t.tap(find.text('Tutarla (₺)'));
+      await t.tap(find.textContaining('Tutarla sat'));
       await t.pump();
       await t.enterText(find.byType(TextField), '50');
       await t.pump();
       await _yaz(t, 'b1-$ad-tarti-kuru-tl');
-      await t.tap(find.text('Sepete ekle (Enter)'));
+      await t.tap(find.text('Sepete ekle'));
       await t.pumpAndSettle();
       expect(sonuc?.tutar, 5000);
     });
