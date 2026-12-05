@@ -1262,7 +1262,7 @@ void main() {
         if (ad == 'genis') {
           await t.sendKeyEvent(LogicalKeyboardKey.escape);
           await _bekle(t);
-          await t.tap(find.text('Nakit').first);
+          await t.tap(find.text('NAKİT').first);
           await _bekle(t);
           await _yaz(t, '15-hizli-nakit-$ad');
         }
