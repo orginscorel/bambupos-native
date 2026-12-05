@@ -165,12 +165,22 @@ class MaliCihaz extends ChangeNotifier {
     try {
       final taban = _api.tabanUrl.replaceAll(RegExp(r'/+$'), '');
       // Connect tek kopya çalışır (adlı mutex); ikinci başlatma kendiliğinden çıkar.
-      await Process.start(
+      final p = await Process.start(
         _exe.path,
         ['--server', taban, '--token', _jeton, '--data-dir', _klasor.path],
         workingDirectory: _klasor.path,
-        mode: ProcessStartMode.detached,
+        mode: ProcessStartMode.detachedWithStdio,
       );
+      // Hemen kapanırsa (eksik .NET / hatalı ayar) nedeni ekranda görünsün.
+      final cikti = StringBuffer();
+      p.stdout.transform(const SystemEncoding().decoder).listen(cikti.write, onError: (_) {});
+      p.stderr.transform(const SystemEncoding().decoder).listen(cikti.write, onError: (_) {});
+      unawaited(p.exitCode.timeout(const Duration(seconds: 20), onTimeout: () => -999).then((kod) {
+        if (kod == -999 || kod == 4) return; // çalışıyor / zaten çalışan kopya var
+        hata = 'BamBumPOS Connect kapandı (kod $kod)${cikti.isEmpty ? '' : ': ${cikti.toString().trim()}'}';
+        notifyListeners();
+      }));
+      hata = null;
     } catch (e) {
       hata = 'BamBumPOS Connect başlatılamadı: $e';
     }
@@ -187,6 +197,9 @@ class MaliCihaz extends ChangeNotifier {
     if (hata != null) return hata!;
     if (!_taze) return 'BamBumPOS Connect başlatılıyor…';
     if (son['sdk'] != true) return '${son['son_hata'] ?? 'İnPOS sürücüsü yüklenemedi'}';
+    if ('${son['cihaz_seri'] ?? ''}'.length != 12) {
+      return 'Cihaz sicil numarası girilmemiş — Entegrasyonlar › POS › İnPOS › ECR seri no';
+    }
     if (son['bagli'] != true) return 'Cihaza bağlanılamadı — eşleştirme yapıldı mı, cihaz açık mı?';
     final ecr = son['ecr_state'];
     final ad = ecr is Map ? '${ecr['ad'] ?? ecr['name'] ?? ''}' : '';
@@ -198,17 +211,29 @@ class MaliCihaz extends ChangeNotifier {
     final exe = File('${_klasor.path}\\esleme\\inposgmp3.exe');
     if (!await exe.exists()) {
       await _hazirla();
-      if (!await exe.exists()) return 'Eşleme aracı indirilemedi';
+      if (!await exe.exists()) return _bildir('Eşleme aracı indirilemedi');
     }
     // Eşleme sırasında port Connect'te açık kalmasın.
     await _durdur();
     _sonBaslatma = DateTime.now().add(const Duration(minutes: 5));
     try {
-      await Process.start(exe.path, const [], workingDirectory: exe.parent.path, mode: ProcessStartMode.detached);
-      return null;
+      final p = await Process.start(exe.path, const [], workingDirectory: exe.parent.path, mode: ProcessStartMode.detachedWithStdio);
+      final kod = await p.exitCode.timeout(const Duration(seconds: 6), onTimeout: () => -999);
+      if (kod == -999) return null; // pencere açık
+      // 0xC0000135 = -1073741515: DLL bulunamadı (çoğunlukla Visual C++ 2010 x86 eksik).
+      return _bildir(kod == -1073741515 || kod == 3221225781
+          ? 'Eşleme aracı açılamadı: Microsoft Visual C++ 2010 x86 paketi kurulu değil'
+          : 'Eşleme aracı hemen kapandı (kod $kod)');
     } catch (e) {
-      return 'Eşleme aracı açılamadı: $e';
+      return _bildir('Eşleme aracı açılamadı: $e');
     }
+  }
+
+  String _bildir(String m) {
+    hata = m;
+    durum = m;
+    notifyListeners();
+    return m;
   }
 
   /// Eşleme bitince Connect'i hemen yeniden başlatır.
