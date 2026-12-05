@@ -1452,11 +1452,14 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   }
 
   /// Web .hs-mobil-bar: birincil renkte yüzen çubuk "Sepet · N   ₺toplam".
-  Widget _mobilCubuk() => Material(
+  Widget _mobilCubuk() => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, spreadRadius: -12, offset: Offset(0, 12))],
+        ),
+        child: Material(
         color: Renk.marka,
         borderRadius: BorderRadius.circular(14),
-        elevation: 10,
-        shadowColor: const Color(0x80000000),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: _sepetCekmecesi,
@@ -1474,6 +1477,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             ),
           ),
         ),
+      ),
       );
 
   /// Web: dar ekranda sepet tam ekran açılır (.hs-sag.acik), sağ üstte × ile kapanır.
@@ -1639,7 +1643,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-      decoration: BoxDecoration(color: vurgu ? Renk.markaAcik : Colors.transparent, border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      decoration: BoxDecoration(color: vurgu ? Renk.markaAcik : Renk.markaAcik.withValues(alpha: 0), border: Border(bottom: BorderSide(color: Renk.cizgi))),
       child: Row(children: [
         SizedBox(width: 18, child: Text('${i + 1}', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.soluk))),
         const SizedBox(width: 10),
