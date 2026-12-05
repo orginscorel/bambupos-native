@@ -1191,7 +1191,20 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     );
   }
 
-  /// Web üst sıra: Menü · arama · Okuyucu · Terazi · Ürünler · Son satışlar · Müşteri ekranı · Kilitle.
+  PopupMenuItem<String> _menuOge(String k, IconData i, String b, String a) => PopupMenuItem<String>(
+        value: k,
+        height: 52,
+        child: Row(children: [
+          Icon(i, size: 18, color: Renk.yazi),
+          const SizedBox(width: 12),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(b, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi)),
+            Text(a, style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+          ]),
+        ]),
+      );
+
+  /// Web üst sıra v6: Menü · arama · Okuyucu · Terazi · Son satışlar · Diğer ⋯ · Kilitle.
   Widget _ustSira(double w) {
     final yazili = w >= 1536;
     final duzenYetki = _ayar.urunEkle || _ayar.urunDuzenle;
@@ -1227,38 +1240,49 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         ),
       ]);
     }
+    // v6 (web ile aynı): seyrek araçlar "Diğer" menüsünde; yazılı düğmeler.
+    final yz = w >= 1280;
     final dugmeler = <Widget>[
       _okuyucuBtn(w),
       if (_ayar.terazi) _teraziBtn(yazili),
-      if (duzenYetki)
+      _ustBtn(ikon: const Icon(Icons.history_rounded), ipucu: 'Son satışlar — iade, fiş tekrar (F9)', etiket: yz ? 'Son satışlar' : null, bas: _sonSatislar),
+      if (_duzenle)
         _ustBtn(
-          ikon: Icon(_duzenle ? Icons.check_rounded : Icons.edit_outlined),
-          ipucu: _duzenle ? 'Düzenlemeyi bitir' : 'Ürün ekle / düzenle',
-          etiket: yazili ? (_duzenle ? 'Bitti' : 'Ürünler') : null,
-          zemin: _duzenle ? Renk.marka : null,
-          kenar: _duzenle ? Renk.marka : null,
-          renk: _duzenle ? Colors.white : null,
-          bas: () => setState(() => _duzenle = !_duzenle),
+          ikon: const Icon(Icons.check_rounded),
+          ipucu: 'Düzenlemeyi bitir',
+          etiket: 'Bitti',
+          zemin: Renk.marka,
+          kenar: Renk.marka,
+          renk: Colors.white,
+          bas: () => setState(() => _duzenle = false),
         ),
-      _ustBtn(ikon: const Icon(Icons.history_rounded), ipucu: 'Son satışlar (F9)', etiket: yazili ? 'Son satışlar' : null, bas: _sonSatislar),
-      if (_musteri.destekli)
-        ValueListenableBuilder<bool>(
-          valueListenable: _musteri.acik,
-          builder: (_, acik, _) => _ustBtn(
-            ikon: const Icon(Icons.desktop_windows_outlined),
-            ipucu: 'Müşteri ekranı — ikinci monitörde sepeti ve toplamı gösterir (F10)',
-            etiket: yazili ? 'Müşteri ekranı' : null,
-            zemin: acik ? Renk.markaAcik : null,
-            kenar: acik ? Renk.marka : null,
-            renk: acik ? Renk.marka : null,
-            bas: _musteriDegistir,
-          ),
-        ),
+      PopupMenuButton<String>(
+        tooltip: 'Diğer araçlar',
+        position: PopupMenuPosition.under,
+        offset: const Offset(0, 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        onSelected: (k) => switch (k) {
+          'urun' => setState(() => _duzenle = !_duzenle),
+          'yeni' => _urunFormu(null),
+          'ekran' => _musteriDegistir(),
+          'terazi' => _teraziAc(),
+          'okuyucu' => _okuyucuAc(),
+          _ => null,
+        },
+        itemBuilder: (_) => [
+          if (duzenYetki) _menuOge('urun', Icons.edit_outlined, _duzenle ? 'Düzenlemeyi bitir' : 'Ürün ekle / düzenle', 'Fiyat, barkod, stok'),
+          if (_ayar.urunEkle) _menuOge('yeni', Icons.add_rounded, 'Yeni ürün', 'Hızlıca ürün tanımla'),
+          if (_musteri.destekli) _menuOge('ekran', Icons.desktop_windows_outlined, 'Müşteri ekranı', 'İkinci ekranda sepet · F10'),
+          if (_ayar.terazi) _menuOge('terazi', Icons.balance_rounded, 'Terazi bağlantısı', _terazi.bagli ? 'Bağlı' : 'Bağlı değil'),
+          _menuOge('okuyucu', Icons.qr_code_scanner_rounded, 'Barkod okuyucu testi', 'Okuyucu çalışıyor mu?'),
+        ],
+        child: IgnorePointer(child: _ustBtn(ikon: const Icon(Icons.more_horiz_rounded), ipucu: 'Diğer araçlar', etiket: yz ? 'Diğer' : null)),
+      ),
       if (kilit)
         _ustBtn(
           ikon: const Icon(Icons.lock_outline_rounded),
           ipucu: 'Ekranı kilitle — geri dönmek için PIN gerekir',
-          etiket: yazili ? 'Kilitle' : null,
+          etiket: yz ? 'Kilitle' : null,
           zemin: Renk.hataZemin,
           kenar: Renk.hata.withValues(alpha: .35),
           renk: Renk.hata,
@@ -1967,11 +1991,64 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           ),
         );
 
-    final odemeler = <Widget>[
-      if (_nakitVar) _odeBtn('Nakit', Icons.payments_outlined, bos ? null : () => eylem(() => _ode('cash')), kbd: 'F1', tur: 'nakit', kbdGoster: kbdGoster),
-      if (kartK != null) _odeBtn('Kredi kartı', Icons.credit_card_rounded, bos ? null : () => eylem(() => _ode(kartK)), kbd: 'F2', tur: 'kart', kbdGoster: kbdGoster),
-      if (_ayar.veresiye) _odeBtn('Veresiye', Icons.person_outline_rounded, bos ? null : () => eylem(_veresiye), kbdGoster: kbdGoster),
-      if (_ayar.yontemler.length > 1) _odeBtn('Parçalı', Icons.call_split_rounded, bos ? null : () => eylem(_parcali), kbd: 'F4', kbdGoster: kbdGoster),
+    // ÖDEME v6: iki büyük düğme (NAKİT / KART); Veresiye · Parçalı · Diğer ▾.
+    Widget buyukOde(String e, IconData ik, Color zemin, VoidCallback? bas, String kbd) => Opacity(
+          opacity: bas == null ? .45 : 1,
+          child: Material(
+            color: zemin,
+            elevation: bas == null ? 0 : 3,
+            shadowColor: const Color(0x59101828),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: bas,
+              child: SizedBox(
+                height: 64,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(ik, size: 22, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Text(e, style: const TextStyle(fontSize: 19, letterSpacing: .6, fontWeight: FontWeight.w800, color: Colors.white)),
+                  if (kbdGoster) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(color: const Color(0x26000000), borderRadius: BorderRadius.circular(5)),
+                      child: Text(kbd, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        );
+    final anaOde = <Widget>[
+      if (_nakitVar) buyukOde('NAKİT', Icons.payments_outlined, Renk.basari, bos ? null : () => eylem(() => _ode('cash')), 'F1'),
+      if (kartK != null) buyukOde('KART', Icons.credit_card_rounded, Renk.marka, bos ? null : () => eylem(() => _ode(kartK)), 'F2'),
+    ];
+    final altOde = <Widget>[
+      if (_ayar.veresiye) _odeBtn('Veresiye', Icons.person_outline_rounded, bos ? null : () => eylem(_veresiye), kucuk: true, kbdGoster: false),
+      if (_ayar.yontemler.length > 1) _odeBtn('Parçalı', Icons.call_split_rounded, bos ? null : () => eylem(_parcali), kbd: 'F4', kucuk: true, kbdGoster: kbdGoster),
+      if (diger.isNotEmpty)
+        PopupMenuButton<String>(
+          tooltip: 'Diğer ödeme yöntemleri',
+          enabled: !bos,
+          position: PopupMenuPosition.over,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          onSelected: (k) => eylem(() => _ode(k)),
+          itemBuilder: (_) => [
+            for (final y in diger)
+              PopupMenuItem<String>(
+                value: y.k,
+                height: 46,
+                child: Row(children: [
+                  Icon(hsYontemIkon(y.k), size: 18, color: Renk.yazi),
+                  const SizedBox(width: 12),
+                  Text(y.ad, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                ]),
+              ),
+          ],
+          child: IgnorePointer(child: _odeBtn('Diğer', Icons.more_horiz_rounded, bos ? null : () {}, kucuk: true, kbdGoster: false)),
+        ),
     ];
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2085,8 +2162,11 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(14)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text('Toplam', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.yazi)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('Toplam', style: TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                if (s.satirlar.isNotEmpty) Text('${s.adet} ürün', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Renk.ikinci)),
+              ]),
               const SizedBox(width: 12),
               Expanded(
                 child: FittedBox(
@@ -2103,31 +2183,18 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               ),
             ]),
           ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < odemeler.length; i += 2) ...[
-            if (i > 0) const SizedBox(height: 8),
+          if (anaOde.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: odemeler[i]),
-              const SizedBox(width: 8),
-              Expanded(child: i + 1 < odemeler.length ? odemeler[i + 1] : const SizedBox.shrink()),
+              for (final (i, w) in anaOde.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)],
             ]),
           ],
-          // Diğer yöntemler: flex 1 1 33% + nowrap — dar panelde (yazı sığmazsa) satırda 2.
-          if (diger.isNotEmpty)
-            LayoutBuilder(builder: (_, c) {
-              final n = (c.maxWidth - 16) / 3 >= 125 ? 3 : 2;
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < diger.length; i += n) ...[
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    for (var j = i; j < math.min(i + n, diger.length); j++) ...[
-                      if (j > i) const SizedBox(width: 8),
-                      Expanded(child: _odeBtn(diger[j].ad, hsYontemIkon(diger[j].k), bos ? null : () => eylem(() => _ode(diger[j].k)), kucuk: true, kbdGoster: kbdGoster)),
-                    ],
-                  ]),
-                ],
-              ]);
-            }),
+          if (altOde.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final (i, w) in altOde.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)],
+            ]),
+          ],
         ]),
       ),
     ]);
