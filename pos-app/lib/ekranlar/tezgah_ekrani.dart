@@ -20,6 +20,7 @@ import '../core/ses.dart';
 import '../core/durum.dart';
 import '../core/katalog_deposu.dart';
 import '../core/modeller.dart';
+import 'mali_bekleme.dart';
 import 'ortak.dart';
 
 /// KAFE TEZGÂHI (web Panel/Tezgah/Index.vue) — yalnız işletme türü
@@ -952,41 +953,23 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
   }
 
-  /// Web maliBekle ile aynı: ~90 sn /payments/{id}/query yoklaması.
+  /// Mali cihaz bekleme penceresi (bekleniyor → başarılı / hata). Red → sipariş iptal, sepet kalır.
   Future<bool> _maliBekle(int siparisId, List<int> idler) async {
-    final kalan = [...idler];
-    final bitis = DateTime.now().add(const Duration(seconds: 90));
-    if (mounted) setState(() => _maliMesaj = 'Mali cihazda ödeme bekleniyor…');
-    try {
-      while (kalan.isNotEmpty && DateTime.now().isBefore(bitis)) {
-        await Future<void>.delayed(const Duration(milliseconds: 2500));
-        for (final id in [...kalan]) {
-          try {
-            final r = (await _api.post('/api/v1/payments/$id/query', const {}) as Map).cast<String, dynamic>();
-            final st = '${((r['payment'] as Map?) ?? const {})['status'] ?? ''}';
-            if (st == 'succeeded') {
-              kalan.remove(id);
-            } else if (st == 'failed' || st == 'cancelled') {
-              try {
-                await _api.post('/api/v1/tezgah/$siparisId/mali-iptal', const {});
-              } on ApiHata catch (_) {}
-              final m = '${((r['provider_result'] as Map?) ?? const {})['message'] ?? 'Mali cihaz işlemi reddetti'}';
-              if (mounted) context.bildir2('Ödeme alınamadı', '$m. Sipariş iptal edildi, sepet duruyor.', hata: true);
-              unawaited(_siparisYukle());
-              return false;
-            }
-          } on ApiHata catch (_) {
-            // geçici hata → beklemeye devam
-          }
-        }
-      }
-      if (kalan.isNotEmpty && mounted) {
-        context.bildir2('Mali cihaz yanıtı gecikti', 'Sipariş barista ekranında; ödemeyi Kasa › Sorgula ile kontrol edin.', hata: true);
-      }
-      return true;
-    } finally {
-      if (mounted) setState(() => _maliMesaj = null);
+    final r = await maliBeklemeAc(context, odemeIdleri: idler, yokla: (id) async {
+      final q = (await _api.post('/api/v1/payments/$id/query', const {}) as Map).cast<String, dynamic>();
+      return (
+        durum: '${((q['payment'] as Map?) ?? const {})['status'] ?? ''}',
+        mesaj: ((q['provider_result'] as Map?) ?? const {})['message']?.toString(),
+      );
+    });
+    if (r.sonuc == MaliSonuc.red) {
+      try {
+        await _api.post('/api/v1/tezgah/$siparisId/mali-iptal', const {});
+      } on ApiHata catch (_) {}
+      unawaited(_siparisYukle());
+      return false;
     }
+    return true;
   }
 
   /* ───────── çizim — web Panel/Tezgah/Index.vue (toparlı görünüm 2026-11-15) birebir ─────────
