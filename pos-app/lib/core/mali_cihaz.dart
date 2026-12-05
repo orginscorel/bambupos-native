@@ -165,21 +165,19 @@ class MaliCihaz extends ChangeNotifier {
     try {
       final taban = _api.tabanUrl.replaceAll(RegExp(r'/+$'), '');
       // Connect tek kopya çalışır (adlı mutex); ikinci başlatma kendiliğinden çıkar.
-      final p = await Process.start(
+      await Process.start(
         _exe.path,
         ['--server', taban, '--token', _jeton, '--data-dir', _klasor.path],
         workingDirectory: _klasor.path,
-        mode: ProcessStartMode.detachedWithStdio,
+        mode: ProcessStartMode.detached,
       );
-      // Hemen kapanırsa (eksik .NET / hatalı ayar) nedeni ekranda görünsün.
-      final cikti = StringBuffer();
-      p.stdout.transform(const SystemEncoding().decoder).listen(cikti.write, onError: (_) {});
-      p.stderr.transform(const SystemEncoding().decoder).listen(cikti.write, onError: (_) {});
-      unawaited(p.exitCode.timeout(const Duration(seconds: 20), onTimeout: () => -999).then((kod) {
-        if (kod == -999 || kod == 4) return; // çalışıyor / zaten çalışan kopya var
-        hata = 'BamBumPOS Connect kapandı (kod $kod)${cikti.isEmpty ? '' : ': ${cikti.toString().trim()}'}';
+      // Ayrık süreçte çıkış kodu okunamaz: 15 sn sonra durum.json hâlâ yoksa/eskiyse
+      // Connect kapanmıştır → günlüğün son satırı ekranda görünsün.
+      Timer(const Duration(seconds: 15), () async {
+        if (_kapandi || _taze) return;
+        hata = await _sonGunlukSatiri() ?? 'BamBumPOS Connect açılıp kapandı (.NET Framework 4.8 kurulu mu?)';
         notifyListeners();
-      }));
+      });
       hata = null;
     } catch (e) {
       hata = 'BamBumPOS Connect başlatılamadı: $e';
@@ -215,17 +213,23 @@ class MaliCihaz extends ChangeNotifier {
     }
     // Eşleme sırasında port Connect'te açık kalmasın.
     await _durdur();
-    _sonBaslatma = DateTime.now().add(const Duration(minutes: 5));
+    _sonBaslatma = DateTime.now().add(const Duration(seconds: 50));
     try {
-      final p = await Process.start(exe.path, const [], workingDirectory: exe.parent.path, mode: ProcessStartMode.detachedWithStdio);
-      final kod = await p.exitCode.timeout(const Duration(seconds: 6), onTimeout: () => -999);
-      if (kod == -999) return null; // pencere açık
-      // 0xC0000135 = -1073741515: DLL bulunamadı (çoğunlukla Visual C++ 2010 x86 eksik).
-      return _bildir(kod == -1073741515 || kod == 3221225781
-          ? 'Eşleme aracı açılamadı: Microsoft Visual C++ 2010 x86 paketi kurulu değil'
-          : 'Eşleme aracı hemen kapandı (kod $kod)');
+      await Process.start(exe.path, const [], workingDirectory: exe.parent.path, mode: ProcessStartMode.detached);
+      return null;
     } catch (e) {
       return _bildir('Eşleme aracı açılamadı: $e');
+    }
+  }
+
+  Future<String?> _sonGunlukSatiri() async {
+    try {
+      final f = File('${_klasor.path}\\connect.log');
+      if (!await f.exists()) return null;
+      final satirlar = (await f.readAsLines()).where((l) => l.trim().isNotEmpty).toList();
+      return satirlar.isEmpty ? null : 'Connect: ${satirlar.last.trim()}';
+    } catch (_) {
+      return null;
     }
   }
 
