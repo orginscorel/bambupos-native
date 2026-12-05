@@ -80,22 +80,23 @@ void main() {
 
   group('teraziSatirCoz (useTerazi.ts)', () {
     test('birimli ve sabitlik', () {
-      expect(teraziSatirCoz('ST,GS,+  1.250kg'), (gram: 1250, sabit: true));
-      expect(teraziSatirCoz('US,GS,+  0.845 kg'), (gram: 845, sabit: false));
-      expect(teraziSatirCoz('MOTION 1,5 kg'), (gram: 1500, sabit: false));
-      expect(teraziSatirCoz('STABLE 750 g'), (gram: 750, sabit: true));
+      expect(teraziSatirCoz('ST,GS,+  1.250kg'), (gram: 1250, sabit: true, net: false));
+      expect(teraziSatirCoz('US,GS,+  0.845 kg'), (gram: 845, sabit: false, net: false));
+      expect(teraziSatirCoz('ST,NT,+  0.742kg'), (gram: 742, sabit: true, net: true));
+      expect(teraziSatirCoz('MOTION 1,5 kg'), (gram: 1500, sabit: false, net: null));
+      expect(teraziSatirCoz('STABLE 750 g'), (gram: 750, sabit: true, net: null));
     });
     test('birimsiz sayı: ondalık noktasızsa /10^ondalık', () {
-      expect(teraziSatirCoz('01250'), (gram: 1250, sabit: null));
-      expect(teraziSatirCoz('01250', 2), (gram: 12500, sabit: null));
-      expect(teraziSatirCoz('W 0.500'), (gram: 500, sabit: null));
+      expect(teraziSatirCoz('01250'), (gram: 1250, sabit: null, net: null));
+      expect(teraziSatirCoz('01250', 2), (gram: 12500, sabit: null, net: null));
+      expect(teraziSatirCoz('W 0.500'), (gram: 500, sabit: null, net: null));
     });
     test('birimli sayı öncelikli, yoksa son sayı', () {
-      expect(teraziSatirCoz('N 12 1.100kg 99'), (gram: 1100, sabit: null));
-      expect(teraziSatirCoz('12 0.300'), (gram: 300, sabit: null));
+      expect(teraziSatirCoz('N 12 1.100kg 99'), (gram: 1100, sabit: null, net: null));
+      expect(teraziSatirCoz('12 0.300'), (gram: 300, sabit: null, net: null));
     });
     test('eksi, lb, hata, boş', () {
-      expect(teraziSatirCoz('-0.020kg'), (gram: 0, sabit: null));
+      expect(teraziSatirCoz('-0.020kg'), (gram: 0, sabit: null, net: null));
       expect(teraziSatirCoz('1.5 lb'), isNull);
       expect(teraziSatirCoz('OL'), isNull);
       expect(teraziSatirCoz('ERR 1.2kg'), isNull);
@@ -103,7 +104,7 @@ void main() {
       expect(teraziSatirCoz('ABC'), isNull);
     });
     test('kontrol karakterleri boşluk sayılır', () {
-      expect(teraziSatirCoz('\x02ST\x0001.234kg\x03'), (gram: 1234, sabit: true));
+      expect(teraziSatirCoz('\x02ST\x0001.234kg\x03'), (gram: 1234, sabit: true, net: null));
     });
     test('okuyucu: art arda 3 aynı okuma = sabit', () {
       final t = HsTeraziOkuyucu();
