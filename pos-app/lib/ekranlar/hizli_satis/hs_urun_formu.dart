@@ -5,18 +5,18 @@
 //  - Reyon: listeden seç ya da yeni yaz (yoksa açılır).
 //  - Barkod alanına okuyucuyla okutulabilir (Enter formu göndermez).
 import 'dart:io' show Platform;
-import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../app/tema.dart';
 import '../../core/api.dart';
 import '../../core/bicim.dart';
-import '../tezgah_pencereleri.dart' show tezgahPencere;
-import '../urun_gorseli.dart';
 import 'hs_api.dart';
+import 'hs_form.dart';
+import 'hs_gorsel.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
 
@@ -29,11 +29,11 @@ Future<HsUrun?> hsUrunFormu(
   required List<({int id, String ad})> reyonlar,
   int? varsayilanKat,
   required bool fiyatYetki,
-}) => tezgahPencere<HsUrun>(
+}) => hsPencere<HsUrun>(
   context,
   baslik: urun == null ? 'Yeni ürün' : 'Ürünü düzenle',
-  altBaslik: urun?.ad,
-  genislik: 760,
+  genislik: HsBoy.xl,
+  ust: true,
   govde: (_) => _UrunFormu(api: api, urun: urun, barkod: barkod, reyonlar: reyonlar, varsayilanKat: varsayilanKat, fiyatYetki: fiyatYetki),
 );
 
@@ -207,134 +207,160 @@ class _UrunFormuState extends State<_UrunFormu> {
     }
   }
 
-  /* ───────── çizim ───────── */
+  /* ───────── çizim (web .uf-*) ───────── */
 
-  Widget _ipucu(String t, {Color? renk}) => Padding(
-    padding: const EdgeInsets.only(top: 4),
+  Widget _ipucu(String t, {Color? renk, bool kalin = false}) => Padding(
+    padding: const EdgeInsets.only(top: 6),
     child: Text(
       t,
-      style: TextStyle(fontSize: 12, color: renk ?? Renk.soluk, fontWeight: renk == null ? FontWeight.w400 : FontWeight.w600),
+      style: TextStyle(fontSize: 12, height: 1.35, color: renk ?? Renk.ikinci, fontWeight: kalin ? FontWeight.w700 : FontWeight.w400),
     ),
   );
 
-  Widget _hata(String k) => _hatalar[k] == null ? const SizedBox.shrink() : _ipucu(_hatalar[k]!, renk: Renk.hata);
+  Widget _hata(String k) => _hatalar[k] == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_hatalar[k]!, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Renk.hata)),
+        );
 
-  Widget _alan(String etiket, Widget icerik, {List<Widget> alt = const []}) => Column(
+  Widget _alan(String etiket, Widget icerik, {String? ek, bool zorunlu = false, List<Widget> alt = const []}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        etiket,
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.ikinci),
-      ),
-      const SizedBox(height: 5),
-      icerik,
-      ...alt,
-    ],
+    children: [hsAlanBasligi(etiket, ek: ek, zorunlu: zorunlu), icerik, ...alt],
   );
 
-  InputDecoration _dek({String? ipucu, String? sonEk, Widget? sonIkon}) =>
-      InputDecoration(isDense: true, hintText: ipucu, suffixText: sonEk, suffixIcon: sonIkon, counterText: '', border: const OutlineInputBorder());
+  Widget _ek(String t) => Padding(
+    padding: const EdgeInsets.only(right: 14, left: 4),
+    child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.ikinci)),
+  );
+
+  /// Sayı kutusu (.uf-sayi): sağa yaslı 18/w700 + sağda birim.
+  Widget _sayiKutusu(TextEditingController c, String birim, {bool etkin = true, String ipucu = '0,00'}) => hsGiris(
+    c,
+    yukseklik: 48,
+    yaziBoyu: 18,
+    kalinlik: FontWeight.w700,
+    hiza: TextAlign.right,
+    ipucu: ipucu,
+    etkin: etkin,
+    tur: const TextInputType.numberWithOptions(decimal: true),
+    sonEk: _ek(birim),
+    degis: (_) => setState(() {}),
+  );
+
+  /// Web <select class="uf-in">.
+  Widget _secim(String deger, Map<String, String> secenekler, ValueChanged<String> degis) => Container(
+    height: 48,
+    padding: const EdgeInsets.only(left: 14, right: 10),
+    decoration: BoxDecoration(
+      color: Renk.yuzey,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Renk.cizgi),
+    ),
+    child: DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        value: secenekler.containsKey(deger) ? deger : secenekler.keys.first,
+        isExpanded: true,
+        icon: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Renk.yazi),
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 15, color: Renk.yazi),
+        items: [for (final e in secenekler.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+        onChanged: (v) => setState(() => degis(v ?? secenekler.keys.first)),
+      ),
+    ),
+  );
 
   Widget _sekilDugmesi(bool tartili, IconData ikon, String ad, String alt) {
     final sec = _tartili == tartili;
     return Expanded(
-      child: Material(
-        color: sec ? Renk.markaAcik : Renk.yuzey,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: sec ? Renk.marka : Renk.cizgi, width: sec ? 1.6 : 1),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => setState(() => _tartili = tartili),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-            child: Column(
-              children: [
-                Icon(ikon, size: 20, color: sec ? Renk.marka : Renk.ikinci),
-                const SizedBox(height: 3),
-                Text(
-                  ad,
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: sec ? Renk.marka : Renk.yazi),
-                ),
-                Text(
-                  alt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: Renk.soluk),
-                ),
-              ],
+      child: hsSecim(
+        secili: sec,
+        kose: 12,
+        bas: () => setState(() => _tartili = tartili),
+        dolgu: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        child: Column(
+          children: [
+            Icon(ikon, size: 20, color: sec ? Renk.marka : Renk.ikinci),
+            const SizedBox(height: 2),
+            Text(ad, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi)),
+            Text(
+              alt,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: sec ? Renk.marka : Renk.ikinci),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _gorselBolumu() {
-    Widget kucukDugme(IconData i, String t, VoidCallback b, {bool sil = false}) => OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        foregroundColor: sil ? Renk.hata : null,
-        visualDensity: VisualDensity.compact,
-      ),
-      onPressed: b,
-      icon: Icon(i, size: 15),
-      label: Text(t, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+  Widget _mini(IconData i, String t, VoidCallback b, {bool sil = false}) => hsKenarliDugme(
+    bas: b,
+    yukseklik: 37,
+    kose: 10,
+    renk: sil ? Renk.hata : Renk.yazi,
+    dolgu: const EdgeInsets.symmetric(horizontal: 10),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(i, size: 15),
+        const SizedBox(width: 5),
+        Text(t, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      ],
+    ),
+  );
+
+  Widget _gorselBolumu(bool dar) {
+    final bos = !_gorselVar;
+    Widget foto = _yeniGorsel != null
+        ? Image.memory(_yeniGorsel!, fit: BoxFit.cover)
+        : _mevcutGorsel != null
+        ? hsGorselCiz(_mevcutGorsel!)
+        : Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.image_outlined, size: 34, color: Renk.soluk),
+              const SizedBox(height: 4),
+              Text('Ürün görseli', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Renk.soluk)),
+              Text('isteğe bağlı', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            ],
+          );
+    foto = ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: ColoredBox(color: Renk.zemin, child: SizedBox.expand(child: foto)),
     );
+    final cerceve = bos
+        ? HsKesikKenar(kose: 16, child: foto)
+        : DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Renk.cizgi)),
+            child: foto,
+          );
+    final dugmeler = <Widget>[
+      if (_mobil) _mini(Icons.photo_camera_outlined, 'Fotoğraf çek', () => _gorselSec(ImageSource.camera)),
+      _mini(Icons.image_outlined, 'Dosyadan seç', () => _gorselSec(ImageSource.gallery)),
+      if (_gorselVar) _mini(Icons.delete_outline_rounded, 'Kaldır', _gorseliKaldir, sil: true),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        AspectRatio(
-          aspectRatio: 1.25,
-          child: Container(
-            decoration: BoxDecoration(
-              color: Renk.ic,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Renk.cizgi),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: _yeniGorsel != null
-                ? Image.memory(_yeniGorsel!, fit: BoxFit.cover)
-                : _mevcutGorsel != null
-                ? UrunGorseli(_mevcutGorsel!)
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.image_outlined, size: 34, color: Renk.soluk),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Ürün görseli',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: Renk.ikinci),
-                      ),
-                      Text(
-                        'isteğe bağlı',
-                        style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: Renk.soluk),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        AspectRatio(aspectRatio: dar ? 16 / 9 : 1, child: cerceve),
+        const SizedBox(height: 10),
+        // web .uf-foto-d: düğmeler eşit paylaşır, "Kaldır" doğal genişlikte
+        Row(
           children: [
-            if (_mobil) kucukDugme(Icons.photo_camera_outlined, 'Fotoğraf çek', () => _gorselSec(ImageSource.camera)),
-            kucukDugme(Icons.image_outlined, 'Dosyadan seç', () => _gorselSec(ImageSource.gallery)),
-            if (_gorselVar) kucukDugme(Icons.delete_outline_rounded, 'Kaldır', _gorseliKaldir, sil: true),
+            for (var i = 0; i < dugmeler.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              if (_gorselVar && i == dugmeler.length - 1) dugmeler[i] else Expanded(child: dugmeler[i]),
+            ],
           ],
         ),
         _hata('gorsel'),
         const SizedBox(height: 14),
-        Text(
-          'Nasıl satılır?',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.ikinci),
-        ),
-        const SizedBox(height: 6),
+        hsAlanBasligi('Nasıl satılır?'),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _sekilDugmesi(false, Icons.inventory_2_outlined, 'Adet', 'barkodla, tane tane'),
             const SizedBox(width: 8),
@@ -345,138 +371,51 @@ class _UrunFormuState extends State<_UrunFormu> {
     );
   }
 
-  List<Widget> _alanlar() {
-    final kgEki = _tartili ? '₺/kg' : '₺';
-    final marj = _marj;
-    final fiyat = _fiyatMinor;
-    final alis = hsKurusOku(_alis.text) ?? 0;
-    final kdvAdlari = {'0': '%0', '1': '%1 (temel gıda)', '10': '%10', '20': '%20'};
-    return [
-      _alan(
-        'Ürün adı *',
-        TextField(
-          controller: _ad,
-          autofocus: true,
-          maxLength: 255,
-          decoration: _dek(ipucu: 'Örn. Domates, Ülker Çikolatalı Gofret 36 g'),
-          onChanged: (_) => setState(() {}),
-        ),
-        alt: [_hata('ad')],
-      ),
-      _alan(
-        _tartili ? 'Kilo fiyatı *' : 'Satış fiyatı *',
-        TextField(
-          controller: _fiyat,
-          enabled: !_fiyatKilitli,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textAlign: TextAlign.right,
-          decoration: _dek(ipucu: '0,00', sonEk: kgEki),
-          onChanged: (_) => setState(() {}),
-        ),
-        alt: [if (_fiyatKilitli) _ipucu('Fiyat değiştirme yetkiniz yok.'), _hata('fiyat')],
-      ),
-      _alan(
-        'Alış fiyatı (kâr için)',
-        TextField(
-          controller: _alis,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textAlign: TextAlign.right,
-          decoration: _dek(ipucu: '0,00', sonEk: kgEki),
-          onChanged: (_) => setState(() {}),
-        ),
-        alt: [
-          if (marj != null)
-            marj <= 0
-                ? _ipucu('Zararına satış! Satış fiyatı alışın altında', renk: Renk.hata)
-                : _ipucu(
-                    'Kâr ${para((fiyat ?? 0) - alis)}${_tartili ? '/kg' : ''} · marj %${marj.toString().replaceAll('.', ',').replaceAll(RegExp(r',0$'), '')}${marj < 8 ? ' (düşük)' : ''}',
-                    renk: marj < 8 ? Renk.uyari : Renk.basari,
-                  ),
-          _hata('alis'),
-        ],
-      ),
-      _alan(
-        'Barkod',
-        TextField(
-          controller: _barkod,
-          maxLength: 64,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.next,
-          onSubmitted: (_) {}, // okuyucunun Enter'ı formu göndermesin
-          decoration: _dek(ipucu: 'Okuyucuyla okutun ya da yazın', sonIkon: const Icon(Icons.qr_code_2_rounded, size: 18)),
-        ),
-        alt: [_hata('barkod')],
-      ),
-      if (_tartili)
-        _alan(
-          'Terazi PLU kodu',
-          TextField(
-            controller: _kod,
-            maxLength: 5,
-            keyboardType: TextInputType.number,
-            onSubmitted: (_) {},
-            decoration: _dek(ipucu: 'Örn. 101'),
-          ),
-          alt: [_ipucu('Etiketli terazide bu ürünün kodu. Terazinin bastığı etiket okutulunca ürün ve ağırlık kendiliğinden gelir.'), _hata('kod')],
-        ),
-      _alan(
-        'Reyon',
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// Web .uf-ac: içi soluk kutuda onay kutusu.
+  Widget _onayKutusu(bool deger, ValueChanged<bool> degis, String baslik, String alt) => Material(
+    color: Renk.ic,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => degis(!deger)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: _kat == '' || _kat == '__yeni' || widget.reyonlar.any((r) => '${r.id}' == _kat) ? _kat : '',
-              isExpanded: true,
-              decoration: _dek(),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('Reyonsuz')),
-                for (final r in widget.reyonlar)
-                  DropdownMenuItem(
-                    value: '${r.id}',
-                    child: Text(r.ad, overflow: TextOverflow.ellipsis),
-                  ),
-                const DropdownMenuItem(value: '__yeni', child: Text('+ Yeni reyon…')),
-              ],
-              onChanged: (v) => setState(() => _kat = v ?? ''),
-            ),
-            if (_kat == '__yeni') ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _yeniReyon,
-                maxLength: 80,
-                decoration: _dek(ipucu: 'Reyon adı (örn. Manav)'),
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                value: deger,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => setState(() => degis(v ?? false)),
               ),
-            ],
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: TextStyle(fontSize: 13.5, height: 1.35, color: Renk.ikinci),
+                  children: [
+                    TextSpan(
+                      text: baslik,
+                      style: TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi),
+                    ),
+                    TextSpan(text: ' — $alt'),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
-        alt: [_hata('kat')],
       ),
-      _alan(
-        'Eldeki stok (sayım)',
-        TextField(
-          controller: _stok,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textAlign: TextAlign.right,
-          decoration: _dek(ipucu: 'takip yok', sonEk: _tartili ? 'kg' : 'ad'),
-        ),
-        alt: [_ipucu('Saydığınız miktarı yazın; satıldıkça kendiliğinden düşer.'), _hata('stok')],
-      ),
-      _alan(
-        'KDV',
-        DropdownButtonFormField<String>(
-          initialValue: _kdv,
-          isExpanded: true,
-          decoration: _dek(),
-          items: [for (final e in kdvAdlari.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => setState(() => _kdv = v ?? '1'),
-        ),
-      ),
-    ];
-  }
+    ),
+  );
 
   Widget _ekBarkodlar() => _alan(
-    'Ek barkodlar / koli (aynı ürünün farklı barkodları)',
+    'Ek barkodlar / koli',
+    ek: '(aynı ürünün farklı barkodları)',
     Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,43 +426,59 @@ class _UrunFormuState extends State<_UrunFormu> {
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _ekler[i].barkod,
-                    maxLength: 64,
-                    keyboardType: TextInputType.number,
-                    onSubmitted: (_) {},
-                    decoration: _dek(ipucu: 'Barkod okutun'),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '×',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: Renk.ikinci),
+                  child: hsGiris(_ekler[i].barkod, yukseklik: 48, yaziBoyu: 15, ipucu: 'Barkod okutun', tur: TextInputType.number, enCok: 64, gonder: (_) {}),
                 ),
                 const SizedBox(width: 6),
                 SizedBox(
-                  width: 110,
-                  child: TextField(
-                    controller: _ekler[i].carpan,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.right,
-                    decoration: _dek(sonEk: 'adet'),
+                  width: hsDar(context) ? 120 : 150,
+                  child: hsGiris(
+                    _ekler[i].carpan,
+                    yukseklik: 48,
+                    yaziBoyu: 15,
+                    hiza: TextAlign.right,
+                    tur: TextInputType.number,
+                    bicim: [FilteringTextInputFormatter.digitsOnly],
+                    enCok: 5,
+                    onEk: Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 2),
+                      child: Text('×', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.ikinci)),
+                    ),
+                    sonEk: Padding(
+                      padding: const EdgeInsets.only(right: 10, left: 4),
+                      child: Text('adet', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Kaldır',
-                  onPressed: () => setState(() => _ekler.removeAt(i).dispose()),
-                  icon: Icon(Icons.delete_outline_rounded, size: 19, color: Renk.hata),
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Kaldır',
+                  child: hsKenarliDugme(
+                    bas: () => setState(() => _ekler.removeAt(i).dispose()),
+                    yukseklik: 48,
+                    genislik: 37,
+                    kose: 10,
+                    renk: Renk.hata,
+                    child: const Icon(Icons.delete_outline_rounded, size: 15),
+                  ),
                 ),
               ],
             ),
           ),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _ekler.add(_Ek('', 1))),
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: const Text('Barkod ekle'),
+          child: InkWell(
+            onTap: () => setState(() => _ekler.add(_Ek('', 1))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_rounded, size: 16, color: Renk.marka),
+                  const SizedBox(width: 5),
+                  Text('Barkod ekle', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.marka)),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -531,79 +486,125 @@ class _UrunFormuState extends State<_UrunFormu> {
     alt: [_ipucu('Koli barkodu için çarpanı yazın (örn. 24): okutulunca 24 adet eklenir.'), _hata('ekler')],
   );
 
-  Widget _anahtar(bool deger, ValueChanged<bool> degis, String baslik, String alt) => SwitchListTile(
-    value: deger,
-    onChanged: degis,
-    contentPadding: EdgeInsets.zero,
-    dense: true,
-    title: Text(baslik, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-    subtitle: Text(alt, style: TextStyle(fontSize: 12, color: Renk.soluk)),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final genis = MediaQuery.sizeOf(context).width >= 700;
+  /// Alanlar (web .uf-a ızgarası sırasıyla); `tam` = iki sütunu kaplar.
+  List<({Widget w, bool tam})> _alanlar() {
+    final birim = _tartili ? '₺/kg' : '₺';
+    final marj = _marj;
     final fiyat = _fiyatMinor;
-    final alanlar = _alanlar();
-    // Geniş ekranda alanlar iki sütun (ad tam satır), dar ekranda tek sütun.
-    Widget alanIzgarasi() {
-      if (!genis) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [for (final a in alanlar) Padding(padding: const EdgeInsets.only(bottom: 12), child: a)],
-        );
-      }
-      final satirlar = <Widget>[Padding(padding: const EdgeInsets.only(bottom: 12), child: alanlar.first)];
-      for (var i = 1; i < alanlar.length; i += 2) {
-        satirlar.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: alanlar[i]),
-                const SizedBox(width: 12),
-                Expanded(child: i + 1 < alanlar.length ? alanlar[i + 1] : const SizedBox.shrink()),
-              ],
-            ),
+    final alis = hsKurusOku(_alis.text) ?? 0;
+    return [
+      (
+        w: _alan(
+          'Ürün adı',
+          zorunlu: true,
+          hsGiris(_ad, yukseklik: 48, yaziBoyu: 15, odak: true, enCok: 255, ipucu: 'Örn. Domates, Ülker Çikolatalı Gofret 36 g', degis: (_) => setState(() {})),
+          alt: [_hata('ad')],
+        ),
+        tam: true,
+      ),
+      (
+        w: _alan(
+          _tartili ? 'Kilo fiyatı' : 'Satış fiyatı',
+          zorunlu: true,
+          _sayiKutusu(_fiyat, birim, etkin: !_fiyatKilitli),
+          alt: [if (_fiyatKilitli) _ipucu('Fiyat değiştirme yetkiniz yok.'), _hata('fiyat')],
+        ),
+        tam: false,
+      ),
+      (
+        w: _alan(
+          'Alış fiyatı',
+          ek: '(kâr için)',
+          _sayiKutusu(_alis, birim),
+          alt: [
+            if (marj != null)
+              marj <= 0
+                  ? _ipucu('Zararına satış! Satış fiyatı alışın altında', renk: Renk.hata, kalin: true)
+                  : _ipucu(
+                      'Kâr ${para((fiyat ?? 0) - alis)}${_tartili ? '/kg' : ''} · marj %${marj.toString().replaceAll('.', ',').replaceAll(RegExp(r',0$'), '')}${marj < 8 ? ' (düşük)' : ''}',
+                      renk: marj < 8 ? Renk.uyari : Renk.basari,
+                      kalin: true,
+                    ),
+            _hata('alis'),
+          ],
+        ),
+        tam: false,
+      ),
+      (
+        w: _alan(
+          'Barkod',
+          hsGiris(
+            _barkod,
+            yukseklik: 48,
+            yaziBoyu: 15,
+            ipucu: 'Okuyucuyla okutun ya da yazın',
+            tur: TextInputType.number,
+            enCok: 64,
+            gonder: (_) {}, // okuyucunun Enter'ı formu göndermesin
+            sonEk: Padding(padding: const EdgeInsets.only(right: 14), child: Icon(Icons.qr_code_2_rounded, size: 18, color: Renk.soluk)),
           ),
-        );
-      }
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: satirlar);
-    }
-
-    final sag = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        alanIzgarasi(),
-        if (!_tartili) ...[_ekBarkodlar(), const SizedBox(height: 6)],
-        _anahtar(_satista, (v) => setState(() => _satista = v), 'Satışta', 'Kapalıysa “Tükendi”.'),
-        _anahtar(_hizli, (v) => setState(() => _hizli = v), 'Hızlı tuşlarda göster', 'Ekmek, su, poşet gibi sık satılanlar.'),
-        if (_tartili && fiyat != null && fiyat > 0)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(10)),
+          alt: [_hata('barkod')],
+        ),
+        tam: !_tartili,
+      ),
+      if (_tartili)
+        (
+          w: _alan(
+            'Terazi PLU kodu',
+            hsGiris(_kod, yukseklik: 48, yaziBoyu: 15, ipucu: 'Örn. 101', tur: TextInputType.number, enCok: 5, gonder: (_) {}),
+            alt: [_ipucu('Etiketli terazide bu ürünün kodu. Terazinin bastığı etiket okutulunca ürün ve ağırlık kendiliğinden gelir.'), _hata('kod')],
+          ),
+          tam: false,
+        ),
+      (
+        w: _alan(
+          'Reyon',
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _secim(_kat, {'': 'Reyonsuz', for (final r in widget.reyonlar) '${r.id}': r.ad, '__yeni': '+ Yeni reyon…'}, (v) => _kat = v),
+              if (_kat == '__yeni') ...[
+                const SizedBox(height: 8),
+                hsGiris(_yeniReyon, yukseklik: 48, yaziBoyu: 15, enCok: 80, ipucu: 'Reyon adı (örn. Manav)', odak: true),
+              ],
+            ],
+          ),
+          alt: [_hata('kat')],
+        ),
+        tam: false,
+      ),
+      (
+        w: _alan(
+          'Eldeki stok',
+          ek: '(sayım)',
+          _sayiKutusu(_stok, _tartili ? 'kg' : 'ad', ipucu: 'takip yok'),
+          alt: [_ipucu('Saydığınız miktarı yazın; satıldıkça kendiliğinden düşer.'), _hata('stok')],
+        ),
+        tam: false,
+      ),
+      (w: _alan('KDV', _secim(_kdv, const {'0': '%0', '1': '%1 (temel gıda)', '10': '%10', '20': '%20'}, (v) => _kdv = v)), tam: false),
+      if (!_tartili) (w: _ekBarkodlar(), tam: true),
+      (w: _onayKutusu(_satista, (v) => _satista = v, 'Satışta', 'kapalıysa “Tükendi”.'), tam: false),
+      (w: _onayKutusu(_hizli, (v) => _hizli = v, 'Hızlı tuşlarda göster', 'ekmek, su, poşet gibi sık satılanlar.'), tam: false),
+      if (_tartili && fiyat != null && fiyat > 0)
+        (
+          w: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
-                Icon(Icons.scale_outlined, size: 16, color: Renk.ikinci),
+                Icon(Icons.scale_outlined, size: 16, color: Renk.yazi),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text.rich(
                     TextSpan(
-                      style: TextStyle(fontSize: 13, color: Renk.ikinci),
+                      style: TextStyle(fontSize: 13, color: Renk.yazi),
                       children: [
                         const TextSpan(text: 'Örnek: 750 g = '),
-                        TextSpan(
-                          text: para((fiyat * 0.75).round()),
-                          style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi),
-                        ),
+                        TextSpan(text: para((fiyat * 0.75).round()), style: const TextStyle(fontWeight: FontWeight.w700)),
                         const TextSpan(text: ', 1,5 kg = '),
-                        TextSpan(
-                          text: para((fiyat * 1.5).round()),
-                          style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi),
-                        ),
+                        TextSpan(text: para((fiyat * 1.5).round()), style: const TextStyle(fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ),
@@ -611,45 +612,73 @@ class _UrunFormuState extends State<_UrunFormu> {
               ],
             ),
           ),
-        if (_hatalar['genel'] != null) ...[const SizedBox(height: 10), hsUyari(_hatalar['genel']!)],
-      ],
-    );
+          tam: true,
+        ),
+      if (_hatalar['genel'] != null)
+        (
+          w: Text(_hatalar['genel']!, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Renk.hata)),
+          tam: true,
+        ),
+    ];
+  }
 
-    final govde = SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: genis
-          ? Row(
+  /// CSS grid otomatik yerleşimi (2 sütun, `tam` öğe kendi satırında; yarım
+  /// kalan satır boş kalır). Satırdaki öğeler aynı yükseklikte (stretch).
+  Widget _izgara(List<({Widget w, bool tam})> l, bool dar) {
+    final satirlar = <Widget>[];
+    void ekle(Widget w) => satirlar.add(Padding(padding: EdgeInsets.only(top: satirlar.isEmpty ? 0 : 14), child: w));
+    if (dar) {
+      for (final a in l) {
+        ekle(a.w);
+      }
+    } else {
+      Widget? bekleyen;
+      void bosalt([Widget? ikinci]) {
+        if (bekleyen == null) return;
+        ekle(
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Expanded(child: bekleyen!), const SizedBox(width: 14), Expanded(child: ikinci ?? const SizedBox())],
+            ),
+          ),
+        );
+        bekleyen = null;
+      }
+
+      for (final a in l) {
+        if (a.tam) {
+          bosalt();
+          ekle(a.w);
+        } else if (bekleyen == null) {
+          bekleyen = a.w;
+        } else {
+          bosalt(a.w);
+        }
+      }
+      bosalt();
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: satirlar);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dar = MediaQuery.sizeOf(context).width < 760;
+    final alanlar = _izgara(_alanlar(), dar);
+    return hsGovde(
+      icerik: dar
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_gorselBolumu(true), const SizedBox(height: 20), alanlar])
+          : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 230, child: _gorselBolumu()),
-                const SizedBox(width: 18),
-                Expanded(child: sag),
+                SizedBox(width: 260, child: _gorselBolumu(false)),
+                const SizedBox(width: 20),
+                Expanded(child: alanlar),
               ],
-            )
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_gorselBolumu(), const SizedBox(height: 16), sag]),
-    );
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(child: govde),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: Renk.cizgi)),
-          ),
-          child: Row(
-            children: [
-              Expanded(child: hsDugme('Vazgeç', _kaydediliyor ? null : () => Navigator.pop(context), ikincil: true)),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: hsDugme(_kaydediliyor ? 'Kaydediliyor…' : (_yeni ? 'Ürünü ekle' : 'Kaydet'), _kaydediliyor ? null : _kaydet, ikon: Icons.check_rounded),
-              ),
-            ],
-          ),
-        ),
+            ),
+      alt: [
+        hsAltDugme('Vazgeç', _kaydediliyor ? null : () => Navigator.pop(context), birincil: false, buyuk: true),
+        hsAltDugme(_kaydediliyor ? 'Kaydediliyor…' : (_yeni ? 'Ürünü ekle' : 'Kaydet'), _kaydediliyor ? null : _kaydet, buyuk: true),
       ],
     );
   }

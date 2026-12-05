@@ -1,0 +1,8 @@
+{"id":48213,"saat":"14:52","toplam_minor":21965,"kapali":true,"musteri":null,"iade_toplam_minor":0,"iade_edilebilir_para_minor":21965,
+"kalemler":[
+{"id":901,"ad":"Süt 1 L","aciklama":null,"adet_toplam":2,"gram":null,"tutar_minor":7000,"birim_net_minor":3500,"iade_edilen":0,"kalan":2,"kalan_tutar_minor":7000,"iade_edilebilir":true},
+{"id":902,"ad":"Ekmek","aciklama":null,"adet_toplam":1,"gram":null,"tutar_minor":1500,"birim_net_minor":1500,"iade_edilen":0,"kalan":1,"kalan_tutar_minor":1500,"iade_edilebilir":true},
+{"id":903,"ad":"Beyaz Peynir","aciklama":"dara 5 g","adet_toplam":1,"gram":420,"tutar_minor":13440,"birim_net_minor":13440,"iade_edilen":0,"kalan":1,"kalan_tutar_minor":13440,"iade_edilebilir":true},
+{"id":904,"ad":"Poşet","aciklama":null,"adet_toplam":1,"gram":null,"tutar_minor":25,"birim_net_minor":25,"iade_edilen":0,"kalan":0,"kalan_tutar_minor":0,"iade_edilebilir":false}
+],
+"odemeler":[{"id":7001,"method":"cash","tutar":20000,"iadeye_acik":20000},{"id":7002,"method":"credit_card","tutar":1965,"iadeye_acik":1965}]}

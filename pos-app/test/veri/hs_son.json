@@ -1,0 +1,8 @@
+{"satislar":[
+{"id":48213,"saat":"14:52","toplam_minor":21965,"odenen_minor":21965,"durum":"Ödendi","kapali":true,"musteri":null,"kalem":3,"ozet":"2 × Süt 1 L, Ekmek, Beyaz Peynir 0,420 kg"},
+{"id":48211,"saat":"14:40","toplam_minor":4500,"odenen_minor":4500,"durum":"Ödendi","kapali":true,"musteri":null,"kalem":1,"ozet":"Kola 1 L"},
+{"id":48207,"saat":"14:21","toplam_minor":31900,"odenen_minor":0,"durum":"Veresiye","kapali":true,"musteri":"Ahmet Yılmaz","kalem":5,"ozet":"Siyah Çay 1 kg, Toz Şeker 1 kg, Yumurta 10'lu"},
+{"id":48202,"saat":"13:58","toplam_minor":2250,"odenen_minor":2250,"durum":"Ödendi","kapali":true,"musteri":null,"kalem":2,"ozet":"Su 0,5 L, Ekmek"},
+{"id":48199,"saat":"13:47","toplam_minor":8800,"odenen_minor":0,"durum":"Mali cihazda bekliyor","kapali":false,"musteri":null,"kalem":2,"ozet":"Makarna 500 g, Ayçiçek Yağı 1 L"},
+{"id":48190,"saat":"13:12","toplam_minor":35000,"odenen_minor":35000,"durum":"Ödendi","kapali":true,"musteri":null,"kalem":1,"ozet":"Zeytinyağı 1 L"}
+]}
