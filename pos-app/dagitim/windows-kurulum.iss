@@ -64,6 +64,8 @@ Filename: "{tmp}\vcredist\vc2013_x86.exe"; Parameters: "/install /quiet /noresta
 Filename: "{tmp}\vcredist\vc2022_x86.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Visual C++ 2015-2022 (x86) kuruluyor…"; Verb: "runas"; Flags: shellexec waituntilterminated skipifdoesntexist; Check: DllEksik('msvcp140.dll')
 Filename: "{tmp}\vcredist\ndp48-web.exe"; Parameters: "/q /norestart"; StatusMsg: ".NET Framework 4.8 kuruluyor (internet gerekir)…"; Verb: "runas"; Flags: shellexec waituntilterminated skipifdoesntexist; Check: NetEksik
 #endif
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""BamBumPOS Connect (İnPOS)"""; Flags: runhidden; Check: IsAdmin
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""BamBumPOS Connect (İnPOS)"" dir=in action=allow protocol=TCP localport=59000 profile=private,domain"; StatusMsg: "Mali cihaz için güvenlik duvarı izni veriliyor…"; Flags: runhidden; Check: IsAdmin
 Filename: "{app}\BamBumPOS.exe"; Description: "BamBumPOS'u başlat"; Flags: nowait postinstall skipifsilent
 
 ; BamBumPOS Connect (İnPOS mali cihaz yardımcısı) %LOCALAPPDATA%\BamBumPOS\connect
