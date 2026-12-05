@@ -17,7 +17,7 @@ namespace BamBumPos.Connect
     {
         public const uint T = 5000;          // ExtTest: private UInt32 timeout = 5000
         const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
-        const uint KontrolZamanAsimi = 1000; // kılavuz: bağlantı kontrolünde 700 ms–1 sn
+        const uint KontrolZamanAsimi = 5000; // ExtTest durum sorgularında 5000 ms (1 sn m530'da yetmiyor)
 
         readonly InposSdk _sdk;
         readonly Ayarlar _ayar;
@@ -105,10 +105,17 @@ namespace BamBumPos.Connect
             catch (Exception ex) { Gunluk.Yaz("durum geri çağırması kurulamadı: " + ex.Message); }
             _kilitIstendi = false; // yeni bağlantıda kilit yeniden uygulanır
             int ecr, sale;
-            if (_sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale) == Hata.Yok) DurumYaz(ecr, sale);
+            int se = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
+            if (se == Hata.Yok) DurumYaz(ecr, sale);
+            else
+            {
+                Gunluk.Yaz("bağlandı ama durum okunamadı: " + Hata.Ad(se));
+                Durum.O.Hata(HataMetni("Cihaz bağlandı, durum okunamadı", se));
+                _sonKontrol = DateTime.MinValue; // bir sonraki turda tekrar dene
+            }
             TusPolitikasi(ecr);
-            Durum.O.Guncelle(d => { d.Bagli = true; d.SonHata = null; d.Asama = null; });
-            if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 10) KisimlariOku();
+            Durum.O.Guncelle(d => { d.Bagli = true; if (se == Hata.Yok) d.SonHata = null; d.Asama = null; });
+            if (_kdvKisim.Count == 0 || (DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30) KisimlariOku();
         }
 
         /// <summary>ExtTest reconnect(): Initialize döngüsü (≤10 bağlantı hatası); olmazsa Close()+Initialize (kılavuz).</summary>
@@ -157,12 +164,13 @@ namespace BamBumPos.Connect
                 DurumYaz(ecr, sale);
                 TusPolitikasi(ecr);
                 TusDurumuOku();
-                if ((DateTime.UtcNow - _sonKisimOkuma).TotalMinutes > 10 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
+                if ((DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
                 return;
             }
             if (Hata.BaglantiMi(e))
             {
                 Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → Close + Initialize");
+                Durum.O.Hata("Durum sorgusu yanıt vermedi (" + Hata.Ad(e) + "), yeniden bağlanılıyor");
                 try { _sdk.Close(); } catch { }
                 _bagli = false;
                 Baglan(TimeSpan.FromSeconds(2));
@@ -246,10 +254,30 @@ namespace BamBumPos.Connect
         /// <summary>Cihaz tuşları kilitli tutulur (BENİ OKU: "kesinlikle tavsiye"). İnsan müdahalesi gereken
         /// durumlarda (Z gerekli, işyeri slibi, kart iptali, hata, yemek kartı seçimi) kilit açılır,
         /// ana menü/satışa dönünce yeniden kilitlenir.</summary>
+        bool _isSuruyor;
+
+        public void IsBasladi()
+        {
+            _isSuruyor = true;
+            int ecr = Durum.O.Oku(d => d.EcrState);
+            TusPolitikasi(ecr);
+        }
+
+        public void IsBitti()
+        {
+            _isSuruyor = false;
+            if (!_bagli || !_kilitIstendi) return;
+            try
+            {
+                if (_sdk.UnblockEcrKeys() == Hata.Yok) { _kilitIstendi = false; Durum.O.Guncelle(d => d.TuslarKilitli = false); }
+            }
+            catch (Exception ex) { Gunluk.Yaz("tuş kilidi açılamadı: " + ex.Message); }
+        }
+
         public void TusPolitikasi(int ecr)
         {
             if (!_ayar.TusKilidi || !_bagli) return;
-            bool insanGerekli = ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
+            bool insanGerekli = !_isSuruyor || ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
                 || ecr == Ecr.NotUsable || ecr == Ecr.SaleWithCardPaymentCanceled || ecr == Ecr.MealcardApplicationSelection;
             try
             {

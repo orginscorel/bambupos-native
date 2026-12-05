@@ -3359,51 +3359,99 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           : hepsiIkram
               ? ('Adisyon kapatıldı', 'Tüm kalemler ikram / iade — tahsilat yapılmadı.')
               : ('Adisyon tamamen ödendi', 'Toplam ${para(s.toplam)} tahsil edildi.');
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(children: [
-          const SizedBox(height: 24),
-          Icon(acikKaldi ? Icons.info_outline_rounded : Icons.check_circle_outline_rounded, size: 56, color: acikKaldi ? Renk.marka : Renk.basari),
-          const SizedBox(height: 10),
-          Text(baslikMetni, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text(aciklama, textAlign: TextAlign.center, style: TextStyle(color: Renk.ikinci)),
-          const SizedBox(height: 16),
-          Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-            if (s.odenen > 0)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: () => _fisYazdir('payment'),
-                icon: const Icon(Icons.print_outlined, size: 18),
-                label: const Text('Ödeme fişi yazdır'),
+      final odendi = !acikKaldi && !hepsiIkram;
+      final dugmeler = <Widget>[
+        if (s.odenen > 0)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: () => _fisYazdir('payment'),
+            icon: const Icon(Icons.print_outlined, size: 18),
+            label: Text(_maliFisNo != null ? 'Bilgi fişi yazdır' : 'Ödeme fişi yazdır'),
+          ),
+        if (acikKaldi && _odemeYetkisi) ...[
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: _secimeDon,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Masalara dön'),
+          ),
+          FilledButton.icon(
+            key: const ValueKey('kasa-sifir-kapat'),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: _odeniyor ? null : _sifirKapat,
+            icon: _odeniyor
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.check_rounded, size: 18),
+            label: const Text('Adisyonu kapat (0 ₺)'),
+          ),
+        ] else
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: _secimeDon,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Masalara dön'),
+          ),
+      ];
+      // ÖDENDİ KARTI (2026-12-06): özet + mali fiş + ödemeler + eylemler tek kartta (web ile aynı).
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 512),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Renk.yuzey,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Renk.cizgi),
               ),
-            if (acikKaldi && _odemeYetkisi) ...[
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _secimeDon,
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const Text('Masalara dön'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('kasa-sifir-kapat'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _odeniyor ? null : _sifirKapat,
-                icon: _odeniyor
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Adisyonu kapat (0 ₺)'),
-              ),
-            ] else
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _secimeDon,
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const Text('Masalara dön'),
-              ),
-          ]),
-          const SizedBox(height: 20),
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 512), child: _yapilanOdemeler()),
-        ]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  color: (acikKaldi ? Renk.markaAcik : Renk.basariZemin).withValues(alpha: .55),
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
+                  child: Column(children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(color: acikKaldi ? Renk.markaAcik : Renk.basariZemin, shape: BoxShape.circle),
+                      child: Icon(acikKaldi ? Icons.info_outline_rounded : Icons.check_circle_rounded, size: 38, color: acikKaldi ? Renk.marka : Renk.basari),
+                    ),
+                    const SizedBox(height: 12),
+                    if (odendi) ...[
+                      Text('ADİSYON TAMAMEN ÖDENDİ',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.basari)),
+                      const SizedBox(height: 4),
+                      Text(para(s.toplam), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+                    ] else ...[
+                      Text(baslikMetni, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(aciklama, textAlign: TextAlign.center, style: TextStyle(color: Renk.ikinci)),
+                    ],
+                    if (_maliFisNo case final no?) ...[
+                      const SizedBox(height: 10),
+                      _maliRozet(Icons.receipt_long_rounded, 'Mali fiş kesildi · $no', Renk.basari, Renk.basariZemin, buyuk: true),
+                    ],
+                  ]),
+                ),
+                _yapilanOdemeler(gomulu: true),
+                Container(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+                  padding: const EdgeInsets.all(14),
+                  child: LayoutBuilder(builder: (_, k) {
+                    if (k.maxWidth < 380 || dugmeler.length > 2) {
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        for (final (i, d) in dugmeler.indexed) ...[if (i > 0) const SizedBox(height: 8), d],
+                      ]);
+                    }
+                    return Row(children: [
+                      for (final (i, d) in dugmeler.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: d)],
+                    ]);
+                  }),
+                ),
+              ]),
+            ),
+          ),
+        ),
       );
     }
 
@@ -3769,12 +3817,13 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
                       'info' => Renk.bilgi,
                       _ => Renk.ikinci,
                     };
-                    final yontemDegisir = !iadeMi && durum == 'succeeded' && iadeToplam == 0 &&
+                    final kilitli = _entegre || p['mali'] != null; // mali cihaz / POS entegrasyonu
+                    final yontemDegisir = !kilitli && !iadeMi && durum == 'succeeded' && iadeToplam == 0 &&
                         const ['cash', 'card_present', 'mock', 'demo', null].contains(p['provider']);
                     final menu = <PopupMenuItem<VoidCallback>>[
                       if (durum == 'pending' && _odemeYetkisi) oge(Icons.sync_rounded, 'Durumu sorgula', () => _sorgula(p)),
                       if (_iadeYetkisi && !iadeMi && yontemDegisir) oge(Icons.swap_horiz_rounded, 'Yöntemi değiştir', () => _yontemDegistir(p)),
-                      if (_iadeYetkisi && !iadeMi && durum == 'succeeded' && iadeToplam == 0)
+                      if (_iadeYetkisi && !kilitli && !iadeMi && durum == 'succeeded' && iadeToplam == 0)
                         oge(Icons.delete_outline_rounded, 'Ödemeyi iptal et', () => _void(p), tehlike: true),
                     ];
                     return Padding(
@@ -4270,73 +4319,133 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     );
   }
 
-  /// Kısa ekranda tek satırlık özet; dokununca liste açılır.
-  Widget _yapilanOdemeler() {
+  /// Mali cihaz / POS entegrasyonu açık mı (terminal-status.fiscal.active).
+  bool get _entegre =>
+      ((_pos?['fiscal'] as Map?)?['active']) == true || (_pos?['online'] == true && _pos?['simulated'] == false);
+
+  /// Ödenmiş adisyonun mali fiş numarası (ör. Z3-F4).
+  String? get _maliFisNo {
+    for (final p in _odemeler) {
+      final m = p['mali'];
+      if (m is Map && m['durum'] == 'kesildi' && p['status'] == 'succeeded') return '${m['fis']}';
+    }
+    return null;
+  }
+
+  Widget _maliRozet(IconData ikon, String metin, Color renk, Color zemin, {bool buyuk = false}) => Container(
+        padding: EdgeInsets.symmetric(horizontal: buyuk ? 12 : 8, vertical: buyuk ? 5 : 2),
+        decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(ikon, size: buyuk ? 15 : 12, color: renk),
+          const SizedBox(width: 4),
+          Text(metin, style: TextStyle(fontSize: buyuk ? 13.5 : 11.5, fontWeight: FontWeight.w700, color: renk)),
+        ]),
+      );
+
+  /// YAPILAN ÖDEMELER: yöntem simgesi + ad + tutar; mali fiş rozeti; düzelt/kaldır simge düğmeleri.
+  Widget _yapilanOdemeler({bool gomulu = false}) {
     final basarili = _odemeler.where((p) => p['kind'] == 'payment' && p['status'] == 'succeeded').toList();
     final iptal = _odemeler.where((p) => p['kind'] == 'payment' && p['status'] == 'cancelled').length;
     if (basarili.isEmpty) return const SizedBox.shrink();
     final toplam = basarili.fold<int>(0, (t, p) => t + tamSayi(p['amount_minor']));
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Icon(Icons.account_balance_wallet_outlined, size: 15, color: Renk.ikinci),
-          const SizedBox(width: 6),
-          Text('YAPILAN ÖDEMELER', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.ikinci, letterSpacing: .4)),
-          const Spacer(),
-          Text('${basarili.length} ödeme · ${para(toplam)}', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
-        ]),
-        for (final p in basarili) ...[
-          const Divider(height: 14),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text.rich(TextSpan(children: [
-                  const TextSpan(text: 'Ödeme · '),
-                  TextSpan(text: para(tamSayi(p['amount_minor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  if (tamSayi(p['tip_minor']) > 0) TextSpan(text: ' (+${para(tamSayi(p['tip_minor']))} bahşiş)'),
-                ]), style: const TextStyle(fontSize: 13)),
-                Row(children: [
-                  Icon(yontemSimgesi(p['method']?.toString(), p['method_icon']?.toString()), size: 13, color: Renk.soluk),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        const TextSpan(text: 'Ödeme yöntemi: '),
-                        TextSpan(text: '${p['method_label'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        TextSpan(text: ' · ${saatMetni(p['created_at']?.toString())} · ${p['cashier'] ?? ''}'),
-                      ]),
-                      style: TextStyle(fontSize: 12, color: Renk.ikinci),
-                    ),
-                  ),
-                ]),
-              ]),
+    Widget kutuDugme(IconData ikon, String ipucu, Color renk, VoidCallback? f) => Tooltip(
+          message: ipucu,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: f,
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: Renk.cizgi)),
+              child: Icon(ikon, size: 17, color: renk),
             ),
-            if (_iadeYetkisi) ...[
-              if (const ['cash', 'card_present', 'mock', 'demo', null].contains(p['provider']) && tamSayi(p['refunded_total_minor']) == 0)
-                IconButton(tooltip: 'Yöntemi değiştir', onPressed: _mesgul ? null : () => _yontemDegistir(p), icon: const Icon(Icons.sync_rounded, size: 17))
-              else
-                Tooltip(
-                  message: 'Terminal/sanal POS onaylı ödeme; iptal edip yeniden alın.',
-                  child: Text('terminal onaylı', style: TextStyle(fontSize: 11, color: Renk.soluk)),
-                ),
-              if (tamSayi(p['refunded_total_minor']) == 0)
-                IconButton(
-                  tooltip: 'Ödemeyi kaldır',
-                  onPressed: _mesgul ? null : () => _void(p),
-                  icon: Icon(Icons.delete_outline_rounded, size: 17, color: Renk.hata),
-                ),
-            ],
+          ),
+        );
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: gomulu
+          ? BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi)))
+          : BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Renk.cizgi), color: Renk.yuzey),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          color: gomulu ? null : Renk.ic,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Row(children: [
+            Icon(Icons.account_balance_wallet_outlined, size: 15, color: Renk.ikinci),
+            const SizedBox(width: 6),
+            Text('YAPILAN ÖDEMELER', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.ikinci, letterSpacing: .4)),
+            const Spacer(),
+            Text('${basarili.length} ödeme · ${para(toplam)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
+        ),
+        for (final (i, p) in basarili.indexed) ...[
+          if (i > 0) Divider(height: 1, color: Renk.cizgi),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: Renk.ic, shape: BoxShape.circle),
+                child: Icon(yontemSimgesi(p['method']?.toString(), p['method_icon']?.toString()), size: 19, color: Renk.ikinci),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text('${p['method_label'] ?? ''}',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    ),
+                    Text(para(tamSayi(p['amount_minor'])), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    if (tamSayi(p['tip_minor']) > 0)
+                      Text(' +${para(tamSayi(p['tip_minor']))}', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+                  ]),
+                  const SizedBox(height: 3),
+                  Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text('${saatMetni(p['created_at']?.toString())}${p['cashier'] != null ? ' · ${p['cashier']}' : ''}',
+                        style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                    ...switch (p['mali']) {
+                      {'durum': 'kesildi', 'fis': final f} => [_maliRozet(Icons.receipt_long_rounded, 'Mali fiş $f', Renk.basari, Renk.basariZemin)],
+                      {'durum': 'fiste'} => [_maliRozet(Icons.receipt_long_rounded, 'Mali fişe dahil', Renk.basari, Renk.basariZemin)],
+                      {'durum': 'bekliyor'} => [_maliRozet(Icons.schedule_rounded, 'Fiş son ödemede kesilecek', Renk.uyari, Renk.uyariZemin)],
+                      _ => [
+                          if (!_entegre && !_yontemDegisebilir(p))
+                            _maliRozet(Icons.credit_card_rounded, 'Terminal onaylı', Renk.ikinci, Renk.ic),
+                        ],
+                    },
+                  ]),
+                ]),
+              ),
+              if (_iadeYetkisi) ...[
+                if (_yontemDegisebilir(p)) ...[
+                  const SizedBox(width: 8),
+                  kutuDugme(Icons.sync_rounded, 'Ödeme yöntemini değiştir', Renk.ikinci, _mesgul ? null : () => _yontemDegistir(p)),
+                ],
+                if (tamSayi(p['refunded_total_minor']) == 0 && !_entegre && p['mali'] == null) ...[
+                  const SizedBox(width: 6),
+                  kutuDugme(Icons.delete_outline_rounded, 'Ödemeyi kaldır', Renk.hata, _mesgul ? null : () => _void(p)),
+                ],
+              ],
+            ]),
+          ),
         ],
-        if (iptal > 0) ...[
-          const SizedBox(height: 6),
-          Text('$iptal ödeme kaldırıldı — ayrıntısı "Ödemeler" sekmesinde.', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
-        ],
+        if (iptal > 0)
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: Text('$iptal ödeme kaldırıldı — ayrıntısı "Ödemeler" sekmesinde.', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+          ),
       ]),
     );
   }
+
+  /// Mali cihaz / POS entegrasyonu açıkken ya da ödeme mali fişe girdiyse yöntem değişmez.
+  bool _yontemDegisebilir(Json p) =>
+      !_entegre &&
+      p['mali'] == null &&
+      const ['cash', 'card_present', 'mock', 'demo', null].contains(p['provider']) &&
+      tamSayi(p['refunded_total_minor']) == 0;
 
   /* ── §1.6 borç: döküm + ödeme bölmesi ── */
 

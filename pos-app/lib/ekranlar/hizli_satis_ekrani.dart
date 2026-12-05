@@ -19,6 +19,7 @@ import 'hizli_satis/hs_iade.dart';
 import 'hizli_satis/hs_modeller.dart';
 import 'hizli_satis/hs_odeme.dart';
 import 'hizli_satis/hs_okuyucu.dart';
+import 'mali_bekleme.dart';
 import 'hizli_satis/hs_onay.dart';
 import 'hizli_satis/hs_ortak.dart';
 import 'hizli_satis/hs_pencereler.dart';
@@ -881,36 +882,19 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     _odakla();
   }
 
-  /// Web maliBekle: ~90 sn /payments/{id}/query yoklaması; red/iptalde satış iptal, sepet kalır.
+  /// Mali cihaz bekleme penceresi (bekleniyor → başarılı / hata); red/iptalde satış iptal, sepet kalır.
   Future<bool> _maliBekle(int siparisId, List<int> idler) async {
-    final kalan = [...idler];
-    final bitis = DateTime.now().add(const Duration(seconds: 90));
-    setState(() => _maliMesaj = 'Mali cihazda ödeme bekleniyor…');
-    try {
-      while (kalan.isNotEmpty && DateTime.now().isBefore(bitis)) {
-        await Future<void>.delayed(const Duration(milliseconds: 2500));
-        for (final id in [...kalan]) {
-          try {
-            final r = await _hs.odemeSorgu(id);
-            if (r.durum == 'succeeded') {
-              kalan.remove(id);
-            } else if (r.durum == 'failed' || r.durum == 'cancelled') {
-              try {
-                await _hs.maliIptal(siparisId);
-              } on ApiHata catch (_) {}
-              if (mounted) context.bildir2('Ödeme alınamadı', '${r.mesaj ?? 'Mali cihaz işlemi reddetti'}. Satış iptal edildi, sepet duruyor.', hata: true);
-              return false;
-            }
-          } on ApiHata catch (_) {
-            // geçici hata → beklemeye devam
-          }
-        }
-      }
-      if (kalan.isNotEmpty && mounted) context.bildir2('Mali cihaz yanıtı gecikti', 'Ödemeyi Kasa › Sorgula ile kontrol edin.', hata: true);
-      return true;
-    } finally {
-      if (mounted) setState(() => _maliMesaj = null);
+    final r = await maliBeklemeAc(context, odemeIdleri: idler, yokla: (id) async {
+      final q = await _hs.odemeSorgu(id);
+      return (durum: q.durum, mesaj: q.mesaj);
+    });
+    if (r.sonuc == MaliSonuc.red) {
+      try {
+        await _hs.maliIptal(siparisId);
+      } on ApiHata catch (_) {}
+      return false;
     }
+    return true;
   }
 
   Future<void> _sonucGoster(HsSatisSonuc v) async {

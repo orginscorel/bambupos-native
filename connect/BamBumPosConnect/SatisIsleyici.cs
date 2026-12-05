@@ -91,6 +91,8 @@ namespace BamBumPos.Connect
                 else
                 {
                     var bul = _c.KdvKismi((uint)Math.Max(0, k.KdvOrani));
+                    // Oran bulunamadıysa cihazda yeni değiştirilmiş olabilir → hemen yeniden oku.
+                    if (!bul.HasValue && k.KdvOrani > 0) { _c.KisimlariOku(); bul = _c.KdvKismi((uint)k.KdvOrani); }
                     if (bul.HasValue) kisim = bul.Value;
                     else if (k.KdvOrani <= 0) kisim = 1; // KDV bilinmiyor → varsayılan kısım 1
                     else if (!_c.KisimVar) { hata = "Cihaz kısımları (KDV) okunamadı; kısım eşlemesi yapılamıyor."; return null; }

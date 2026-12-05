@@ -171,6 +171,14 @@ class MaliCihaz extends ChangeNotifier {
         workingDirectory: _klasor.path,
         mode: ProcessStartMode.detached,
       );
+      // Ayrık süreçte çıkış kodu okunamaz: 15 sn sonra durum.json hâlâ yoksa/eskiyse
+      // Connect kapanmıştır → günlüğün son satırı ekranda görünsün.
+      Timer(const Duration(seconds: 15), () async {
+        if (_kapandi || _taze) return;
+        hata = await _sonGunlukSatiri() ?? 'BamBumPOS Connect açılıp kapandı (.NET Framework 4.8 kurulu mu?)';
+        notifyListeners();
+      });
+      hata = null;
     } catch (e) {
       hata = 'BamBumPOS Connect başlatılamadı: $e';
     }
@@ -187,6 +195,9 @@ class MaliCihaz extends ChangeNotifier {
     if (hata != null) return hata!;
     if (!_taze) return 'BamBumPOS Connect başlatılıyor…';
     if (son['sdk'] != true) return '${son['son_hata'] ?? 'İnPOS sürücüsü yüklenemedi'}';
+    if ('${son['cihaz_seri'] ?? ''}'.length != 12) {
+      return 'Cihaz sicil numarası girilmemiş — Entegrasyonlar › POS › İnPOS › ECR seri no';
+    }
     if (son['bagli'] != true) return 'Cihaza bağlanılamadı — eşleştirme yapıldı mı, cihaz açık mı?';
     final ecr = son['ecr_state'];
     final ad = ecr is Map ? '${ecr['ad'] ?? ecr['name'] ?? ''}' : '';
@@ -198,17 +209,35 @@ class MaliCihaz extends ChangeNotifier {
     final exe = File('${_klasor.path}\\esleme\\inposgmp3.exe');
     if (!await exe.exists()) {
       await _hazirla();
-      if (!await exe.exists()) return 'Eşleme aracı indirilemedi';
+      if (!await exe.exists()) return _bildir('Eşleme aracı indirilemedi');
     }
     // Eşleme sırasında port Connect'te açık kalmasın.
     await _durdur();
-    _sonBaslatma = DateTime.now().add(const Duration(minutes: 5));
+    _sonBaslatma = DateTime.now().add(const Duration(seconds: 50));
     try {
       await Process.start(exe.path, const [], workingDirectory: exe.parent.path, mode: ProcessStartMode.detached);
       return null;
     } catch (e) {
-      return 'Eşleme aracı açılamadı: $e';
+      return _bildir('Eşleme aracı açılamadı: $e');
     }
+  }
+
+  Future<String?> _sonGunlukSatiri() async {
+    try {
+      final f = File('${_klasor.path}\\connect.log');
+      if (!await f.exists()) return null;
+      final satirlar = (await f.readAsLines()).where((l) => l.trim().isNotEmpty).toList();
+      return satirlar.isEmpty ? null : 'Connect: ${satirlar.last.trim()}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _bildir(String m) {
+    hata = m;
+    durum = m;
+    notifyListeners();
+    return m;
   }
 
   /// Eşleme bitince Connect'i hemen yeniden başlatır.

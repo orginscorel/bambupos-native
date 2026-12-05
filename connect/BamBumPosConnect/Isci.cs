@@ -68,7 +68,7 @@ namespace BamBumPos.Connect
                 { "ecr_state", ecr >= 0 ? Ecr.Ad(ecr) : null },
                 { "sdk_version", Durum.O.Oku(x => x.SdkSurum) },
                 { "agent", "bambumpos-connect/" + Program.Surum },
-                { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata) },
+                { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata ?? x.Asama) },
             };
             var govde = new Dictionary<string, object> {
                 { "terminals", new object[] { terminal } },
@@ -246,7 +246,11 @@ namespace BamBumPos.Connect
             {
                 var jd = Js.Sozluk(o);
                 if (jd == null) continue;
-                IsIsle(MaliIs.Coz(jd));
+                // Tuşlar YALNIZ iş sürerken kilitli (2026-12-06): sürekli kilit cihazı "donmuş"
+                // gösteriyordu; personel işler arasında cihazı serbestçe kullanabilmeli.
+                _cihaz.IsBasladi();
+                try { IsIsle(MaliIs.Coz(jd)); }
+                finally { _cihaz.IsBitti(); }
                 if (Durdu) return;
             }
 

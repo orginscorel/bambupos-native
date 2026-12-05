@@ -115,6 +115,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Connect derlenemedi" }
           Get-ChildItem $cikis -Include *.pdb,*.xml -Recurse | Remove-Item
           Get-ChildItem $cikis
+      # İnPOS sürücüsünün istediği çalışma paketleri (Visual C++ 2010/2012/2013/2015-2022
+      # x86 + .NET Framework 4.8). Microsoft'tan indirilir, imzası doğrulanır, kuruluma
+      # konur; kurulum yalnız eksik olanları sessizce kurar. İnemezse sürüm yine çıkar.
+      - name: Visual C++ x86 + .NET 4.8 paketleri
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $d = "build\vcredist"; New-Item -ItemType Directory -Force $d | Out-Null
+          $l = [ordered]@{
+            "vc2010_x86.exe" = "https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe"
+            "vc2012_x86.exe" = "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe"
+            "vc2013_x86.exe" = "https://aka.ms/highdpimfc2013x86enu"
+            "vc2022_x86.exe" = "https://aka.ms/vs/17/release/vc_redist.x86.exe"
+            "ndp48-web.exe"  = "https://go.microsoft.com/fwlink/?LinkId=2085155"
+          }
+          foreach ($k in $l.Keys) {
+            $f = Join-Path $d $k
+            Invoke-WebRequest -Uri $l[$k] -OutFile $f -UseBasicParsing
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Microsoft Corporation") { Remove-Item $f; throw "$k imzası geçersiz" }
+            "{0} {1:N1} MB" -f $k, ((Get-Item $f).Length / 1MB)
+          }
       - name: Inno Setup
         shell: pwsh
         run: |

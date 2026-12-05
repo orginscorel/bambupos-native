@@ -127,7 +127,28 @@ namespace BamBumPos.Connect
                         if (ua.Address.Equals(adr)) return ip;
             }
             catch { }
-            not = "'" + ip + "' bu bilgisayarın adresi değil (muhtemelen cihaz IP'si) → 0.0.0.0 dinleniyor";
+            // Cihazın IP'si girilmişse: bu PC'nin AYNI ağdaki (ilk 3 hane) adresi kullanılır.
+            // 0.0.0.0 son çare — inposext eşlemede kayıtlı PC adresini bekler.
+            var on = adr.GetAddressBytes();
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        var b = ua.Address.GetAddressBytes();
+                        if (b[0] == on[0] && b[1] == on[1] && b[2] == on[2])
+                        {
+                            not = "'" + ip + "' bu bilgisayarın adresi değil → aynı ağdaki " + ua.Address + " dinleniyor";
+                            return ua.Address.ToString();
+                        }
+                    }
+                }
+            }
+            catch { }
+            not = "'" + ip + "' bu bilgisayarın adresi değil ve aynı ağda adres yok → 0.0.0.0 dinleniyor";
             return "0.0.0.0";
         }
 

@@ -8,6 +8,7 @@ import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
 import 'ust_bildirim.dart';
+import 'mali_bekleme.dart';
 
 /// Ödeme al: nakit / kart. Nakitte alınan tutar kalandan fazlaysa sunucuya
 /// KALAN gönderilir, fark para üstü olarak gösterilir.
@@ -82,7 +83,7 @@ class _OdemeState extends State<_Odeme> {
       // ödeme anında 'succeeded' olur ve aşağıdaki akış aynen çalışır (geriye uyumlu).
       final payment = r['payment'] as Map?;
       if (payment != null && payment['status'] == 'pending') {
-        final sonuc = await _maliBekle((payment['id'] as num).toInt());
+        final sonuc = await _maliPencere((payment['id'] as num).toInt());
         if (!mounted) return;
         if (sonuc != null) {
           Navigator.pop(context, sonuc);
@@ -107,42 +108,28 @@ class _OdemeState extends State<_Odeme> {
     }
   }
 
-  /// MALİ CİHAZ sonucunu bekler (Kardopos UX: "bekleniyor" → "başarılı"). Sunucu, ajan
-  /// cihazda satışı yapıp fişi ack'leyene kadar payments/{id}/query'yi yoklar; APPROVED
-  /// olunca settle → adisyon kapanır → güncel adisyon döner. Zaman aşımında null (+hata).
-  Future<Adisyon?> _maliBekle(int paymentId) async {
-    final api = context.api; // async gap ÖNCESİ yakala (BuildContext-after-await lint'i önlenir)
-    setState(() => _maliBekleniyor =
-        _yontem == 'cash' ? 'Mali fiş basılıyor…' : 'Kartı POS cihazında okutun — bekleniyor…');
-    final bitis = DateTime.now().add(const Duration(seconds: 90));
-    while (DateTime.now().isBefore(bitis)) {
-      await Future.delayed(const Duration(milliseconds: 2500));
-      if (!mounted) return null;
+  /// MALİ CİHAZ bekleme penceresi (bekleniyor → başarılı → kapanır / hata yazılır).
+  Future<Adisyon?> _maliPencere(int paymentId) async {
+    final api = context.api;
+    final r = await maliBeklemeAc(context, odemeIdleri: [paymentId],
+        aciklama: _yontem == 'cash' ? 'Mali fiş cihazda basılıyor.' : 'Kartı POS cihazına okutun.',
+        yokla: (id) async {
+      final q = (await api.post('/api/v1/payments/$id/query') as Map).cast<String, dynamic>();
+      return (
+        durum: '${((q['payment'] as Map?) ?? const {})['status'] ?? ''}',
+        mesaj: ((q['provider_result'] as Map?) ?? const {})['message']?.toString(),
+      );
+    });
+    if (r.sonuc == MaliSonuc.basarili) {
       try {
-        final q = await api.post('/api/v1/payments/$paymentId/query');
-        final durum = ((q as Map)['payment'] as Map?)?['status'];
-        if (durum == 'succeeded') {
-          final o = await api.get('/api/v1/orders/${widget.adisyon.id}');
-          final ham = (o as Map)['order'];
-          return ham is Map ? Adisyon(ham.cast<String, dynamic>()) : widget.adisyon;
-        }
-        if (durum == 'failed') {
-          setState(() {
-            _maliBekleniyor = null;
-            _hata = 'Mali cihaz işlemi reddetti.';
-          });
-          return null;
-        }
-      } catch (_) {
-        // geçici sorgu/ağ hatası → yoklamaya devam (ajan/cihaz gecikmesi).
+        final o = await api.get('/api/v1/orders/${widget.adisyon.id}');
+        final ham = (o as Map)['order'];
+        return ham is Map ? Adisyon(ham.cast<String, dynamic>()) : widget.adisyon;
+      } on ApiHata catch (_) {
+        return widget.adisyon;
       }
     }
-    if (mounted) {
-      setState(() {
-        _maliBekleniyor = null;
-        _hata = 'Mali cihaz yanıtı gecikti; tekrar deneyin.';
-      });
-    }
+    if (mounted) setState(() => _hata = r.mesaj ?? 'Mali cihaz işlemi reddetti.');
     return null;
   }
 
