@@ -246,7 +246,11 @@ namespace BamBumPos.Connect
             {
                 var jd = Js.Sozluk(o);
                 if (jd == null) continue;
-                IsIsle(MaliIs.Coz(jd));
+                // Tuşlar YALNIZ iş sürerken kilitli (2026-12-06): sürekli kilit cihazı "donmuş"
+                // gösteriyordu; personel işler arasında cihazı serbestçe kullanabilmeli.
+                _cihaz.IsBasladi();
+                try { IsIsle(MaliIs.Coz(jd)); }
+                finally { _cihaz.IsBitti(); }
                 if (Durdu) return;
             }
 

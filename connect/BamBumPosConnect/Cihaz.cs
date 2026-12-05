@@ -254,10 +254,30 @@ namespace BamBumPos.Connect
         /// <summary>Cihaz tuşları kilitli tutulur (BENİ OKU: "kesinlikle tavsiye"). İnsan müdahalesi gereken
         /// durumlarda (Z gerekli, işyeri slibi, kart iptali, hata, yemek kartı seçimi) kilit açılır,
         /// ana menü/satışa dönünce yeniden kilitlenir.</summary>
+        bool _isSuruyor;
+
+        public void IsBasladi()
+        {
+            _isSuruyor = true;
+            int ecr = Durum.O.Oku(d => d.EcrState);
+            TusPolitikasi(ecr);
+        }
+
+        public void IsBitti()
+        {
+            _isSuruyor = false;
+            if (!_bagli || !_kilitIstendi) return;
+            try
+            {
+                if (_sdk.UnblockEcrKeys() == Hata.Yok) { _kilitIstendi = false; Durum.O.Guncelle(d => d.TuslarKilitli = false); }
+            }
+            catch (Exception ex) { Gunluk.Yaz("tuş kilidi açılamadı: " + ex.Message); }
+        }
+
         public void TusPolitikasi(int ecr)
         {
             if (!_ayar.TusKilidi || !_bagli) return;
-            bool insanGerekli = ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
+            bool insanGerekli = !_isSuruyor || ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
                 || ecr == Ecr.NotUsable || ecr == Ecr.SaleWithCardPaymentCanceled || ecr == Ecr.MealcardApplicationSelection;
             try
             {
