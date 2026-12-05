@@ -379,22 +379,16 @@ class _HsTartiState extends State<HsTarti> {
         ]),
       ),
       if (_uyari.isNotEmpty) ...[const SizedBox(height: 8), hsUyari(_uyari, hata: false)],
-      const SizedBox(height: 12),
-      Row(children: [
+    ]);
+
+    return hsIkiSutun(
+      sol: sol,
+      sag: sag,
+      alt: Row(children: [
         Expanded(child: hsDugme('Vazgeç', () => Navigator.pop(context), ikincil: true, yukseklik: 52)),
         const SizedBox(width: 8),
         Expanded(flex: 2, child: hsDugme('${widget.yenidenTart ? 'Güncelle' : 'Sepete ekle'} (Enter)', _gram > 0 ? _onay : null, ikon: Icons.check_rounded, yukseklik: 52)),
       ]),
-    ]);
-
-    return LayoutBuilder(builder: (_, k) {
-      final genis = k.maxWidth >= 640;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: genis
-            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sol), const SizedBox(width: 16), Expanded(child: sag)])
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, const SizedBox(height: 14), sag]),
-      );
-    });
+    );
   }
 }

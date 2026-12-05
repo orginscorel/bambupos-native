@@ -127,3 +127,36 @@ Widget hsKutu(TextEditingController c, String etiket,
         border: const OutlineInputBorder(),
       ),
     );
+
+/// İki sütunlu pencere gövdesi (dar ekranda alt alta) + her zaman görünen alt çubuk.
+/// Telefonda onay düğmesi kaydırma altında kalmasın.
+Widget hsIkiSutun({required Widget sol, required Widget sag, required Widget alt}) => LayoutBuilder(builder: (_, k) {
+      final genis = k.maxWidth >= 640;
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: genis
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sol), const SizedBox(width: 16), Expanded(child: sag)])
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, const SizedBox(height: 14), sag]),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+          child: alt,
+        ),
+      ]);
+    });
+
+/// Küçük kısayol düğmesi (banknot, ½ ⅓ ¼ …).
+Widget hsCip({required Widget label, VoidCallback? onPressed}) => OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        foregroundColor: Renk.yazi,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      onPressed: onPressed,
+      child: DefaultTextStyle.merge(style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14), child: label),
+    );

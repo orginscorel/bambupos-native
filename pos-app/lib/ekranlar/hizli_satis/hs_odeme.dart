@@ -190,11 +190,13 @@ class _NakitState extends State<_Nakit> {
         ]),
       ],
       const SizedBox(height: 8),
-      Wrap(spacing: 6, runSpacing: 6, children: [
+      Row(children: [
         for (final b in _banknotlar)
-          ActionChip(
-            label: Text('+$b ₺', style: const TextStyle(fontWeight: FontWeight.w800)),
-            onPressed: () => _banknot(b),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: hsCip(label: FittedBox(child: Text('+$b ₺', style: const TextStyle(fontWeight: FontWeight.w800))), onPressed: () => _banknot(b)),
+            ),
           ),
       ]),
       const SizedBox(height: 8),
@@ -238,18 +240,16 @@ class _NakitState extends State<_Nakit> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(onPressed: _sifirla, icon: const Icon(Icons.undo_rounded, size: 16), label: const Text('Alınanı sıfırla')),
         ),
-      const SizedBox(height: 10),
-      hsDugme(_ustu > 0 ? 'Üstü ${para(_ustu)} · Bitir' : 'Satışı bitir', _eksik > 0 ? null : _bitir, ikon: Icons.check_rounded, renk: Renk.basari, yukseklik: 54),
     ]);
-    return LayoutBuilder(builder: (_, k) {
-      final genis = k.maxWidth >= 640;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: genis
-            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sol), const SizedBox(width: 16), Expanded(child: sag)])
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, const SizedBox(height: 14), sag]),
-      );
-    });
+    return hsIkiSutun(
+      sol: sol,
+      sag: sag,
+      alt: Row(children: [
+        Expanded(child: hsDugme('Vazgeç', () => Navigator.pop(context), ikincil: true, yukseklik: 54)),
+        const SizedBox(width: 8),
+        Expanded(flex: 2, child: hsDugme(_ustu > 0 ? 'Üstü ${para(_ustu)} · Bitir' : 'Satışı bitir', _eksik > 0 ? null : _bitir, ikon: Icons.check_rounded, renk: Renk.basari, yukseklik: 54)),
+      ]),
+    );
   }
 }
 
@@ -429,9 +429,9 @@ class _ParcaliState extends State<_Parcali> {
       ),
       const SizedBox(height: 8),
       Wrap(spacing: 6, runSpacing: 6, children: [
-        ActionChip(label: const Text('Kalanın tamamı'), onPressed: _kalan == 0 ? null : () => setState(() => _tutar(hsTutarYaz(_kalan)))),
+        hsCip(label: const Text('Kalanın tamamı'), onPressed: _kalan == 0 ? null : () => setState(() => _tutar(hsTutarYaz(_kalan)))),
         for (final n in const [2, 3, 4])
-          ActionChip(
+          hsCip(
             label: Text(n == 2 ? '½' : (n == 3 ? '⅓' : '¼')),
             onPressed: _kalan == 0 ? null : () => setState(() => _tutar(hsTutarYaz((_kalan / n).ceil()))),
           ),
@@ -496,17 +496,18 @@ class _ParcaliState extends State<_Parcali> {
           ]),
         ),
       if (_paraUstu > 0) HsTutarKutusu(etiket: 'Para üstü', deger: para(_paraUstu), renk: Renk.basari, buyuk: false),
-      const SizedBox(height: 12),
-      hsDugme(_kalan == 0 ? 'Satışı bitir (Enter)' : 'Satışı bitir', _kalan == 0 && _l.isNotEmpty ? _bitir : null, ikon: Icons.check_rounded, renk: Renk.basari, yukseklik: 54),
     ]);
-    return LayoutBuilder(builder: (_, k) {
-      final genis = k.maxWidth >= 640;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: genis
-            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sol), const SizedBox(width: 16), Expanded(child: sag)])
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, const SizedBox(height: 14), sag]),
-      );
-    });
+    return hsIkiSutun(
+      sol: sol,
+      sag: sag,
+      alt: Row(children: [
+        Expanded(child: hsDugme('Vazgeç', () => Navigator.pop(context), ikincil: true, yukseklik: 54)),
+        const SizedBox(width: 8),
+        Expanded(
+            flex: 2,
+            child: hsDugme(_kalan == 0 ? 'Satışı bitir (Enter)' : 'Satışı bitir', _kalan == 0 && _l.isNotEmpty ? _bitir : null,
+                ikon: Icons.check_rounded, renk: Renk.basari, yukseklik: 54)),
+      ]),
+    );
   }
 }
