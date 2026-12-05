@@ -15,6 +15,7 @@ import 'giderler_ekrani.dart';
 import 'guncelleme.dart';
 import 'gun_sonu_ekrani.dart';
 import 'hizli_satis_ekrani.dart';
+import 'hizli_satis/hs_listeler.dart';
 import 'kasa_ekrani.dart';
 import 'kasa_kapanisi.dart';
 import 'kds_ekrani.dart';
@@ -44,6 +45,11 @@ enum PosEkrani {
   hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.point_of_sale_rounded, '/panel/hizli-satis', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
+  /// MARKET (2026-12-05, web usePanelNav SKT_NAV / MANAV_NAV / STOK_NAV): yalnız hızlı satış
+  /// türünde, satış geçmişinin hemen altında. Sunucu kapalı türde 404 döner.
+  skt('skt', 'SKT yaklaşan ürünler', 'SKT yaklaşan', Icons.calendar_today_outlined, '/panel/skt-yaklasan', izin: 'orders.view'),
+  manav('manav-barkod', 'Sebze & meyve kodları', 'Sebze & meyve kodları', Icons.balance_rounded, '/panel/manav-barkodlari', izin: 'orders.view'),
+  stokListesi('stok-listesi', 'Stok ve barkod listesi', 'Stok listesi', Icons.view_list_outlined, '/panel/stok-listesi', izin: 'reports.view'),
   masalar('tables', 'Masalar', 'Masalar', Icons.qr_code_2_rounded, '/panel/masalar', izin: 'tables.view'),
   kasa('cashier', 'Kasa', 'Kasa ekranı', Icons.shopping_cart_outlined, '/panel/kasa', izin: 'payments.take', para: true),
   kasaKapanis('cash-desk', 'Kasa Kapanışı', 'Kasa kapanışı', Icons.account_balance_wallet_outlined, '/panel/kasa/yonetim', izin: 'cash.view', para: true),
@@ -137,6 +143,13 @@ bool ekranGorunur(Oturum o, PosEkrani e) {
   // panosu, masalar, ayrı kasa, hızlı satış kasası, self satış, teslimat, borç YOK.
   if (o.tezgahTuru && _tezgahGizli.contains(e)) return false;
   if (e == PosEkrani.hizliSatis) return o.hizliSatisTuru && hizliSatisYetkisi(o);
+  if (e == PosEkrani.skt || e == PosEkrani.manav || e == PosEkrani.stokListesi) {
+    if (!o.hizliSatisTuru) return false;
+    final yet = o.isletmeTuru['yetenekler'];
+    if (e == PosEkrani.skt && yet is Map && yet['son_kullanma'] == false) return false;
+    // SKT ve sebze kodları: web uç kapısı orders.view | payments.take; stok listesi yalnız reports.view.
+    if (e != PosEkrani.stokListesi && (o.yetki('orders.view') || o.yetki('payments.take'))) return true;
+  }
   if (e.izin != null && !o.yetki(e.izin!)) return false;
   final ist = o.istasyonlar;
   if (e.istasyonlar.isNotEmpty && ist.isNotEmpty && !e.istasyonlar.any(ist.contains)) return false;
@@ -437,7 +450,8 @@ class _KabukState extends State<Kabuk> {
         // Geniş ekranda (POS terminal/iPad/masaüstü) tam ekran; dar ekranda header kalır
         // (tezgahın üst barı dar ekranda taşmasın, kilit/tema/zil orada erişilebilir kalsın).
         // Web tezgahı başlıksızdır; Menü/arama/Siparişler/Kilitle kendi üst çubuğunda.
-    final ustsuz = ekran == PosEkrani.tezgah;
+    // Hızlı satış da web'de <PanelShell ustsuz>: Menü/arama/Kilitle kendi üst sırasında.
+    final ustsuz = ekran == PosEkrani.tezgah || ekran == PosEkrani.hizliSatis;
         return Scaffold(
           appBar: ustsuz
               ? null
@@ -465,6 +479,9 @@ class _KabukState extends State<Kabuk> {
   Widget _govde(PosEkrani e) => switch (e) {
         PosEkrani.tezgah => const TezgahEkrani(),
         PosEkrani.hizliSatis => const HizliSatisEkrani(),
+        PosEkrani.skt => const HsSktEkrani(),
+        PosEkrani.manav => const HsManavKodlariEkrani(),
+        PosEkrani.stokListesi => const HsStokListesiEkrani(),
         PosEkrani.siparis => const MasaPanosu(),
         PosEkrani.kasa => const KasaEkrani(),
         PosEkrani.masalar => const MasalarEkrani(),

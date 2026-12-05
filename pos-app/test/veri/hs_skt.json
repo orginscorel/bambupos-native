@@ -1,0 +1,8 @@
+{"kalemler":[
+{"parti_id":41,"urun_id":1714,"ad":"Beyaz Peynir","barkod":"8690000030019","reyon":"Kahvaltılık","birim":"kg","skt":"02.12.2026","gun":-3,"lot":"L2611-07","giris":5000,"kalan":1250,"satildi":false,"bugun_satilan":0,"son_satis":null},
+{"parti_id":44,"urun_id":1712,"ad":"Süt 1 L","barkod":"8690000020102","reyon":"Kahvaltılık","birim":"adet","skt":"05.12.2026","gun":0,"lot":"S-4471","giris":24000,"kalan":6000,"satildi":false,"bugun_satilan":9000,"son_satis":"10:42"},
+{"parti_id":45,"urun_id":1713,"ad":"Yoğurt 1 kg","barkod":"8690000020119","reyon":"Kahvaltılık","birim":"adet","skt":"07.12.2026","gun":2,"lot":"Y-118","giris":12000,"kalan":4000,"satildi":false,"bugun_satilan":2000,"son_satis":"09:15"},
+{"parti_id":47,"urun_id":1715,"ad":"Kaşar Peyniri","barkod":"","reyon":"Kahvaltılık","birim":"kg","skt":"10.12.2026","gun":5,"lot":"K-2026-48","giris":3000,"kalan":2340,"satildi":false,"bugun_satilan":660,"son_satis":"11:03"},
+{"parti_id":38,"urun_id":1711,"ad":"Ayran 300 ml","barkod":"8690000020058","reyon":"İçecek","birim":"adet","skt":"16.12.2026","gun":11,"lot":"A-901","giris":30000,"kalan":21000,"satildi":false,"bugun_satilan":0,"son_satis":null},
+{"parti_id":36,"urun_id":1712,"ad":"Süt 1 L","barkod":"8690000020102","reyon":"Kahvaltılık","birim":"adet","skt":"30.11.2026","gun":-5,"lot":"S-4402","giris":24000,"kalan":0,"satildi":true,"bugun_satilan":9000,"son_satis":"10:42"}
+],"gun":14,"stok_var":true,"saat":"11:20"}
