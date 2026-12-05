@@ -1,0 +1,1342 @@
+{
+"reyonlar": [
+{
+"id": 250,
+"ad": "Kuru Meyve",
+"urunler": [
+{
+"id": 1749,
+"ad": "Hurma",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 27,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 35000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 945000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 35000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1750,
+"ad": "Kuru Dut",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 8,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 42000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 336000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 42000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1816,
+"ad": "Kuru Erik",
+"plu": "00006",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 30000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700006000001",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 30000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1747,
+"ad": "Kuru İncir",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 33,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 38000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1254000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 38000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1746,
+"ad": "Kuru Kayısı",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 9,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 40000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 360000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 40000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1748,
+"ad": "Kuru Üzüm",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 20,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 25000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 500000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 25000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1817,
+"ad": "Kuru Vişne",
+"plu": "00007",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 60000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700007000000",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 60000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 7,
+"adet": 0,
+"maliyet": 0,
+"satis": 3395000,
+"stoksuz": 0
+},
+{
+"id": 248,
+"ad": "Kuruyemiş",
+"urunler": [
+{
+"id": 1735,
+"ad": "Antep Fıstığı",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 18,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 120000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 2160000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 120000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1737,
+"ad": "Badem İçi",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 23,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 70000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1610000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 70000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1739,
+"ad": "Ceviz İçi",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 23,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 55000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1265000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 55000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1736,
+"ad": "Fındık İçi",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 34,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 65000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 2210000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 65000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1813,
+"ad": "Fıstık Ezmesi 340 g",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 18000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 18000,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1738,
+"ad": "Kaju",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 18,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 90000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1620000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 90000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1741,
+"ad": "Karışık Kuruyemiş",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 10,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 60000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 600000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 60000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1810,
+"ad": "Kavrulmuş Fındık",
+"plu": "00001",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 70000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700001000006",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 70000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1812,
+"ad": "Lüks Karışık",
+"plu": "00003",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 85000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700003000004",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 85000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1811,
+"ad": "Tuzlu Yer Fıstığı",
+"plu": "00002",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 24000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700002000005",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 24000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1740,
+"ad": "Yer Fıstığı",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 31,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 22000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 682000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 22000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 11,
+"adet": 0,
+"maliyet": 0,
+"satis": 10147000,
+"stoksuz": 0
+},
+{
+"id": 249,
+"ad": "Leblebi & Çekirdek",
+"urunler": [
+{
+"id": 1744,
+"ad": "Ay Çekirdeği",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 32,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 16000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 512000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 16000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1743,
+"ad": "Beyaz Leblebi",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 9,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 20000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 180000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 20000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1745,
+"ad": "Kabak Çekirdeği",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 35,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 45000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1575000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 45000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1742,
+"ad": "Sarı Leblebi",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 39,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 18000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 702000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 18000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1814,
+"ad": "Şekerli Leblebi",
+"plu": "00004",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 22000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700004000003",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 22000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1815,
+"ad": "Tuzsuz Ay Çekirdeği",
+"plu": "00005",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 16000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700005000002",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 16000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 6,
+"adet": 0,
+"maliyet": 0,
+"satis": 2969000,
+"stoksuz": 0
+},
+{
+"id": 251,
+"ad": "Şekerleme",
+"urunler": [
+{
+"id": 1752,
+"ad": "Cevizli Sucuk",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 14,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 45000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 630000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 45000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1755,
+"ad": "Fıstık Ezmesi 350 g",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": 25,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 12500,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 312500,
+"barkodlar": [
+{
+"barkod": "8690000030200",
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 12500,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1751,
+"ad": "Lokum",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 10,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 30000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 300000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 30000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1754,
+"ad": "Lokum Kutu 500 g",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": 35,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 17500,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 612500,
+"barkodlar": [
+{
+"barkod": "8690000030194",
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 17500,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1753,
+"ad": "Pestil",
+"plu": null,
+"birim": "kg",
+"tartili": true,
+"stok": 39,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 35000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 1365000,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 35000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 5,
+"adet": 60,
+"maliyet": 0,
+"satis": 3220000,
+"stoksuz": 0
+},
+{
+"id": 260,
+"ad": "Şekerleme & Lokum",
+"urunler": [
+{
+"id": 1820,
+"ad": "Akide Şekeri",
+"plu": "00010",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 25000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700010000004",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 25000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1819,
+"ad": "Fıstıklı Lokum",
+"plu": "00009",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 50000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700009000008",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 50000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1818,
+"ad": "Lokum (Gül)",
+"plu": "00008",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 30000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700008000009",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 30000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 3,
+"adet": 0,
+"maliyet": 0,
+"satis": 0,
+"stoksuz": 0
+},
+{
+"id": 261,
+"ad": "Baharat & Çay",
+"urunler": [
+{
+"id": 1826,
+"ad": "Adaçayı",
+"plu": "00016",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 60000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700016000008",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 60000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1825,
+"ad": "Ihlamur",
+"plu": "00015",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 80000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700015000009",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 80000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1824,
+"ad": "Kekik",
+"plu": "00014",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 35000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700014000000",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 35000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1822,
+"ad": "Kimyon",
+"plu": "00012",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 40000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700012000002",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 40000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1823,
+"ad": "Nane (Kuru)",
+"plu": "00013",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 35000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700013000001",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 35000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1821,
+"ad": "Pul Biber",
+"plu": "00011",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 30000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700011000003",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 30000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+},
+{
+"id": 1827,
+"ad": "Türk Kahvesi",
+"plu": "00017",
+"birim": "kg",
+"tartili": true,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 65000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": "2700017000007",
+"etiket": "Kg (terazi)",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 65000,
+"alis_minor": null,
+"ana": true,
+"sabit": true
+}
+]
+}
+],
+"cesit": 7,
+"adet": 0,
+"maliyet": 0,
+"satis": 0,
+"stoksuz": 0
+},
+{
+"id": 262,
+"ad": "Paketli & İçecek",
+"urunler": [
+{
+"id": 1831,
+"ad": "Gazoz 330 ml",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 3000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 3000,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1830,
+"ad": "Kola 330 ml",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 3500,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 3500,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1829,
+"ad": "Soğuk Çay 330 ml",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 3000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 3000,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+},
+{
+"id": 1828,
+"ad": "Su 0,5 L",
+"plu": null,
+"birim": "adet",
+"tartili": false,
+"stok": null,
+"satista": true,
+"alis_minor": null,
+"satis_minor": 1000,
+"kar_minor": null,
+"kar_orani": null,
+"marj": null,
+"stok_maliyet": 0,
+"stok_satis": 0,
+"barkodlar": [
+{
+"barkod": null,
+"etiket": "Adet",
+"carpan": 1,
+"kutu": null,
+"artan": null,
+"fiyat_minor": 1000,
+"alis_minor": null,
+"ana": true,
+"sabit": false
+}
+]
+}
+],
+"cesit": 4,
+"adet": 0,
+"maliyet": 0,
+"satis": 0,
+"stoksuz": 0
+}
+],
+"kpi": {
+"cesit": 43,
+"adet": 60,
+"kg": 432,
+"maliyet": 0,
+"satis": 19731000,
+"stoksuz": 0,
+"barkodsuz": 24,
+"zararina": 0,
+"kutulu": 0,
+"kar": 19731000,
+"ort_marj": 0,
+"ort_kar_orani": 0
+}
+}

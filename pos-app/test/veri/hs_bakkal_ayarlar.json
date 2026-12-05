@@ -1,0 +1,79 @@
+{
+"yontemler": [
+{
+"k": "cash",
+"ad": "Nakit"
+},
+{
+"k": "credit_card",
+"ad": "Kredi kartı"
+},
+{
+"k": "debit_card",
+"ad": "Banka kartı"
+},
+{
+"k": "meal_card",
+"ad": "Yemek kartı"
+},
+{
+"k": "transfer",
+"ad": "Havale/EFT"
+},
+{
+"k": "qr",
+"ad": "QR ödeme"
+},
+{
+"k": "gift_card",
+"ad": "Hediye kartı"
+}
+],
+"veresiye": true,
+"fiyat_degistir": true,
+"daralar": [
+{
+"ad": "Kese kağıdı (küçük)",
+"gram": 5,
+"urun_id": null
+},
+{
+"ad": "Kese kağıdı (büyük)",
+"gram": 10,
+"urun_id": null
+},
+{
+"ad": "Plastik kap",
+"gram": 20,
+"urun_id": null
+},
+{
+"ad": "Karton kutu",
+"gram": 50,
+"urun_id": null
+}
+],
+"kampanya_var": false,
+"yetenekler": {
+"terazi": true,
+"son_kullanma": true,
+"raf_etiketi": true,
+"veresiye": true
+},
+"urun_ekle": true,
+"urun_duzenle": true,
+"fiyat_yetki": true,
+"dara_duzenle": true,
+"veresiye_liste": true,
+"veresiye_ekle": true,
+"iade": true,
+"isletme_turu": "market",
+"gramajlar": [
+250,
+500,
+1000,
+1500,
+2000
+],
+"tarti_birim": "kg"
+}

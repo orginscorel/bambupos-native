@@ -9,21 +9,21 @@ import '../../app/tema.dart';
 import '../../core/api.dart';
 import '../../core/bicim.dart';
 import '../ortak.dart';
-import '../tezgah_pencereleri.dart' show tezgahPencere;
 import 'hs_api.dart';
+import 'hs_form.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
 import 'hs_onay.dart';
 
-/// Son 24 saatin hızlı satışları. Dönüş: bu pencerede yapılan iadelerin toplamı
-/// (hiç iade yapılmadıysa null) — çağıran katalogu yeniler.
+/// Son 24 saatin hızlı satışları (web "Son satışlar (24 saat)", md). Dönüş: bu
+/// pencerede yapılan iadelerin toplamı (hiç iade yapılmadıysa null) — çağıran
+/// katalogu yeniler.
 Future<int?> hsSonSatislarPenceresi(BuildContext context, {required HsApi api, required bool iadeYetki, required String Function(String) yontemAdi}) =>
-    tezgahPencere<int>(
+    hsPencere<int>(
       context,
-      baslik: 'Son satışlar',
-      altBaslik: 'Son 24 saat · en çok 30 satış',
-      genislik: 720,
-      yukseklikDolu: true,
+      baslik: 'Son satışlar (24 saat)',
+      genislik: HsBoy.md,
+      ust: true,
       govde: (_) => _SonSatislar(api: api, iadeYetki: iadeYetki, yontemAdi: yontemAdi),
     );
 
@@ -67,6 +67,7 @@ class _SonSatislarState extends State<_SonSatislar> {
     await _yukle();
   }
 
+  /// Web "Fiş" bağlantısı geçmiş ekranını açar; uygulamada fiş yeniden basılır.
   Future<void> _fis(int id) async {
     if (_basiliyor != null) return;
     setState(() => _basiliyor = id);
@@ -80,142 +81,105 @@ class _SonSatislarState extends State<_SonSatislar> {
     }
   }
 
+  Widget _satir(Map<String, dynamic> s, bool son) {
+    final id = hsI(s['id']);
+    final kapali = s['kapali'] == true;
+    final musteri = '${s['musteri'] ?? ''}'.trim();
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: BoxDecoration(border: son ? null : Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 51,
+            child: Text('${s['saat'] ?? ''}', style: TextStyle(fontSize: 11.5, color: Renk.ikinci, fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '#$id${musteri.isNotEmpty ? ' · $musteri' : ''}',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi),
+                ),
+                Text(
+                  '${s['ozet'] ?? ''}${hsI(s['kalem']) > 3 ? ' …' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: Renk.ikinci),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                para(hsI(s['toplam_minor'])),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi, fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+              Text('${s['durum'] ?? ''}', style: TextStyle(fontSize: 11, color: kapali ? Renk.basari : Renk.uyari)),
+            ],
+          ),
+          if (kapali) ...[
+            const SizedBox(width: 10),
+            Tooltip(
+              message: widget.iadeYetki ? 'İade / değişim' : 'İade / değişim — yönetici onayı istenir',
+              child: hsKenarliDugme(
+                bas: () => _iadeAc(id),
+                yukseklik: 32,
+                kose: 8,
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.undo_rounded, size: 13), SizedBox(width: 4), Text('İade')]),
+              ),
+            ),
+          ],
+          const SizedBox(width: 10),
+          Tooltip(
+            message: 'Fişi yeniden bas',
+            child: hsKenarliDugme(
+              bas: _basiliyor == null ? () => _fis(id) : null,
+              yukseklik: 32,
+              kose: 8,
+              child: _basiliyor == id ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Fiş'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = _liste;
+    final yazi = TextStyle(fontSize: 13, color: Renk.ikinci);
     Widget icerik;
     if (l == null && _hata.isEmpty) {
-      icerik = const Center(child: CircularProgressIndicator());
+      icerik = Text('Yükleniyor…', style: yazi);
     } else if (l == null) {
-      icerik = Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Liste alınamadı',
-              style: TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _hata,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Renk.ikinci),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(onPressed: _yukle, child: const Text('Tekrar dene')),
-          ],
-        ),
+      icerik = Row(
+        children: [
+          Expanded(child: Text(_hata, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.hata))),
+          TextButton(onPressed: _yukle, child: const Text('Tekrar dene')),
+        ],
       );
     } else if (l.isEmpty) {
-      icerik = Center(
-        child: Text('Son 24 saatte satış yok.', style: TextStyle(color: Renk.ikinci)),
-      );
+      icerik = Text('Henüz satış yok.', style: yazi);
     } else {
-      icerik = RefreshIndicator(
-        onRefresh: _yukle,
-        child: ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          itemCount: l.length,
-          separatorBuilder: (_, _) => Divider(height: 1, color: Renk.cizgi),
-          itemBuilder: (_, i) {
-            final s = l[i];
-            final id = hsI(s['id']);
-            final kapali = s['kapali'] == true;
-            final musteri = '${s['musteri'] ?? ''}'.trim();
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '#$id',
-                                style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi),
-                              ),
-                              TextSpan(
-                                text: '  ${s['saat'] ?? ''}',
-                                style: TextStyle(color: Renk.soluk, fontSize: 13),
-                              ),
-                              if (musteri.isNotEmpty)
-                                TextSpan(
-                                  text: '  · $musteri',
-                                  style: TextStyle(color: Renk.ikinci, fontSize: 13),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${s['ozet'] ?? ''}${hsI(s['kalem']) > 3 ? ' …' : ''}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: Renk.ikinci),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(para(hsI(s['toplam_minor'])), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                      Text(
-                        '${s['durum'] ?? ''}',
-                        style: TextStyle(fontSize: 11.5, color: kapali ? Renk.basari : Renk.soluk, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: 'Fişi yeniden bas',
-                    onPressed: _basiliyor == null ? () => _fis(id) : null,
-                    icon: _basiliyor == id
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Icon(Icons.receipt_long_outlined, size: 20, color: Renk.ikinci),
-                  ),
-                  if (kapali)
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(foregroundColor: Renk.hata, visualDensity: VisualDensity.compact),
-                      onPressed: () => _iadeAc(id),
-                      child: const Text('İade'),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
+      icerik = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (var i = 0; i < l.length; i++) _satir(l[i], i == l.length - 1)],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!widget.iadeYetki) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: hsUyari('İade için yönetici PIN onayı istenir.', hata: false)),
-        Expanded(child: icerik),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: Renk.cizgi)),
+    return hsGovde(
+      icerik: icerik,
+      alt: [
+        if (_iade > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, right: 6),
+            child: Text('Bu pencerede iade: ${para(_iade)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.hata)),
           ),
-          child: Row(
-            children: [
-              if (_iade > 0)
-                Expanded(
-                  child: Text(
-                    'Bu pencerede iade: ${para(_iade)}',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Renk.hata),
-                  ),
-                )
-              else
-                const Spacer(),
-              hsDugme('Kapat', () => Navigator.pop(context, _iade > 0 ? _iade : null), ikincil: true),
-            ],
-          ),
-        ),
+        hsAltDugme('Kapat', () => Navigator.pop(context, _iade > 0 ? _iade : null), birincil: false),
       ],
     );
   }
@@ -227,10 +191,11 @@ const _sebepler = ['Müşteri vazgeçti', 'Bozuk / hasarlı', 'Son kullanma tari
 
 /// Tek satışın iadesi. Dönüş: iade edilen tutar (kuruş) ya da null.
 Future<int?> hsIadePenceresi(BuildContext context, {required HsApi api, required int satisId, required String Function(String) yontemAdi}) =>
-    tezgahPencere<int>(
+    hsPencere<int>(
       context,
       baslik: 'İade / değişim · #$satisId',
-      genislik: 680,
+      genislik: HsBoy.lg,
+      ust: true,
       govde: (_) => _Iade(api: api, satisId: satisId, yontemAdi: yontemAdi),
     );
 
@@ -320,20 +285,20 @@ class _IadeState extends State<_Iade> {
     }
   }
 
-  Widget _kucukDugme(IconData i, VoidCallback? b) => SizedBox(
-    width: 36,
-    height: 36,
-    child: OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-      ),
-      onPressed: b,
-      child: Icon(i, size: 16),
-    ),
+  Widget _kucukDugme(IconData i, VoidCallback? b) => hsKenarliDugme(bas: b, yukseklik: 34, genislik: 34, child: Icon(i, size: 14));
+
+  /// web .ia-tek button / .ia-sebep: seçiliyken kırmızı kenar + açık kırmızı zemin.
+  Widget _secDugme(String t, bool sec, VoidCallback b) => hsKenarliDugme(
+    bas: b,
+    yukseklik: 34,
+    dolgu: const EdgeInsets.symmetric(horizontal: 12),
+    renk: sec ? Renk.hata : Renk.yazi,
+    zemin: sec ? Renk.hataZemin : Renk.yuzey,
+    kenar: sec ? Renk.hata : Renk.cizgi,
+    child: Text(t, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
   );
 
-  Widget _kalem(Map<String, dynamic> k) {
+  Widget _kalem(Map<String, dynamic> k, bool son) {
     final id = hsI(k['id']);
     final ok = k['iade_edilebilir'] == true;
     final gram = hsIn(k['gram']);
@@ -341,8 +306,9 @@ class _IadeState extends State<_Iade> {
     final iadeEdilen = hsI(k['iade_edilen']);
     return Opacity(
       opacity: ok ? 1 : .55,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(border: son ? null : Border(bottom: BorderSide(color: Renk.cizgi))),
         child: Row(
           children: [
             Expanded(
@@ -350,43 +316,34 @@ class _IadeState extends State<_Iade> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${k['ad'] ?? ''}${(k['aciklama'] ?? '').toString().isNotEmpty ? ' (${k['aciklama']})' : ''}',
+                    '${k['ad'] ?? ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi),
                   ),
                   Text(
                     '${gram != null && gram > 0 ? hsKg(gram) : '${hsI(k['adet_toplam'])} adet'} · ${para(hsI(k['tutar_minor']))}${iadeEdilen > 0 ? ' · $iadeEdilen iade edildi' : ''}',
-                    style: TextStyle(fontSize: 12, color: Renk.soluk),
+                    style: TextStyle(fontSize: 11.5, color: Renk.ikinci),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 12),
             if (!ok)
-              Text('iade edilemez', style: TextStyle(fontSize: 12, color: Renk.soluk))
+              Text('iade edilemez', style: TextStyle(fontSize: 11.5, color: Renk.ikinci))
             else if (gram != null && gram > 0)
-              q > 0
-                  ? FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: Renk.hata, visualDensity: VisualDensity.compact),
-                      onPressed: () => setState(() => _secim[id] = 0),
-                      child: const Text('İade edilecek'),
-                    )
-                  : OutlinedButton(
-                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: () => setState(() => _secim[id] = 1),
-                      child: const Text('Seç'),
-                    )
+              _secDugme(q > 0 ? 'İade edilecek' : 'Seç', q > 0, () => setState(() => _secim[id] = q > 0 ? 0 : 1))
             else ...[
-              _kucukDugme(Icons.remove_rounded, q > 0 ? () => _ayarla(k, -1) : null),
+              _kucukDugme(Icons.remove_rounded, () => _ayarla(k, -1)),
               SizedBox(
-                width: 34,
+                width: 42,
                 child: Text(
                   '$q',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi, fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ),
-              _kucukDugme(Icons.add_rounded, q < hsI(k['kalan']) ? () => _ayarla(k, 1) : null),
+              _kucukDugme(Icons.add_rounded, () => _ayarla(k, 1)),
             ],
           ],
         ),
@@ -397,127 +354,122 @@ class _IadeState extends State<_Iade> {
   @override
   Widget build(BuildContext context) {
     final d = _d;
+    final soluk = TextStyle(fontSize: 13, color: Renk.ikinci);
     Widget govde;
     if (_yuk) {
-      govde = const Padding(
-        padding: EdgeInsets.all(30),
-        child: Center(child: CircularProgressIndicator()),
-      );
+      govde = Text('Yükleniyor…', style: soluk);
     } else if (d == null) {
-      govde = Padding(padding: const EdgeInsets.all(16), child: hsUyari(_hata.isEmpty ? 'Satış alınamadı.' : _hata));
+      govde = const SizedBox.shrink();
     } else {
       final musteri = '${d['musteri'] ?? ''}'.trim();
       final oncekiIade = hsI(d['iade_toplam_minor']);
-      govde = SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('${d['saat'] ?? ''}', style: TextStyle(fontSize: 13, color: Renk.soluk)),
-                if (musteri.isNotEmpty) Text(musteri, style: TextStyle(fontSize: 13, color: Renk.soluk)),
-                Text.rich(
-                  TextSpan(
-                    style: TextStyle(fontSize: 13, color: Renk.soluk),
-                    children: [
-                      const TextSpan(text: 'Toplam '),
+      final h = MediaQuery.sizeOf(context).height;
+      govde = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 14,
+                  runSpacing: 4,
+                  children: [
+                    Text('${d['saat'] ?? ''}', style: soluk),
+                    if (musteri.isNotEmpty) Text(musteri, style: soluk),
+                    Text.rich(
                       TextSpan(
-                        text: para(hsI(d['toplam_minor'])),
-                        style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi),
+                        style: soluk,
+                        children: [
+                          const TextSpan(text: 'Toplam '),
+                          TextSpan(
+                            text: para(hsI(d['toplam_minor'])),
+                            style: TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    if (oncekiIade > 0) Text('Önceki iade ${para(oncekiIade)}', style: TextStyle(fontSize: 13, color: Renk.hata)),
+                  ],
                 ),
-                if (oncekiIade > 0) Text('Önceki iade ${para(oncekiIade)}', style: TextStyle(fontSize: 13, color: Renk.hata)),
-                TextButton(onPressed: _hepsi, child: const Text('Tümünü seç')),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: Renk.cizgi),
-                borderRadius: BorderRadius.circular(12),
               ),
+              InkWell(
+                onTap: _hepsi,
+                child: Text('Tümünü seç', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            constraints: BoxConstraints(maxHeight: h * .44),
+            decoration: BoxDecoration(
+              border: Border.all(color: Renk.cizgi),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SingleChildScrollView(
               child: Column(
-                children: [
-                  for (var i = 0; i < _kalemler.length; i++) ...[if (i > 0) Divider(height: 1, color: Renk.cizgi), _kalem(_kalemler[i])],
-                ],
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (var i = 0; i < _kalemler.length; i++) _kalem(_kalemler[i], i == _kalemler.length - 1)],
               ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [for (final s in _sebepler) SecimHapi(etiket: s, secili: _sebep == s, vurgu: Renk.hata, bas: () => setState(() => _sebep = s))],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Müşteriye geri verilecek', style: TextStyle(fontSize: 12, color: Renk.soluk)),
-                      Text(para(_tutar), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                  Column(
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final s in _sebepler) _secDugme(s, _sebep == s, () => setState(() => _sebep = s))],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Müşteriye geri verilecek', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+                    Text(
+                      para(_tutar),
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Renk.yazi, fontFeatures: const [FontFeature.tabularFigures()]),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final o in hsL(d['odemeler']))
                         Text(
                           '${widget.yontemAdi('${o['method']}')}: ${para(hsI(o['iadeye_acik']))} iade edilebilir',
-                          style: TextStyle(fontSize: 12, color: Renk.soluk),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontSize: 11, color: Renk.ikinci),
                         ),
-                      Text('Para, satışın alındığı yöntemden geri verilir. Ürün stoğa geri girer.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                      Text(
+                        'Para, satışın alındığı yöntemden geri verilir. Ürün stoğa geri girer.',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 11, color: Renk.ikinci),
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            if (_hata.isNotEmpty) ...[const SizedBox(height: 10), hsUyari(_hata)],
-          ],
-        ),
+          ),
+        ],
       );
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(child: govde),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: Renk.cizgi)),
-          ),
-          child: Row(
-            children: [
-              Expanded(child: hsDugme('Vazgeç', () => Navigator.pop(context), ikincil: true)),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: hsDugme(
-                  _gonderiliyor ? 'İade ediliyor…' : 'İade et',
-                  _secilen.isEmpty || _gonderiliyor ? null : () => _iadeEt(),
-                  renk: Renk.hata,
-                  ikon: Icons.undo_rounded,
-                ),
-              ),
-            ],
-          ),
-        ),
+    return hsGovde(
+      icerik: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [govde, if (_hata.isNotEmpty) hsHataYazi(_hata)],
+      ),
+      alt: [
+        hsAltDugme('Vazgeç', () => Navigator.pop(context), birincil: false),
+        hsAltDugme(_gonderiliyor ? 'İade ediliyor…' : 'İade et', _secilen.isEmpty || _gonderiliyor ? null : () => _iadeEt(), renk: Renk.hata),
       ],
     );
   }

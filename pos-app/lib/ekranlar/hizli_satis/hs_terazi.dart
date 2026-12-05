@@ -63,7 +63,46 @@ class HsTeraziAyar {
   /// '' (sürekli gönderen) | 'W' | 'ENQ' | 'P' | 'S'
   final String istek;
   final int ondalik;
+
+  /// Web bbp_terazi_v1 biçimi.
+  Map<String, Object> json() => {'baud': baud, 'dataBits': veriBit, 'parity': parity, 'stopBits': stopBit, 'istek': istek, 'ondalik': ondalik};
+
+  static HsTeraziAyar jsondan(Object? j) {
+    if (j is! Map) return const HsTeraziAyar();
+    int s(Object? v, int d) => v is num ? v.toInt() : int.tryParse('$v') ?? d;
+    return HsTeraziAyar(
+      baud: s(j['baud'], 9600),
+      veriBit: s(j['dataBits'], 8) == 7 ? 7 : 8,
+      parity: const ['none', 'even', 'odd'].contains(j['parity']) ? j['parity'] as String : 'none',
+      stopBit: s(j['stopBits'], 1) == 2 ? 2 : 1,
+      istek: const ['', 'W', 'ENQ', 'P', 'S'].contains(j['istek']) ? j['istek'] as String : '',
+      ondalik: s(j['ondalik'], 3),
+    );
+  }
+
+  HsTeraziAyar kopya({int? baud, int? veriBit, String? parity, int? stopBit, String? istek, int? ondalik}) => HsTeraziAyar(
+        baud: baud ?? this.baud,
+        veriBit: veriBit ?? this.veriBit,
+        parity: parity ?? this.parity,
+        stopBit: stopBit ?? this.stopBit,
+        istek: istek ?? this.istek,
+        ondalik: ondalik ?? this.ondalik,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is HsTeraziAyar && other.baud == baud && other.veriBit == veriBit && other.parity == parity && other.stopBit == stopBit && other.istek == istek && other.ondalik == ondalik;
+
+  @override
+  int get hashCode => Object.hash(baud, veriBit, parity, stopBit, istek, ondalik);
 }
+
+/// Web TeraziPenceresi HAZIR: terazi tipleri.
+const hsTeraziHazir = <({String ad, HsTeraziAyar ayar})>[
+  (ad: 'Sürekli gönderen (CAS, Dibal, çoğu yerli terazi)', ayar: HsTeraziAyar()),
+  (ad: 'Toledo / NCI — "W" komutu', ayar: HsTeraziAyar(veriBit: 7, parity: 'even', istek: 'W')),
+  (ad: 'CAS ENQ (PD-II / AP)', ayar: HsTeraziAyar(istek: 'ENQ')),
+];
 
 /// Kasaya bağlı terazi. Dinleyiciler her okumada haber alır.
 abstract class HsTerazi extends ChangeNotifier {

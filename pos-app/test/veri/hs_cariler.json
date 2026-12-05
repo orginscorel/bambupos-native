@@ -1,0 +1,7 @@
+{"receivables":{"data":[
+{"id":31,"name":"Ahmet Yılmaz","phone":"0532 418 22 90","balance_minor":45600},
+{"id":32,"name":"Ayşe Demir","phone":"0545 771 03 12","balance_minor":0},
+{"id":33,"name":"Hasan Kaya","phone":null,"balance_minor":128050},
+{"id":34,"name":"Fatma Şahin","phone":"0505 220 11 47","balance_minor":9900},
+{"id":35,"name":"Mehmet Öztürk","phone":"0533 600 45 18","balance_minor":0}
+]}}

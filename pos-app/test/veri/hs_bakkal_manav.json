@@ -1,0 +1,38 @@
+{
+"urunler": [
+{
+"id": 1714,
+"ad": "Beyaz Peynir",
+"reyon": "Kahvaltılık",
+"plu": null,
+"tartili": true,
+"fiyat_minor": 32000,
+"barkod": null,
+"ean": false,
+"sabit": false
+},
+{
+"id": 1715,
+"ad": "Kaşar Peyniri",
+"reyon": "Kahvaltılık",
+"plu": null,
+"tartili": true,
+"fiyat_minor": 38000,
+"barkod": null,
+"ean": false,
+"sabit": false
+},
+{
+"id": 1716,
+"ad": "Siyah Zeytin",
+"reyon": "Kahvaltılık",
+"plu": null,
+"tartili": true,
+"fiyat_minor": 22000,
+"barkod": null,
+"ean": false,
+"sabit": false
+}
+],
+"isletme": "Demo Bakkal"
+}

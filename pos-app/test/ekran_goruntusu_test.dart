@@ -31,6 +31,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hs_gorsel_yardim.dart';
+
 final _dizin = Platform.environment['GORUNTU_DIZINI'];
 
 String _veri(String ad) => File('test/veri/$ad.json').readAsStringSync();
@@ -1162,8 +1164,8 @@ void main() {
     }, skip: _dizin == null);
   }
 
-  // HIZLI SATIŞ (web Panel/HizliSatis birebir): market geniş/telefon + tartı + parçalı,
-  // kuruyemişçi: gram varsayılan, 100 g satırı, ₺ ile tartı.
+  // HIZLI SATIŞ (web Panel/HizliSatis birebir): demo bakkal / kuruyemişçi gerçek
+  // yanıtlarıyla (test/veri/hs_*), görseller dosyadan (hs_gorsel_yardim.dart).
   for (final (ad, boyut, tur) in [
     ('posbank', posbank, 'market'),
     ('genis', const Size(1366, 800), 'market'),
@@ -1172,106 +1174,93 @@ void main() {
   ]) {
     testWidgets('hizli-satis $ad', (t) async {
       await _boyut(t, boyut);
-      Map<String, dynamic> u(int id, String ad, int kat, int fiyat, {bool tartili = false, String? barkod, int? alis, num stok = 12, bool satista = true}) => {
-            'id': id, 'ad': ad, 'kategori_id': kat, 'fiyat_minor': fiyat, 'barkod': barkod, 'kod': null, 'birim': tartili ? 'kg' : 'adet',
-            'tartili': tartili, 'kdv': 1, 'gorsel': null, 'stok_takip': true, 'stok': stok, 'satista': satista, 'alis_minor': alis, 'ek_barkodlar': [],
-          };
       final kuru = tur == 'kuruyemisci';
+      final dosya = kuru ? 'kuruyemis' : 'bakkal';
+      final katalog = jsonDecode(_veri('hs_${dosya}_katalog')) as Map<String, dynamic>;
+      final urunler = (katalog['urunler'] as List).cast<Map<String, dynamic>>();
+      // Gerçekçi durumlar: biri stokta yok, biri satışta değil, biri SKT'si geçmiş / yaklaşmış, biri zararına.
+      if (!kuru) {
+        urunler.firstWhere((u) => u['ad'] == 'Yoğurt 1 kg')['stok'] = 0;
+        urunler.firstWhere((u) => u['ad'] == 'Un 2 kg')['satista'] = false;
+        urunler.firstWhere((u) => u['ad'] == 'Süt 1 L')['alis_minor'] = 3600;
+        katalog['skt'] = [
+          {'urun_id': 1718, 'gun': 2, 'skt': '07.12.2026', 'kalan': '6', 'lot': 'L12'},
+          {'urun_id': 1719, 'gun': -1, 'skt': '04.12.2026', 'kalan': '2', 'lot': 'P7'},
+        ];
+      }
       final d = await _durum(oturumDegis: {
         'isletme_turu': {'tur': tur, 'akis': 'hizli_satis'},
       }, ek: {
-        '/api/v1/hizli-satis/ayarlar': jsonEncode({
-          'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
-          'veresiye': true, 'fiyat_degistir': false, 'kampanya_var': false, 'urun_ekle': true, 'urun_duzenle': true, 'dara_duzenle': true, 'iade': true,
-          'isletme_turu': tur, 'tarti_birim': kuru ? 'g' : 'kg',
-          'gramajlar': kuru ? [50, 100, 150, 200, 250, 500, 1000] : [250, 500, 1000, 1500, 2000],
-          'yetenekler': {'terazi': true, 'son_kullanma': true},
-          'daralar': [{'ad': 'Kese küçük', 'gram': 5, 'urun_id': null}, {'ad': 'Kasa', 'gram': 300, 'urun_id': null}],
-        }),
-        '/api/v1/hizli-satis/katalog': jsonEncode(kuru
-            ? {
-                'kategoriler': [{'id': 1, 'ad': 'Kuruyemiş', 'adet': 4}, {'id': 2, 'ad': 'Lokum', 'adet': 1}],
-                'urunler': [
-                  u(1, 'Antep Fıstığı', 1, 95000, tartili: true, stok: 4.5), u(2, 'Fındık İçi', 1, 45000, tartili: true), u(3, 'Leblebi Sarı', 1, 18000, tartili: true),
-                  u(4, 'Kaju Kavrulmuş', 1, 85000, tartili: true, stok: 0), u(5, 'Gül Lokumu 500 g', 2, 22000, barkod: '8690000000035'),
-                ],
-                'hizli': [],
-                'skt': [{'urun_id': 5, 'gun': 3, 'skt': '08.12.2026', 'kalan': '6', 'lot': 'L12'}],
-              }
-            : {
-                'kategoriler': [{'id': 1, 'ad': 'Meyve Sebze', 'adet': 3}, {'id': 2, 'ad': 'Süt Ürünleri', 'adet': 2}, {'id': 3, 'ad': 'Atıştırmalık', 'adet': 1}],
-                'urunler': [
-                  u(1, 'Domates', 1, 3490, tartili: true), u(2, 'Salatalık', 1, 2990, tartili: true), u(3, 'Muz (Yerli)', 1, 6990, tartili: true, satista: false),
-                  u(4, 'Sütaş Süt 1 L', 2, 4250, barkod: '8690000000011', alis: 4400), u(5, 'Beyaz Peynir 500 g', 2, 18900, stok: 0), u(6, 'Ülker Çikolatalı Gofret', 3, 1250, barkod: '8690000000028'),
-                ],
-                'hizli': [1, 4, 6, 5],
-                'skt': [{'urun_id': 5, 'gun': -1, 'skt': '04.12.2026', 'kalan': '2', 'lot': 'P7'}],
-              }),
+        '/api/v1/hizli-satis/ayarlar': _veri('hs_${dosya}_ayarlar'),
+        '/api/v1/hizli-satis/katalog': jsonEncode(katalog),
       });
       await t.runAsync(d.oturumuYenile);
+      await hsGorselleriYukle(t);
       await t.pumpWidget(_uygulama(d, const Scaffold(body: HizliSatisEkrani())));
       await _bekle(t);
+      await _yaz(t, '15-hizli-$ad-0panel');
+      await t.tap(find.text('Tümü').first);
+      await _bekle(t);
+      await _yaz(t, '15-hizli-$ad-1tumu');
       if (kuru) {
-        await t.tap(find.text('Tümü').first);
-        await _bekle(t);
-        await _yaz(t, '15-hizli-$ad-katalog');
         // Tutarla (₺): 50 liralık fındık.
         await t.tap(find.text('Fındık İçi').first);
         await _bekle(t);
         await _yaz(t, '15-hizli-tarti-$ad-gram');
-        await t.tap(find.text('Tutarla (₺)'));
+        await t.tap(find.textContaining('Tutarla'));
         await _bekle(t);
         await t.enterText(find.byType(TextField).last, '50');
         await _bekle(t);
         await _yaz(t, '15-hizli-tarti-$ad-tl');
-        await t.tap(find.text('Sepete ekle (Enter)'));
+        await t.tap(find.textContaining('Sepete ekle').last);
         await _bekle(t);
         // Gramla 250 g leblebi (hazır gramaj).
-        await t.tap(find.text('Leblebi Sarı').first);
+        await t.tap(find.text('Sarı Leblebi').first);
         await _bekle(t);
         await t.tap(find.text('250 g').first);
         await _bekle(t);
-        await t.tap(find.text('Sepete ekle (Enter)'));
+        await t.tap(find.textContaining('Sepete ekle').last);
         await _bekle(t);
         await _yaz(t, '15-hizli-$ad');
       } else {
-        // Barkodla süt (2 adet, zararına), dokunarak gofret.
-        await t.enterText(find.byType(TextField).first, '2*8690000000011');
+        // Barkodla süt (2 adet, zararına), dokunarak ekmek ve kola.
+        await t.enterText(find.byType(TextField).first, '2*8690000020133');
         await t.testTextInput.receiveAction(TextInputAction.done);
         await _bekle(t);
-        await t.tap(find.text('Ülker Çikolatalı Gofret').first);
-        await _bekle(t);
+        // Telefonda ızgara tembel çizilir: adla arayıp Enter (tek eşleşme sepete gider).
+        Future<void> ekle(String urun) async {
+          if (ad == 'telefon') {
+            await t.enterText(find.byType(TextField).first, urun);
+            await t.testTextInput.receiveAction(TextInputAction.done);
+          } else {
+            await t.tap(find.text(urun).first);
+          }
+          await _bekle(t);
+        }
+
+        await ekle('Ekmek');
+        await ekle('Kola 1 L');
         // Tartılı ürün: pencere.
-        await t.tap(find.text('Domates').first);
-        await _bekle(t);
+        await ekle('Beyaz Peynir');
         await t.enterText(find.byType(TextField).last, '1,250');
-        await t.tap(find.text('Kese küçük 5 g'));
+        await t.tap(find.textContaining('Kese kağıdı (küçük)').first);
         await _bekle(t);
         await _yaz(t, '15-hizli-tarti-$ad');
-        await t.tap(find.text('Sepete ekle (Enter)'));
+        await t.tap(find.textContaining('Sepete ekle').last);
         await _bekle(t);
         await _yaz(t, '15-hizli-$ad');
         if (ad == 'telefon') {
           await t.tap(find.textContaining('Sepet ·').first);
           await _bekle(t);
           await _yaz(t, '15-hizli-$ad-sepet');
-          await t.tap(find.text('Parçalı F4'));
-        } else {
-          await t.tap(find.text('Parçalı F4'));
         }
-        await _bekle(t);
-        // 300 ₺ değil: toplam küçük — 50 ₺ nakit, kalan kart.
-        await t.enterText(find.byType(TextField).last, '50');
-        await _bekle(t);
-        await t.tap(find.widgetWithText(FilledButton, 'Nakit').last);
+        await t.tap(find.text('Parçalı').last);
         await _bekle(t);
         await _yaz(t, '15-hizli-parcali-$ad');
         if (ad == 'genis') {
-          await t.tap(find.byTooltip('Kapat').last);
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
           await _bekle(t);
-          await t.tap(find.text('Nakit F1'));
-          await _bekle(t);
-          await t.tap(find.text('+200 ₺'));
+          await t.tap(find.text('Nakit').first);
           await _bekle(t);
           await _yaz(t, '15-hizli-nakit-$ad');
         }
