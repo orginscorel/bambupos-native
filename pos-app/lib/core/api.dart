@@ -232,11 +232,15 @@ class Api {
 
   Future<dynamic> delete(String yol, [Object? govde]) => _istek('DELETE', yol, govde: govde);
 
+  /// Sunucu kök adresi (ör. https://bambumpos.com).
+  String get tabanUrl => _dio.options.baseUrl;
+
   /// İkili dosya (QR görseli, PDF …) indirir. Oturum çereziyle gider.
-  Future<Uint8List?> indir(String yol, {Map<String, dynamic>? sorgu}) async {
+  Future<Uint8List?> indir(String yol, {Map<String, dynamic>? sorgu, Map<String, String>? basliklar}) async {
     try {
       final r = await _dio.get<List<int>>(yol,
-          queryParameters: sorgu, options: Options(responseType: ResponseType.bytes, headers: {'Accept': '*/*'}));
+          queryParameters: sorgu,
+          options: Options(responseType: ResponseType.bytes, headers: {'Accept': '*/*', ...?basliklar}));
       if ((r.statusCode ?? 0) >= 200 && (r.statusCode ?? 0) < 300 && r.data != null) return Uint8List.fromList(r.data!);
       throw ApiHata(r.statusCode, _mesaj(r.statusCode ?? 0, null));
     } on DioException {

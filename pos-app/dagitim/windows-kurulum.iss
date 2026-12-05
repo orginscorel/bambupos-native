@@ -54,3 +54,11 @@ Name: "{userstartup}\BamBumPOS"; Filename: "{app}\BamBumPOS.exe"; Tasks: baslang
 
 [Run]
 Filename: "{app}\BamBumPOS.exe"; Description: "BamBumPOS'u başlat"; Flags: nowait postinstall skipifsilent
+
+; BamBumPOS Connect (İnPOS mali cihaz yardımcısı) %LOCALAPPDATA%\BamBumPOS\connect
+; altında çalışır; güncelleme/kaldırmada durdurulur, uygulama yeniden başlatır.
+[InstallDelete]
+Type: files; Name: "{app}\connect\*.pdb"
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM bambumpos-connect.exe /F"; Flags: runhidden; RunOnceId: "ConnectDurdur"

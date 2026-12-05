@@ -1370,19 +1370,24 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       icerik = _bosDurum();
     } else {
       icerik = LayoutBuilder(builder: (_, c) {
+        // KART v7 (web): en az 132 px (büyük ekranda 158), görsel 16:10.
         final ic = c.maxWidth - 16;
-        final n = c.maxWidth <= 480 ? 2 : math.max(1, ((ic + 7) / 131).floor());
+        final buyuk = MediaQuery.sizeOf(context).width >= 1600;
+        final ara = buyuk ? 10.0 : 8.0;
+        final enAz = buyuk ? 158.0 : 132.0;
+        final n = c.maxWidth <= 480 ? 2 : math.max(1, ((ic + ara) / (enAz + ara)).floor());
+        final hucre = (ic - ara * (n - 1)) / n;
         final satir = (gorunen.length / n).ceil();
         return ListView.builder(
           padding: EdgeInsets.fromLTRB(8, 8, 8, telefon ? 84 : 8),
           itemCount: satir,
           itemBuilder: (_, i) => Padding(
-            padding: EdgeInsets.only(bottom: i == satir - 1 ? 0 : 7),
+            padding: EdgeInsets.only(bottom: i == satir - 1 ? 0 : ara),
             child: IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (var j = 0; j < n; j++) ...[
-                  if (j > 0) const SizedBox(width: 7),
-                  Expanded(child: i * n + j < gorunen.length ? _urunKarti(gorunen[i * n + j]) : const SizedBox.shrink()),
+                  if (j > 0) SizedBox(width: ara),
+                  Expanded(child: i * n + j < gorunen.length ? _urunKarti(gorunen[i * n + j], gorselH: hucre * 10 / 16, buyuk: buyuk) : const SizedBox.shrink()),
                 ],
               ]),
             ),
@@ -1580,7 +1585,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   }
 
   /// Web .hs-urun (KART v5): üstte 66 px görsel bandı (rozetler içinde), altta ortalı ad + fiyat.
-  Widget _urunKarti(HsUrun u) {
+  Widget _urunKarti(HsUrun u, {double gorselH = 66, bool buyuk = false}) {
     final sk = _ayar.sonKullanma && !_duzenle ? _skt[u.id] : null;
     final yok = !u.satista && !_duzenle;
     final bitti = u.stokBitti && !_duzenle;
@@ -1594,7 +1599,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     Widget gorsel = u.gorsel != null ? hsGorselCiz(u.gorsel!, yedek: harf) : harf;
     if (soluk && (u.gorsel != null || bitti)) gorsel = ColorFiltered(colorFilter: _griFiltre, child: gorsel);
     final yg = _ayar.yuzGramGoster && u.tartili && u.fiyat > 0 ? '100 g ${para(hsYuzGramFiyat(u.fiyat))}' : null;
-    final kose = BorderRadius.circular(11);
+    final kose = BorderRadius.circular(14);
     return Opacity(
       opacity: soluk ? .55 : 1,
       child: Material(
@@ -1605,7 +1610,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           onTap: () => _urunTikla(u),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(
-              height: 66,
+              height: gorselH,
               child: Stack(fit: StackFit.expand, children: [
                 ColoredBox(color: Renk.zemin, child: gorsel),
                 if (u.tartili)
@@ -1666,7 +1671,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                   Tooltip(
                     message: u.ad,
                     child: Text(u.ad,
-                        maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.2, color: Renk.yazi)),
+                        maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: buyuk ? 14 : 13, fontWeight: FontWeight.w700, height: 1.2, color: Renk.yazi)),
                   ),
                   const SizedBox(height: 1),
                   Text.rich(
@@ -1677,7 +1682,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1.25, color: bitti ? Renk.ikinci : Renk.marka, fontFeatures: const [FontFeature.tabularFigures()]),
+                    style: TextStyle(fontSize: buyuk ? 17.5 : 16, fontWeight: FontWeight.w800, height: 1.25, color: bitti ? Renk.ikinci : Renk.marka, fontFeatures: const [FontFeature.tabularFigures()]),
                   ),
                   if (yg != null) ...[
                     const SizedBox(height: 1),
@@ -1789,6 +1794,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             stil: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi),
             hizala: TextAlign.center,
             ondalik: false,
+            barkod: (k) => _barkodCoz(k).then((_) => _odakla()),
             bitti: (v) {
               final n = int.tryParse(v.trim());
               if (n != null && n > 0) _degis(() => x.qty = math.min(999, n));
@@ -1819,6 +1825,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               stil: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: renk, fontFeatures: const [FontFeature.tabularFigures()]),
               hizala: TextAlign.right,
               ondalik: true,
+              barkod: (k) => _barkodCoz(k).then((_) => _odakla()),
               bitti: (v) {
                 final m = hsKurusOku(v);
                 if (m != null && m >= 0 && m != x.birimFiyat) {
@@ -2266,12 +2273,14 @@ class _KesikKenar extends CustomPainter {
 /// Satır içi yazılabilir kutu (adet / birim fiyat): odakta tümü seçilir, Enter ya da
 /// odak kaybında [bitti] çağrılır (web @change).
 class _SatirKutu extends StatefulWidget {
-  const _SatirKutu({super.key, required this.deger, required this.stil, required this.hizala, required this.ondalik, required this.bitti});
+  const _SatirKutu({super.key, required this.deger, required this.stil, required this.hizala, required this.ondalik, required this.bitti, this.barkod});
   final String deger;
   final TextStyle stil;
   final TextAlign hizala;
   final bool ondalik;
   final ValueChanged<String> bitti;
+  /// Kutu seçiliyken okuyucu okuttuysa (≥ 8 rakam): kutu eski değerine döner, barkod buraya gider.
+  final ValueChanged<String>? barkod;
 
   @override
   State<_SatirKutu> createState() => _SatirKutuState();
@@ -2290,9 +2299,23 @@ class _SatirKutuState extends State<_SatirKutu> {
         _c.selection = TextSelection(baseOffset: 0, extentOffset: _c.text.length);
       } else if (_degisti) {
         _degisti = false;
+        if (_barkodMu(_c.text)) return;
         widget.bitti(_c.text);
       }
     });
+  }
+
+  /// Sepet kutusuna okutma (2026-12-05, web ile aynı): adet/fiyat kutusu seçiliyken okuyucu
+  /// barkodu kutuya yazıyordu (adet 999). Uzun rakam dizisi = barkod → kutu eski değerine döner.
+  final _barkodRe = RegExp(r'\d{8,}');
+  bool _barkodMu(String v) {
+    final m = _barkodRe.firstMatch(v);
+    if (m == null || widget.barkod == null) return false;
+    _c.text = widget.deger;
+    _degisti = false;
+    _o.unfocus();
+    widget.barkod!(m.group(0)!);
+    return true;
   }
 
   @override
@@ -2320,6 +2343,7 @@ class _SatirKutuState extends State<_SatirKutu> {
           onChanged: (_) => _degisti = true,
           onSubmitted: (v) {
             _degisti = false;
+            if (_barkodMu(v)) return;
             widget.bitti(v);
           },
           decoration: const InputDecoration(isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: EdgeInsets.zero),

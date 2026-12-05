@@ -8,6 +8,7 @@ import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ag_teshis.dart';
+import 'mali_cihaz.dart';
 import 'api.dart';
 import 'usb.dart';
 import 'yazici_kimlik.dart';
@@ -33,6 +34,9 @@ class YazdirmaAjani extends ChangeNotifier {
   final UsbKaynak _usb;
 
   String? _jeton;
+
+  /// Windows: İnPOS mali cihaz yardımcısı (BamBumPOS Connect). Diğer platformlarda null.
+  MaliCihaz? mali;
   List<int> _yaziciPortlari = const [9100, 631, 515];
   List<int> _posPortlari = const [];
   Duration _taramaAraligi = const Duration(minutes: 10);
@@ -124,6 +128,10 @@ class YazdirmaAjani extends ChangeNotifier {
     if (_jeton == null || _kapandi) return;
 
     durum = 'Bağlı';
+    if (MaliCihaz.destekli && mali == null) {
+      mali = MaliCihaz(_api, _jeton!);
+      unawaited(mali!.baslat().then((_) => notifyListeners()));
+    }
     notifyListeners();
     _nabizAt();
     _nabiz = Timer.periodic(const Duration(seconds: 30), (_) => _nabizAt());
@@ -820,6 +828,7 @@ class YazdirmaAjani extends ChangeNotifier {
     _baglamaSaat?.cancel();
     _usbOlay?.cancel();
     _usb.kapat();
+    mali?.dispose();
     super.dispose();
   }
 }

@@ -102,6 +102,19 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
+      # BamBumPOS Connect: İnPOS mali cihazı süren 32 bit yardımcı. İnPOS dll'leri
+      # derlemede GEREKMEZ (çalışırken uygulama sunucudan indirir) ve pakete konmaz.
+      # Başarısız olursa ana sürüm yine çıkar; uygulama "Connect yok" der.
+      - name: BamBumPOS Connect (x86)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $msb = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          $cikis = Join-Path $PWD "build\windows\x64\runner\Release\connect\"
+          & $msb "..\connect\BamBumPosConnect\BamBumPosConnect.csproj" /restore /p:Configuration=Release /p:Platform=x86 "/p:OutDir=$cikis" /v:m /nologo
+          if ($LASTEXITCODE -ne 0) { throw "Connect derlenemedi" }
+          Get-ChildItem $cikis -Include *.pdb,*.xml -Recurse | Remove-Item
+          Get-ChildItem $cikis
       - name: Inno Setup
         shell: pwsh
         run: |

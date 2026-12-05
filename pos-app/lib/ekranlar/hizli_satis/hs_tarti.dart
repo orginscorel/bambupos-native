@@ -438,11 +438,18 @@ class _HsTartiState extends State<HsTarti> {
           ),
         ],
       ]),
-      if (_daraAcik) ...[
-        const SizedBox(height: 8),
-        Container(
+    ]);
+  }
+
+  /// Dara listesi: dara düğmesinin ÜSTÜNDE açılan katman (web .t4-dara-liste) —
+  /// sütun boyu değişmez.
+  Widget _daraListe() => Material(
+        color: Renk.yuzey,
+        elevation: 10,
+        shadowColor: const Color(0x4D101828),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
+        child: Container(
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
               hsSecCip(
@@ -485,9 +492,7 @@ class _HsTartiState extends State<HsTarti> {
             Text('Seçtiğiniz dara bu ürün için hatırlanır.', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
           ]),
         ),
-      ],
-    ]);
-  }
+      );
 
   Widget _hazirGramaj() => Row(children: [
         for (final (i, g) in _gramajKisa.indexed) ...[
@@ -535,12 +540,15 @@ class _HsTartiState extends State<HsTarti> {
     final ekle = _gram > 0 ? _onay : null;
     return LayoutBuilder(builder: (context, k) {
       final dar = k.maxWidth < 600;
-      final sol = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        _urunSerit(),
-        const SizedBox(height: 12),
-        _lcd(),
-        const SizedBox(height: 12),
-        _daraBolum(),
+      final sol = Stack(children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          _urunSerit(),
+          const SizedBox(height: 12),
+          _lcd(),
+          const SizedBox(height: 12),
+          _daraBolum(),
+        ]),
+        if (_daraAcik) Positioned(left: 0, right: 0, bottom: 58, child: _daraListe()),
       ]);
       final sag = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         _hazirGramaj(),
