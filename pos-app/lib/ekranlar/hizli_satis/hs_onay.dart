@@ -6,17 +6,16 @@ import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
 import '../../core/api.dart';
-import '../tezgah_pencereleri.dart' show tezgahPencere;
 import 'hs_api.dart';
 import 'hs_ortak.dart';
 
 /// [islem]: 'fiyat' | 'indirim' | 'iade' | 'sil'. Dönüş: doğrulanmış PIN (vazgeçilirse null).
 Future<String?> hsOnayPenceresi(BuildContext context, {required HsApi api, required String mesaj, required String islem}) =>
-    tezgahPencere<String>(
+    hsPencere<String>(
       context,
       baslik: 'Yönetici onayı',
-      altBaslik: mesaj,
-      genislik: 400,
+      genislik: HsBoy.sm,
+      ust: true,
       govde: (_) => _Onay(api: api, mesaj: mesaj, islem: islem),
     );
 
@@ -61,28 +60,58 @@ class _OnayState extends State<_Onay> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Yetkili bir yönetici PIN kodunu girsin.', style: TextStyle(fontSize: 13.5, color: Renk.ikinci)),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _c,
-            autofocus: true,
-            obscureText: true,
-            textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
-            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 8),
-            decoration: const InputDecoration(hintText: 'PIN', border: OutlineInputBorder()),
-            onChanged: (_) => setState(() => _hata = ''),
-            onSubmitted: (_) => _onayla(),
+  Widget build(BuildContext context) => hsGovde(
+        icerik: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(12)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.shield_outlined, size: 18, color: Renk.uyari)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '${widget.mesaj.trim()} Yetkili kişi '),
+                    const TextSpan(text: "kendi PIN'ini", style: TextStyle(fontWeight: FontWeight.w700)),
+                    const TextSpan(text: ' girsin.'),
+                  ]),
+                  style: TextStyle(fontSize: 13.5, height: 1.35, color: Renk.yazi),
+                ),
+              ),
+            ]),
           ),
-          if (_hata.isNotEmpty) ...[const SizedBox(height: 8), hsUyari(_hata)],
           const SizedBox(height: 12),
-          HsTusTakimi(bas: _tus, tuslar: const ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'sil']),
+          SizedBox(
+            height: 56,
+            child: TextField(
+              controller: _c,
+              autofocus: true,
+              obscureText: true,
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 15, color: Renk.yazi),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.cizgi)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.marka)),
+              ),
+              onChanged: (_) => setState(() => _hata = ''),
+              onSubmitted: (_) => _onayla(),
+            ),
+          ),
+          if (_hata.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(_hata, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Renk.hata)),
+          ],
           const SizedBox(height: 12),
-          hsDugme(_bekle ? 'Doğrulanıyor…' : 'Onayla', _c.text.length >= 4 && !_bekle ? _onayla : null, ikon: Icons.verified_user_outlined),
+          HsTuslar(bas: _tus, yukseklik: 54, tuslar: const ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'sil']),
         ]),
+        alt: [
+          hsAltDugme('Vazgeç', () => Navigator.pop(context), birincil: false),
+          hsAltDugme(_bekle ? 'Doğrulanıyor…' : 'Onayla', _c.text.length >= 4 && !_bekle ? _onayla : null),
+        ],
       );
 }

@@ -18,11 +18,13 @@ import 'hizli_satis/hs_gorsel.dart';
 import 'hizli_satis/hs_iade.dart';
 import 'hizli_satis/hs_modeller.dart';
 import 'hizli_satis/hs_odeme.dart';
+import 'hizli_satis/hs_okuyucu.dart';
 import 'hizli_satis/hs_onay.dart';
 import 'hizli_satis/hs_ortak.dart';
 import 'hizli_satis/hs_pencereler.dart';
 import 'hizli_satis/hs_tarti.dart';
 import 'hizli_satis/hs_terazi.dart';
+import 'hizli_satis/hs_terazi_penceresi.dart';
 import 'hizli_satis/hs_urun_formu.dart';
 import 'kabuk.dart' show ekranIstegi, PosEkrani;
 import 'ortak.dart';
@@ -102,6 +104,8 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   Timer? _okZaman;
   Timer? _okSinyal;
   DateTime? _okuyucuSon;
+  String? _okSonKod;
+  int _okOturum = 0;
 
   HsSepet get _aktif => _sepetler.firstWhere((s) => s.id == _aktifId, orElse: () => _sepetler.first);
   String get _depo => 'hizli_satis_sepet_${_d.oturum?.operatorId ?? 0}';
@@ -334,6 +338,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       urun: u,
       daralar: _daralar,
       terazi: _terazi,
+      teraziBagla: _ayar.terazi ? _teraziAc : null,
       baslangicDara: satir != null ? satir.dara : _daraOku(),
       yenidenTart: satir != null,
       birim: _ayar.tartiBirim,
@@ -503,6 +508,8 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       _okTampon = '';
       if (kod.length >= 6 && ort < 35) {
         _okuyucuSon = t;
+        _okSonKod = kod;
+        _okOturum++;
         unawaited(_d.tercihYaz('hs_okuyucu_son', '${t.millisecondsSinceEpoch}'));
         _okBekleyen++;
         _okZaman?.cancel();
@@ -910,11 +917,20 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   /// Okuyucu test penceresi (web okp).
   Future<void> _okuyucuAc() async {
+    await hsOkuyucuPenceresi(context, sonOkutma: _okuyucuSon, sonKod: _okSonKod, oturumOkutma: _okOturum, okundu: (_) {
+      // Okutma genel dinleyicide de algılanır (_okuyucuIzle); yalnız ekranı tazele.
+      if (mounted) setState(() {});
+    });
+    if (mounted) setState(() {});
     _odakla();
   }
 
   /// Terazi bağlantısı penceresi (web TeraziPenceresi).
   Future<void> _teraziAc() async {
+    await hsTeraziPenceresi(context,
+        terazi: _terazi,
+        ayar: hsTeraziAyarOku(_d.tercihOku(hsTeraziAyarAnahtari)),
+        kaydet: (a) => unawaited(_d.tercihYaz(hsTeraziAyarAnahtari, hsTeraziAyarYaz(a))));
     _odakla();
   }
 
