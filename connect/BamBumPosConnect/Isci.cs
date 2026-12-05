@@ -68,7 +68,7 @@ namespace BamBumPos.Connect
                 { "ecr_state", ecr >= 0 ? Ecr.Ad(ecr) : null },
                 { "sdk_version", Durum.O.Oku(x => x.SdkSurum) },
                 { "agent", "bambumpos-connect/" + Program.Surum },
-                { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata) },
+                { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata ?? x.Asama) },
             };
             var govde = new Dictionary<string, object> {
                 { "terminals", new object[] { terminal } },
