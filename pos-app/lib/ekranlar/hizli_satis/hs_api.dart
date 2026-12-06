@@ -71,6 +71,7 @@ class HsUrunFormu {
     this.ekBarkodlar = const [],
     this.gorsel,
     this.gorselSil = false,
+    this.isaretler = const {},
   });
   final String ad;
   final int fiyat;
@@ -87,6 +88,9 @@ class HsUrunFormu {
   final List<({String barkod, int carpan})> ekBarkodlar;
   final Uint8List? gorsel;
   final bool gorselSil;
+
+  /// +18 işaretleri ('tutun' / 'alkol' → açık mı); yalnız türün desteklediği anahtarlar gönderilir.
+  final Map<String, bool> isaretler;
 
   Map<String, dynamic> alanlar() => {
         'ad': ad,
@@ -105,6 +109,7 @@ class HsUrunFormu {
             if (e.barkod.trim().isNotEmpty) {'barkod': e.barkod.trim(), 'carpan': e.carpan < 1 ? 1 : e.carpan},
         ]),
         if (gorsel == null && gorselSil) 'gorsel_sil': '1',
+        for (final e in isaretler.entries) e.key: e.value ? '1' : '0',
       };
 }
 

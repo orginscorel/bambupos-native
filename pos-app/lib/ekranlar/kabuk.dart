@@ -32,6 +32,7 @@ import 'teslimat_ekrani.dart';
 import 'tezgah_ekrani.dart';
 import 'usb_cihazlar.dart';
 import 'online_siparis.dart';
+import 'ozel_siparis/os_ekrani.dart';
 import 'ortak.dart';
 
 /// Panelin OPERASYON ekranları — web resources/js/config/navigation.ts ile
@@ -46,6 +47,8 @@ enum PosEkrani {
   /// HIZLI SATIŞ (2026-11-29): market / manav / bakkal — yalnız işletme
   /// türünün akışı hizli_satis ise.
   hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.barcode_reader, '/panel/hizli-satis', izin: null),
+  /// ÖZEL SİPARİŞ (2026-12-06, pastane): yalnız işletme türü yeteneği `ozel_siparis` açıkken.
+  ozelSiparis('ozel-siparisler', 'Özel siparişler', 'Özel siparişler', Icons.cake_outlined, '/panel/ozel-siparisler', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
   /// MARKET (2026-12-05, web usePanelNav SKT_NAV / MANAV_NAV / STOK_NAV): yalnız hızlı satış
@@ -128,6 +131,12 @@ PosEkrani anaEkran(Oturum o) {
   return _istasyonEkrani(o);
 }
 
+/// Özel sipariş (pastane) yeteneği: sunucu `isletme_turu.yetenekler.ozel_siparis` (yoksa kapalı).
+bool ozelSiparisAcik(Oturum o) {
+  final y = o.isletmeTuru['yetenekler'];
+  return y is Map && y['ozel_siparis'] == true;
+}
+
 /// Web HizliSatisController::kapi ile aynı: satış yapan tahsil eder.
 bool hizliSatisYetkisi(Oturum o) => o.yetki('payments.take') || o.yetki('orders.create');
 
@@ -154,6 +163,7 @@ String ekranAdi(Oturum o, PosEkrani e) {
 
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
+  if (e == PosEkrani.ozelSiparis) return ozelSiparisAcik(o) && (o.yetki('payments.take') || o.yetki('orders.create') || o.yetki('orders.view'));
   if (e == PosEkrani.tezgah) return o.tezgahTuru && (tezgahYetkisi(o) || anaEkran(o) == PosEkrani.tezgah);
   // SELF KAFE (tezgâh): masa/adisyon yok, ödeme tezgâhta önden alınır → sipariş
   // panosu, masalar, ayrı kasa, hızlı satış kasası, self satış, teslimat, borç YOK.
@@ -214,7 +224,8 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
 
   final kisayollar = <SeritKisayol>[];
   for (final k in o.seritKisayol) {
-    final hedef = PosEkrani.yoldan('${k['yol'] ?? ''}');
+    // `yol` web sayfası olabilir; `panel` (ör. /panel/ozel-siparisler) yerel ekranı gösterir.
+    final hedef = PosEkrani.yoldan('${k['yol'] ?? ''}') ?? PosEkrani.yoldan('${k['panel'] ?? ''}');
     if (hedef == null || !ekranlar.contains(hedef)) continue;
     kisayollar.add(SeritKisayol(
       ad: '${k['ad'] ?? ekranAdi(o, hedef)}',
@@ -602,6 +613,7 @@ class _KabukState extends State<Kabuk> {
   Widget _govde(PosEkrani e) => switch (e) {
         PosEkrani.tezgah => const TezgahEkrani(),
         PosEkrani.hizliSatis => const HizliSatisEkrani(),
+        PosEkrani.ozelSiparis => const OzelSiparisEkrani(),
         PosEkrani.skt => const HsSktEkrani(),
         PosEkrani.manav => const HsManavKodlariEkrani(),
         PosEkrani.stokListesi => const HsStokListesiEkrani(),

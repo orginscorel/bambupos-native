@@ -27,7 +27,9 @@ import 'hizli_satis/hs_tarti.dart';
 import 'hizli_satis/hs_terazi.dart';
 import 'hizli_satis/hs_terazi_penceresi.dart';
 import 'hizli_satis/hs_urun_formu.dart';
-import 'kabuk.dart' show ekranIstegi, PosEkrani;
+import 'kabuk.dart' show ekranIstegi, ozelSiparisAcik, PosEkrani;
+import 'ozel_siparis/os_api.dart';
+import 'ozel_siparis/os_panel.dart';
 import 'ortak.dart';
 
 /// HIZLI SATIŞ (web Panel/HizliSatis/Index.vue birebir) — market / manav / bakkal,
@@ -55,6 +57,7 @@ Color _renk(int id) => _renkler[id.abs() % _renkler.length];
 class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   late final UygulamaDurumu _d = context.durum;
   late final HsApi _hs = HsApi(_d.api);
+  late final OsApi _os = OsApi(_d.api);
   late final HsTerazi _terazi = widget.terazi ?? HsElleTerazi();
   final _musteri = MusteriEkrani.ornek;
 
@@ -95,6 +98,10 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   bool _islem = false;
   String? _maliMesaj;
 
+  /// Özel sipariş (pastane): yakın teslimler + sayılar (GET ozel-siparisler/ozet).
+  ({OsOzet ozet, List<OzelSiparis> yakin})? _osVeri;
+  Timer? _osZaman;
+
   // Odak dışı okutma tamponu + okuyucu algılama (web tusDinle / okuyucuIzle).
   String _tampon = '';
   DateTime _sonTus = DateTime(2000);
@@ -126,6 +133,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     final s = _d.tercihOku('hs_okuyucu_son');
     _okuyucuSon = s == null ? null : DateTime.fromMillisecondsSinceEpoch(int.tryParse(s) ?? 0);
     _okSinyal = Timer.periodic(const Duration(seconds: 120), (_) => _okuyucuBildir());
+    _osZaman = Timer.periodic(const Duration(seconds: 90), (_) => _osYukle());
     WidgetsBinding.instance.addPostFrameCallback((_) => _musteriBaslat());
     _yukle();
   }
@@ -136,6 +144,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     _kampanyaZaman?.cancel();
     _okZaman?.cancel();
     _okSinyal?.cancel();
+    _osZaman?.cancel();
     _musteri.bosalt();
     _ara.dispose();
     _odak.dispose();
@@ -160,6 +169,94 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     await _katalogYukle();
     _kampanyaHesapla();
     _okuyucuBildir();
+    unawaited(_osYukle());
+  }
+
+  /* ───────── özel sipariş (pastane) ───────── */
+
+  bool get _osAcik {
+    final o = _d.oturum;
+    return _ayar.ham['ozel_siparis'] == true || (o != null && ozelSiparisAcik(o));
+  }
+
+  /// +18 işaretleri: hizli-satis/ayarlar, yoksa oturumdaki işletme türü paketi.
+  List<String> get _urunIsaretleri {
+    final a = _ayar.urunIsaretleri;
+    if (a.isNotEmpty) return a;
+    return HsAyarlar({'urun_isaretleri': _d.oturum?.isletmeTuru['urun_isaretleri']}).urunIsaretleri;
+  }
+
+  Future<void> _osYukle() async {
+    if (!_osAcik) return;
+    try {
+      final r = await _os.ozet();
+      if (mounted) setState(() => _osVeri = r);
+    } on ApiHata catch (_) {}
+  }
+
+  /// Sepetlerdeki özel sipariş satırlarının sipariş kimlikleri.
+  Set<int> get _osSepette => {
+        for (final sp in _sepetler)
+          for (final x in sp.satirlar)
+            if (x.ozel != null) x.ozel!.id,
+      };
+
+  Future<void> _osPanel() async {
+    final r = await osPanelPenceresi(
+      context,
+      api: _os,
+      ilk: _osVeri,
+      sepette: _osSepette,
+      ozetDegisti: (o) {
+        if (mounted) setState(() => _osVeri = (ozet: o, yakin: _osVeri?.yakin ?? const []));
+      },
+    );
+    if (!mounted) return;
+    unawaited(_osYukle());
+    if (r == null) {
+      _odakla();
+      return;
+    }
+    if (r.tur == 'liste') {
+      ekranIstegi.value = PosEkrani.ozelSiparis;
+      return;
+    }
+    final s = r.siparis;
+    if (s != null && r.tutar > 0) _osSepeteEkle(s, r.tur, r.tutar);
+    _odakla();
+  }
+
+  /// Özel sipariş kapora / kalan satırı (çeşitli satır, KDV %10, adet 1).
+  void _osSepeteEkle(OzelSiparis s, String tur, int tutar) {
+    if (_osSepette.contains(s.id)) {
+      context.bildir2('Zaten sepette', '${s.kalemAdi} sepette bekliyor.', hata: true);
+      return;
+    }
+    final ad = tur == 'kapora' ? '${s.kalemAdi} · kapora' : '${s.kalemAdi} · ${s.musteriAd}';
+    final x = HsSatir(
+      uid: _uid(),
+      urun: HsUrun.cesitli(ad: ad, fiyat: tutar, kdv: '10'),
+      birimMinor: tutar,
+      cesitli: (ad: ad, kdv: '10'),
+      ozel: (id: s.id, tur: tur),
+    );
+    _degis(() {
+      _aktif.satirlar.add(x);
+      _vurgula(x.uid);
+    });
+    hsBip(true);
+  }
+
+  /// Satış gerçekten tamamlandıktan sonra (mali onay dahil) özel sipariş ödemelerini işler.
+  Future<void> _osOdemeleri(int orderId, List<({int id, String tur, int tutar})> l) async {
+    for (final o in l) {
+      try {
+        await _os.odeme(o.id, orderId: orderId, tutar: o.tutar, tur: o.tur);
+      } on ApiHata catch (e) {
+        if (mounted) context.bildir2('Özel sipariş ödemesi işlenemedi', 'Kayıt ${o.id} · ${osHataMetni(e)}', hata: true);
+      }
+    }
+    unawaited(_osYukle());
   }
 
   Future<void> _katalogYukle() async {
@@ -496,6 +593,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   void _adet(HsSatir s, int d) => _degis(() {
         final n = s.qty + d;
+        if (s.ozel != null && n > 0) return; // özel sipariş satırı tek adet
         if (n <= 0) {
           _aktif.satirlar.remove(s);
         } else {
@@ -753,7 +851,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   Future<void> _urunFormu(HsUrun? u, {String barkod = ''}) async {
     if (u == null && !_ayar.urunEkle) return;
     if (u != null && !_ayar.urunDuzenle) return;
-    final r = await hsUrunFormu(context, api: _hs, urun: u, barkod: barkod, reyonlar: _reyonlar, varsayilanKat: _kat is int ? _kat as int : null, fiyatYetki: _ayar.fiyatYetki);
+    final r = await hsUrunFormu(context, api: _hs, urun: u, barkod: barkod, reyonlar: _reyonlar, varsayilanKat: _kat is int ? _kat as int : null, fiyatYetki: _ayar.fiyatYetki, isaretler: _urunIsaretleri);
     if (r == null || !mounted) {
       _odakla();
       return;
@@ -883,6 +981,11 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       return;
     }
     if (!mounted) return;
+    final ozeller = [
+      for (final s in sepet.satirlar)
+        if (s.ozel != null) (id: s.ozel!.id, tur: s.ozel!.tur, tutar: s.tutar),
+    ];
+    if (ozeller.isNotEmpty) unawaited(_osOdemeleri(v.id, ozeller));
     _degis(() {
       sepet.satirlar.clear();
       sepet.indirim = null;
@@ -1204,6 +1307,37 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         ]),
       );
 
+  /// Özel sipariş düğmesi: pasta simgesi + (geciken + bugün) rozeti; geciken varsa kırmızı.
+  Widget _osBtn(bool yazili) {
+    final o = _osVeri?.ozet ?? osBosOzet;
+    final n = o.geciken + o.bugun;
+    final gec = o.geciken > 0;
+    final ipucu = [
+      'Özel siparişler',
+      if (o.geciken > 0) '${o.geciken} geciken',
+      if (o.bugun > 0) '${o.bugun} bugün',
+      if (o.yarin > 0) '${o.yarin} yarın',
+    ].join(' · ');
+    return _ustBtn(
+      ikon: const Icon(Icons.cake_outlined),
+      ipucu: ipucu,
+      etiket: yazili ? 'Özel sipariş' : null,
+      kenar: gec ? Renk.hata.withValues(alpha: .45) : null,
+      bas: _osPanel,
+      ek: [
+        n > 0
+            ? Container(
+                margin: const EdgeInsets.only(left: 6),
+                constraints: const BoxConstraints(minWidth: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(color: gec ? Renk.hata : Renk.marka, borderRadius: BorderRadius.circular(999)),
+                child: Text('$n', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white)),
+              )
+            : const SizedBox.shrink(),
+      ],
+    );
+  }
+
   /// Web üst sıra v6: Menü · arama · Okuyucu · Terazi · Son satışlar · Diğer ⋯ · Kilitle.
   Widget _ustSira(double w) {
     final yazili = w >= 1536;
@@ -1216,6 +1350,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         menu,
         const SizedBox(width: 8),
         Expanded(child: _aramaKutusu()),
+        if (_osAcik) ...[const SizedBox(width: 8), _osBtn(false)],
         const SizedBox(width: 8),
         PopupMenuButton<String>(
           tooltip: 'Diğer',
@@ -1245,6 +1380,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     final dugmeler = <Widget>[
       _okuyucuBtn(w),
       if (_ayar.terazi) _teraziBtn(yazili),
+      if (_osAcik) _osBtn(yazili),
       _ustBtn(ikon: const Icon(Icons.history_rounded), ipucu: 'Son satışlar — iade, fiş tekrar (F9)', etiket: yz ? 'Son satışlar' : null, bas: _sonSatislar),
       if (_duzenle)
         _ustBtn(
@@ -1644,6 +1780,8 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                       ),
                     ),
                   ),
+                if (u.yas18)
+                  Positioned(right: 5, bottom: 5, child: _yas18Rozet(u.yas18Ipucu)),
                 if (soluk)
                   Container(
                     color: const Color(0x80475569),
@@ -1697,6 +1835,20 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     );
   }
 
+  /// Küçük kırmızı "+18" rozeti (tütün / alkol).
+  Widget _yas18Rozet(String ipucu, {bool kucuk = false}) => Tooltip(
+        message: ipucu,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: kucuk ? 4 : 5, vertical: kucuk ? 0 : 1),
+          decoration: BoxDecoration(
+            color: const Color(0xFFDC2626),
+            borderRadius: BorderRadius.circular(5),
+            boxShadow: kucuk ? null : const [BoxShadow(color: Color(0x40000000), blurRadius: 3, offset: Offset(0, 1))],
+          ),
+          child: Text('+18', style: TextStyle(fontSize: kucuk ? 10 : 10.5, fontWeight: FontWeight.w800, height: kucuk ? 16 / 10 : 1.4, color: Colors.white)),
+        ),
+      );
+
   /// Web .hs-satir: sıra no · ad (+ Zararına) · altında adet adımlayıcı + kesik çizgili birim fiyat
   /// ya da tartı çipi · sağda tutar ve sil.
   Widget _satir(HsSatir x, int i) {
@@ -1712,6 +1864,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Flexible(child: Text(x.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.yazi))),
+              if (x.cesitli == null && x.urun.yas18) ...[const SizedBox(width: 6), _yas18Rozet(x.urun.yas18Ipucu, kucuk: true)],
               if (x.zararina) ...[
                 const SizedBox(width: 6),
                 Tooltip(
@@ -1747,6 +1900,17 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                   ),
                 ),
                 Text('× ${para(x.urun.fiyat)}/kg${x.dara != null && x.dara!.gram > 0 ? ' · dara ${x.dara!.gram} g' : ''}', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+              ] else if (x.ozel != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(6)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.cake_outlined, size: 12, color: Renk.marka),
+                    const SizedBox(width: 4),
+                    Text(x.ozel!.tur == 'kapora' ? 'Özel sipariş · kapora' : 'Özel sipariş · teslim',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.marka)),
+                  ]),
+                ),
               ] else ...[
                 _adetKutusu(x),
                 if (x.cesitli == null) _fiyatKutusu(x) else Text('× ${para(x.birimFiyat)}', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),

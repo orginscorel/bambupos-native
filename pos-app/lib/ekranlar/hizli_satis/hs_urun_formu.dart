@@ -29,12 +29,13 @@ Future<HsUrun?> hsUrunFormu(
   required List<({int id, String ad})> reyonlar,
   int? varsayilanKat,
   required bool fiyatYetki,
+  List<String> isaretler = const [],
 }) => hsPencere<HsUrun>(
   context,
   baslik: urun == null ? 'Yeni ürün' : 'Ürünü düzenle',
   genislik: HsBoy.xl,
   ust: true,
-  govde: (_) => _UrunFormu(api: api, urun: urun, barkod: barkod, reyonlar: reyonlar, varsayilanKat: varsayilanKat, fiyatYetki: fiyatYetki),
+  govde: (_) => _UrunFormu(api: api, urun: urun, barkod: barkod, reyonlar: reyonlar, varsayilanKat: varsayilanKat, fiyatYetki: fiyatYetki, isaretler: isaretler),
 );
 
 class _Ek {
@@ -55,6 +56,7 @@ class _UrunFormu extends StatefulWidget {
     required this.reyonlar,
     required this.varsayilanKat,
     required this.fiyatYetki,
+    this.isaretler = const [],
   });
   final HsApi api;
   final HsUrun? urun;
@@ -62,6 +64,9 @@ class _UrunFormu extends StatefulWidget {
   final List<({int id, String ad})> reyonlar;
   final int? varsayilanKat;
   final bool fiyatYetki;
+
+  /// İşletme türünün desteklediği +18 işaretleri (HsAyarlar.urunIsaretleri).
+  final List<String> isaretler;
 
   @override
   State<_UrunFormu> createState() => _UrunFormuState();
@@ -94,6 +99,8 @@ class _UrunFormuState extends State<_UrunFormu> {
   }();
   late bool _satista = _u?.satista ?? true;
   late bool _hizli = _u?.hizli ?? false;
+  late bool _tutun = _u?.tutun ?? false;
+  late bool _alkol = _u?.alkol ?? false;
   late final List<_Ek> _ekler = [for (final e in _u?.ekBarkodlar ?? const <HsEkBarkod>[]) _Ek(e.barkod, e.carpan)];
 
   Uint8List? _yeniGorsel;
@@ -176,6 +183,10 @@ class _UrunFormuState extends State<_UrunFormu> {
       ekBarkodlar: _tartili ? const [] : [for (final e in _ekler) (barkod: e.barkod.text, carpan: (int.tryParse(e.carpan.text.trim()) ?? 1).clamp(1, 10000))],
       gorsel: _yeniGorsel,
       gorselSil: _gorselSil,
+      isaretler: {
+        if (widget.isaretler.contains('tutun')) 'tutun': _tutun,
+        if (widget.isaretler.contains('alkol')) 'alkol': _alkol,
+      },
     );
     setState(() => _kaydediliyor = true);
     try {
@@ -587,6 +598,8 @@ class _UrunFormuState extends State<_UrunFormu> {
       if (!_tartili) (w: _ekBarkodlar(), tam: true),
       (w: _onayKutusu(_satista, (v) => _satista = v, 'Satışta', 'kapalıysa “Tükendi”.'), tam: false),
       (w: _onayKutusu(_hizli, (v) => _hizli = v, 'Hızlı tuşlarda göster', 'ekmek, su, poşet gibi sık satılanlar.'), tam: false),
+      if (widget.isaretler.contains('tutun')) (w: _onayKutusu(_tutun, (v) => _tutun = v, 'Tütün ürünü (+18)', 'kartta ve sepette +18 rozeti.'), tam: false),
+      if (widget.isaretler.contains('alkol')) (w: _onayKutusu(_alkol, (v) => _alkol = v, 'Alkollü içecek (+18)', 'kartta ve sepette +18 rozeti.'), tam: false),
       if (_tartili && fiyat != null && fiyat > 0)
         (
           w: Container(
