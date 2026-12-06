@@ -30,7 +30,8 @@ const _tabular = [FontFeature.tabularFigures()];
 Widget _odTut(String etiket, String deger) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+      // Win7 (Flutter 3.19): IntrinsicHeight içinde baseline hizası assert verir → alta hiza.
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Text(etiket, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.ikinci)),
         const Spacer(),
         Text(deger, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Renk.yazi, fontFeatures: _tabular)),
@@ -229,7 +230,7 @@ class _NakitState extends State<_Nakit> {
         Container(
           padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text('Alınan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Renk.ikinci)),
             const Spacer(),
             Text(para(_tam ? widget.toplam : _alinan), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Renk.yazi, fontFeatures: _tabular)),
