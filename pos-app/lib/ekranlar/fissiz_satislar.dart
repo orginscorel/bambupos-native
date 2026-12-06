@@ -125,10 +125,23 @@ class _FissizPencereState extends State<_FissizPencere> {
 
   Future<void> _yukle() async {
     try {
-      final r = await widget.api.get('/api/v1/fiscal/fissiz?gun=7');
+      final r = await widget.api.get('/api/v1/fiscal/fissiz');
       final l = (r is Map && r['adisyonlar'] is List) ? (r['adisyonlar'] as List) : const [];
-      if (mounted) setState(() => _liste = [for (final x in l) if (x is Map) x.cast<String, dynamic>()]);
+      if (mounted) {
+        setState(() {
+          _liste = [for (final x in l) if (x is Map) x.cast<String, dynamic>()];
+          if (r is Map && r['is_gunu_basi'] != null) _isGunuBasi = '${r['is_gunu_basi']}';
+        });
+      }
     } catch (_) {}
+  }
+
+  String? _isGunuBasi;
+
+  @override
+  void initState() {
+    super.initState();
+    _yukle();
   }
 
   int _id(Map a) => (a['order_id'] as num).toInt();
@@ -217,20 +230,44 @@ class _FissizPencereState extends State<_FissizPencere> {
     }
   }
 
-  Widget _kutu(String ad, String deger, [Color? renk]) => Expanded(
+  Widget _seritHucre(String ad, String sayi, String alt, Color renk, {Color? zemin, Color? nokta}) => Expanded(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
+          color: zemin,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+            Row(children: [
+              if (nokta != null) ...[
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: nokta, shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+              ],
+              Flexible(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Renk.ikinci))),
+            ]),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(deger, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: renk ?? Renk.yazi)),
+              child: Text(sayi, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: renk)),
             ),
+            Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Renk.ikinci)),
           ]),
         ),
+      );
+
+  Widget _grupBasligi(String ad, int adet, Color renk, Color zemin, {Widget? sag}) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Row(children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: renk, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Text(ad, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(99)),
+            child: Text('$adet', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: renk)),
+          ),
+          const Spacer(),
+          if (sag != null) sag,
+        ]),
       );
 
   Widget _satir(Map<String, dynamic> a, bool dar) {
@@ -240,6 +277,7 @@ class _FissizPencereState extends State<_FissizPencere> {
     final dugme = basilir
         ? FilledButton(onPressed: _mesgul ? null : () => _tekBas(a), child: const Text('Mali fiş bas'))
         : OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: Renk.uyari, side: BorderSide(color: Renk.uyariKenar)),
             onPressed: _mesgul ? null : () => setState(() { _elleAcik = _elleAcik == id ? null : id; _no.clear(); }),
             child: Text(_elleAcik == id ? 'Vazgeç' : 'Fiş no gir'),
           );
@@ -260,12 +298,6 @@ class _FissizPencereState extends State<_FissizPencere> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text('${a['baslik']}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-                if (!basilir)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(99)),
-                    child: Text('Cihazdan kesilecek', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Renk.uyari)),
-                  ),
               ]),
               const SizedBox(height: 5),
               Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -288,13 +320,13 @@ class _FissizPencereState extends State<_FissizPencere> {
         if (!basilir && a['neden'] != null)
           Padding(
             padding: const EdgeInsets.only(left: 52, top: 6),
-            child: Text('${a['neden']}', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.45)),
+            child: Text('${a['neden']}', style: TextStyle(fontSize: 12.5, color: Renk.uyari, height: 1.45)),
           ),
         if (_elleAcik == id)
           Container(
             margin: const EdgeInsets.only(left: 52, top: 10),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(10), border: Border.all(color: Renk.uyariKenar)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('1. POS cihazında ${_tlMetni(_tutar(a))} tutarında satış fişini kesin.', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.5)),
               Text('2. Fişin üzerindeki numarayı yazıp kaydedin. Adisyon "fişlendi" olarak işaretlenir.', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.5)),
@@ -354,49 +386,38 @@ class _FissizPencereState extends State<_FissizPencere> {
                   const SizedBox(height: 4),
                   Text('Bağlantı kopukken alınan ödemeler. Ödeme kayıtları ve raporlar doğru; eksik olan yalnızca mali fiş.',
                       style: TextStyle(fontSize: 13, color: Renk.ikinci, height: 1.5)),
+                  if (_isGunuBasi != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(color: Renk.bilgiZemin, borderRadius: BorderRadius.circular(99)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.calendar_today_rounded, size: 12, color: Renk.bilgi),
+                        const SizedBox(width: 5),
+                        Text('Açık iş günü · ${_zaman(_isGunuBasi)}\'den beri', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.bilgi)),
+                      ]),
+                    ),
+                  ],
                 ]),
               ),
               IconButton(onPressed: () => Navigator.pop(context), icon: Icon(Icons.close_rounded, color: Renk.ikinci)),
             ]),
           ),
-          if (_liste.isNotEmpty) ...[
-            Padding(
-              padding: EdgeInsets.fromLTRB(yan, 0, yan, 12),
-              child: dar
-                  ? Column(children: [
-                      Row(children: [_kutu('Fişsiz adisyon', '${_liste.length}'), const SizedBox(width: 8), _kutu('Toplam tutar', _tlMetni(toplam))]),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        _kutu('Otomatik basılır', '$otomatik', Renk.basari),
-                        const SizedBox(width: 8),
-                        _kutu('Cihazdan kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
-                      ]),
-                    ])
-                  : Row(children: [
-                      _kutu('Fişsiz adisyon', '${_liste.length}'),
-                      const SizedBox(width: 8),
-                      _kutu('Toplam tutar', _tlMetni(toplam)),
-                      const SizedBox(width: 8),
-                      _kutu('Otomatik basılır', '$otomatik', Renk.basari),
-                      const SizedBox(width: 8),
-                      _kutu('Cihazdan kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
-                    ]),
-            ),
-            if (otomatik > 1)
-              Container(
-                margin: EdgeInsets.fromLTRB(yan, 0, yan, 12),
-                padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
-                child: Row(children: [
-                  Expanded(child: Text('$otomatik adisyon sırayla tek seferde basılabilir.', style: TextStyle(fontSize: 13, color: Renk.ikinci))),
-                  FilledButton.icon(
-                    onPressed: _mesgul ? null : _tumunuBas,
-                    icon: const Icon(Icons.print_outlined, size: 16),
-                    label: const Text('Tümünü bas'),
-                  ),
+          if (_liste.isNotEmpty)
+            Container(
+              margin: EdgeInsets.fromLTRB(yan, 0, yan, 14),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: Renk.cizgi)),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _seritHucre('Toplam', _tlMetni(toplam), '${_liste.length} adisyon', Renk.marka, zemin: Renk.markaAcik),
+                  VerticalDivider(width: 1, color: Renk.cizgi),
+                  _seritHucre('Otomatik basılır', '$otomatik', _tlMetni(_liste.where((a) => a['basilabilir'] == true).fold<int>(0, (t, a) => t + _tutar(a))), Renk.basari, nokta: Renk.basari),
+                  VerticalDivider(width: 1, color: Renk.cizgi),
+                  _seritHucre('Cihazdan kesilecek', '$elle', _tlMetni(_liste.where((a) => a['basilabilir'] != true).fold<int>(0, (t, a) => t + _tutar(a))), Renk.uyari, nokta: Renk.uyari),
                 ]),
               ),
-          ],
+            ),
           Flexible(
             child: ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(yan, 0, yan, 16), children: [
               for (final (id, fis) in _basilan)
@@ -429,7 +450,22 @@ class _FissizPencereState extends State<_FissizPencere> {
                     Text('Mali fişi eksik adisyon kalmadı.', style: TextStyle(color: Renk.ikinci)),
                   ]),
                 ),
-              for (final a in _liste) Padding(padding: const EdgeInsets.only(bottom: 8), child: _satir(a, dar)),
+              if (otomatik > 0) ...[
+                _grupBasligi('Otomatik basılır', otomatik, Renk.basari, Renk.basariZemin,
+                    sag: otomatik > 1
+                        ? FilledButton.icon(
+                            onPressed: _mesgul ? null : _tumunuBas,
+                            style: FilledButton.styleFrom(minimumSize: const Size(0, 34), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                            icon: const Icon(Icons.print_outlined, size: 15),
+                            label: const Text('Tümünü bas'),
+                          )
+                        : null),
+                for (final a in _liste.where((a) => a['basilabilir'] == true)) Padding(padding: const EdgeInsets.only(bottom: 8), child: _satir(a, dar)),
+              ],
+              if (elle > 0) ...[
+                _grupBasligi('Cihazdan kesilecek', elle, Renk.uyari, Renk.uyariZemin),
+                for (final a in _liste.where((a) => a['basilabilir'] != true)) Padding(padding: const EdgeInsets.only(bottom: 8), child: _satir(a, dar)),
+              ],
             ]),
           ),
           Container(
