@@ -36,6 +36,42 @@ class MaliDurum extends ChangeNotifier {
 
   Future<void> yenile() => _yenile();
 
+  /// "Bağlantıyı yenile" (Connect SDK oturumunu sıfırlar; cihazı yeniden başlatmaya gerek kalmaz).
+  /// Yenilenirken [yenileniyor] true; sonuç metni [yenilemeSonucu].
+  bool yenileniyor = false;
+  String? yenilemeSonucu;
+  Future<void> baglantiyiYenile() async {
+    if (yenileniyor) return;
+    yenileniyor = true;
+    yenilemeSonucu = 'Bağlantı yenileniyor…';
+    notifyListeners();
+    try {
+      final r = await _api.post('/api/v1/fiscal/yeniden-baglan', const {});
+      final id = ((r as Map)['is_id'] as num).toInt();
+      final bitis = DateTime.now().add(const Duration(seconds: 45));
+      yenilemeSonucu = 'Yanıt gelmedi; biraz sonra tekrar deneyin.';
+      while (DateTime.now().isBefore(bitis) && !_kapandi) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        final j = (await _api.get('/api/v1/fiscal/is/$id')) as Map;
+        final d = '${j['durum']}';
+        if (d == 'done') {
+          yenilemeSonucu = 'Cihaz yeniden bağlandı.';
+          break;
+        }
+        if (d == 'failed' || d == 'expired') {
+          yenilemeSonucu = d == 'expired' ? 'Windows\'taki BamBumPOS yanıt vermedi.' : '${j['hata'] ?? 'Cihaz bağlanmadı.'}';
+          break;
+        }
+      }
+    } catch (e) {
+      yenilemeSonucu = 'Bağlantı yenilenemedi.';
+    } finally {
+      yenileniyor = false;
+      await _yenile();
+      notifyListeners();
+    }
+  }
+
   Future<void> _yenile() async {
     if (_kapandi) return;
     _saat?.cancel();

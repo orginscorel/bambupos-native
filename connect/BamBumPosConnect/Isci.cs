@@ -294,6 +294,13 @@ namespace BamBumPos.Connect
                 if (_cihaz != null && job.TerminalId.HasValue && _cihaz.AyarBilgisi != null && _cihaz.AyarBilgisi.TerminalId.HasValue
                     && job.TerminalId.Value != _cihaz.AyarBilgisi.TerminalId.Value)
                     sonuc = IsSonucu.Basarisiz("Bu iş başka bir mali cihaza ait (terminal " + job.TerminalId + "); bu bilgisayarın cihazı " + _cihaz.AyarBilgisi.TerminalId + ".");
+                else if (job.Komut == "reconnect")
+                {
+                    // Kasadan "Bağlantıyı yenile": cihazı yeniden başlatmadan SDK oturumu sıfırlanır.
+                    sonuc = _cihaz != null && _cihaz.TamSifirla("kasadan istendi")
+                        ? new IsSonucu { Tur = SonucTuru.Basarili, Mesaj = "Cihaz bağlantısı yenilendi." }
+                        : IsSonucu.Basarisiz("Cihaz yeniden bağlanmadı. Cihazda İnPOS uygulamasının açık ve aynı ağda olduğunu kontrol edin.");
+                }
                 else if (_isleyici == null) sonuc = IsSonucu.Basarisiz("İnPOS SDK yüklü değil; cihaza satış gönderilmedi.");
                 else if (job.Komut == "sale") sonuc = _isleyici.SatisYap(job, kayit);
                 else if (job.Komut == "cancel") sonuc = _isleyici.Iptal(job, out hedef, out hedefSonucu);

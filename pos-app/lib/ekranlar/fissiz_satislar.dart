@@ -203,7 +203,7 @@ class _FissizPencereState extends State<_FissizPencere> {
   Future<void> _elleKaydet(Map<String, dynamic> a) async {
     final id = _id(a);
     final no = _no.text.trim();
-    if (no.isEmpty) return setState(() => _hata[id] = 'Cihazdan kestiğiniz fişin numarasını yazın (ör. Z3-F15).');
+    if (no.isEmpty) return setState(() => _hata[id] = 'Fişin numarasını yazın (ör. Z3-F15).');
     setState(() => _mesgul = true);
     try {
       await widget.api.post('/api/v1/fiscal/fissiz/$id/elle', {'fis_no': no});
@@ -241,7 +241,7 @@ class _FissizPencereState extends State<_FissizPencere> {
         ? FilledButton(onPressed: _mesgul ? null : () => _tekBas(a), child: const Text('Mali fiş bas'))
         : OutlinedButton(
             onPressed: _mesgul ? null : () => setState(() { _elleAcik = _elleAcik == id ? null : id; _no.clear(); }),
-            child: Text(_elleAcik == id ? 'Vazgeç' : 'Elle kestim'),
+            child: Text(_elleAcik == id ? 'Vazgeç' : 'Fiş no gir'),
           );
     final tutar = Text(_tlMetni(_tutar(a)), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800));
     return Container(
@@ -264,7 +264,7 @@ class _FissizPencereState extends State<_FissizPencere> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(99)),
-                    child: Text('Elle kesilecek', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Renk.uyari)),
+                    child: Text('Cihazdan kesilecek', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Renk.uyari)),
                   ),
               ]),
               const SizedBox(height: 5),
@@ -291,20 +291,27 @@ class _FissizPencereState extends State<_FissizPencere> {
             child: Text('${a['neden']}', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.45)),
           ),
         if (_elleAcik == id)
-          Padding(
-            padding: const EdgeInsets.only(left: 52, top: 10),
-            child: Row(children: [
+          Container(
+            margin: const EdgeInsets.only(left: 52, top: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('1. POS cihazında ${_tlMetni(_tutar(a))} tutarında satış fişini kesin.', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.5)),
+              Text('2. Fişin üzerindeki numarayı yazıp kaydedin. Adisyon "fişlendi" olarak işaretlenir.', style: TextStyle(fontSize: 12.5, color: Renk.ikinci, height: 1.5)),
+              const SizedBox(height: 10),
+              Row(children: [
               Expanded(
                 child: TextField(
                   controller: _no,
                   autofocus: true,
                   maxLength: 30,
                   onSubmitted: (_) => _elleKaydet(a),
-                  decoration: const InputDecoration(hintText: 'Cihazdaki fiş no (ör. Z3-F15)', counterText: '', isDense: true),
+                  decoration: const InputDecoration(hintText: 'Fiş numarası (ör. Z3-F15)', counterText: '', isDense: true),
                 ),
               ),
               const SizedBox(width: 8),
               FilledButton(onPressed: _mesgul ? null : () => _elleKaydet(a), child: const Text('Kaydet')),
+              ]),
             ]),
           ),
         if (_hata[id] != null)
@@ -362,7 +369,7 @@ class _FissizPencereState extends State<_FissizPencere> {
                       Row(children: [
                         _kutu('Otomatik basılır', '$otomatik', Renk.basari),
                         const SizedBox(width: 8),
-                        _kutu('Elle kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
+                        _kutu('Cihazdan kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
                       ]),
                     ])
                   : Row(children: [
@@ -372,7 +379,7 @@ class _FissizPencereState extends State<_FissizPencere> {
                       const SizedBox(width: 8),
                       _kutu('Otomatik basılır', '$otomatik', Renk.basari),
                       const SizedBox(width: 8),
-                      _kutu('Elle kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
+                      _kutu('Cihazdan kesilecek', '$elle', elle > 0 ? Renk.uyari : null),
                     ]),
             ),
             if (otomatik > 1)
@@ -428,7 +435,7 @@ class _FissizPencereState extends State<_FissizPencere> {
           Container(
             padding: EdgeInsets.fromLTRB(yan, 12, yan, 16),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
-            child: Text('Sonradan basımda müşteriden ödeme alınmaz. Kartlı adisyon otomatik basılmaz; cihaz kartı yeniden çekmeye kalkar.',
+            child: Text('Açık iş günü gösterilir (gün sonu alınınca liste sıfırlanır). Sonradan basımda müşteriden ödeme alınmaz.',
                 style: TextStyle(fontSize: 12, color: Renk.ikinci, height: 1.5)),
           ),
         ]),

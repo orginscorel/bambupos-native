@@ -26,6 +26,8 @@ namespace BamBumPos.Connect
         bool _kilitIstendi;            // BlockEcrKeys uygulandı mı (bizim kararımız)
         DateTime _sonKontrol = DateTime.MinValue;
         int _ardisikKontrolHatasi;     // tek yavaş sorgu bağlantıyı koparmasın (2026-12-06 saha)
+        DateTime _kopmaBasi = DateTime.MinValue;   // bağlantısız geçen süre (kendiliğinden tam sıfırlama için)
+        DateTime _sonSifirlama = DateTime.MinValue;
         DateTime _sonKisimOkuma = DateTime.MinValue;
         volatile int _cbEcr = -1, _cbSale = -1;
         readonly Dictionary<uint, byte> _kdvKisim = new Dictionary<uint, byte>(); // kdv(800 ölçeği) → kısım
@@ -137,6 +139,27 @@ namespace BamBumPos.Connect
             return Baglan(butce);
         }
 
+        /// <summary>
+        /// TAM SIFIRLAMA: tüm SDK oturumu kapatılır (CloseAll), kısa bekleme, yeniden Initialize.
+        /// Kendiliğinden (60 sn kopukluk) ya da kasadan "Bağlantıyı yenile" (reconnect işi) ile.
+        /// </summary>
+        public bool TamSifirla(string neden)
+        {
+            if (_c == null || !_c.Gecerli) return false;
+            _sonSifirlama = DateTime.UtcNow;
+            Gunluk.Yaz("tam sıfırlama: " + neden);
+            Durum.O.Guncelle(d => { d.Bagli = false; d.Asama = "Cihaz bağlantısı yenileniyor"; });
+            try { if (_kilitIstendi) _sdk.UnblockEcrKeys(); } catch { }
+            try { _sdk.CloseAll(); } catch { }
+            _bagli = false;
+            _kilitIstendi = false;
+            Thread.Sleep(1500);
+            bool ok = Baglan(TimeSpan.FromSeconds(20));
+            if (ok) { _kopmaBasi = DateTime.MinValue; _ardisikKontrolHatasi = 0; }
+            else Durum.O.Hata("Bağlantı yenilendi ama cihaz bağlanmadı. Cihazda İnPOS uygulamasının açık ve aynı ağda olduğunu kontrol edin (bilgisayar " + _c.DinlemeIp + ":" + _c.Port + ").");
+            return ok;
+        }
+
         public void Kapat()
         {
             if (!_bagli) return;
@@ -155,7 +178,20 @@ namespace BamBumPos.Connect
         public void BaglantiKontrol()
         {
             if (_c == null) return;
-            if (!_bagli) { Baglan(TimeSpan.FromSeconds(1)); return; }
+            if (!_bagli)
+            {
+                if (_kopmaBasi == DateTime.MinValue) _kopmaBasi = DateTime.UtcNow;
+                // KENDİLİĞİNDEN TOPARLANMA (2026-12-06 saha: cihaz yeniden başlatılmadan bağlanmadı):
+                // 60 sn+ bağlantısızsa ve son 2 dk'da yapılmadıysa SDK tamamen sıfırlanır
+                // (CloseAll + yeni dinleme soketi) — cihaz yeni sokete kendiliğinden bağlanır.
+                if ((DateTime.UtcNow - _kopmaBasi).TotalSeconds >= 60 && (DateTime.UtcNow - _sonSifirlama).TotalSeconds >= 120)
+                {
+                    TamSifirla("60 sn bağlantı yok");
+                    return;
+                }
+                if (Baglan(TimeSpan.FromSeconds(1))) _kopmaBasi = DateTime.MinValue;
+                return;
+            }
             if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < 30) return;
             _sonKontrol = DateTime.UtcNow;
             int ecr, sale;
@@ -180,11 +216,12 @@ namespace BamBumPos.Connect
             if (Hata.BaglantiMi(e))
             {
                 _ardisikKontrolHatasi = 0;
-                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → Close + Initialize");
+                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → yeniden bağlanma (Initialize döngüsü, gerekirse Close)");
                 Durum.O.Hata("Cihaz yanıt vermiyor (" + Hata.Ad(e) + "), yeniden bağlanılıyor. Sürerse: cihazda İnPOS uygulamasını yeniden açın; Windows ağı \"Ortak\" görünüyorsa \"Özel\" yapın.");
-                try { _sdk.Close(); } catch { }
-                _bagli = false;
-                Baglan(TimeSpan.FromSeconds(2));
+                // Satıcı (ExtTest) sırası: önce Initialize denemeleri, olmazsa Close + Initialize.
+                // Çalışan oturumu hemen kapatmak cihazın yeniden bağlanmasını gerektiriyordu.
+                if (YenidenBaglan(TimeSpan.FromSeconds(10))) _kopmaBasi = DateTime.MinValue;
+                else if (_kopmaBasi == DateTime.MinValue) _kopmaBasi = DateTime.UtcNow;
             }
             else Durum.O.Hata(HataMetni("Durum sorgusu", e));
         }
