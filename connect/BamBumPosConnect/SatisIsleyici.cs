@@ -249,7 +249,8 @@ namespace BamBumPos.Connect
                                            TL(plan.Beklenen) + ", " + plan.Kalemler.Count + " kalem) farklı");
             if (first.Odenen != 0) return IsSonucu.Belirsiz("Ödeme gönderilmeden ödeme görünüyor (" + first + "); cihazı kontrol edin.");
 
-            // ---- ödeme
+            // ---- ödeme (tuşlar açılır: kart okutma / elle onay / nüsha için kasiyer cihaza dokunabilmeli)
+            _c.OdemeAsamasi();
             IsSonucu sonuc;
             if (plan.Odemeler.Count == 1 && !plan.Odemeler[0].Kurulus.HasValue)
                 sonuc = TekOdeme(plan, ref fis, plan.Odemeler[0]);
@@ -483,6 +484,8 @@ namespace BamBumPos.Connect
         {
             Asama("Fiş basılıyor / doğrulanıyor");
             var bitis = DateTime.UtcNow.AddSeconds(60);
+            var baslangic = DateTime.UtcNow;
+            var sonKanit = DateTime.MinValue;
             var sonSinir = DateTime.UtcNow.AddMinutes(5); // kağıt / işyeri nüshası için uzatma tavanı
             int ecr = -1, sale = -1;
             while (true)
@@ -490,6 +493,15 @@ namespace BamBumPos.Connect
                 int e = _c.EcrSatisDurum(out ecr, out sale);
                 if (e != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Satış sonu cihaza ulaşılamadı", e) + ". Fiş basılmış olabilir.");
                 if (ecr == Ecr.MainMenu || ecr == Ecr.Idle) break;
+                // Fiş tamamlandı ama cihaz satış ekranında (onay / nüsha / bilgi ekranı): fiş verisi
+                // tam ödenmiş gösteriyorsa sonuç KESİNDİR — ana menüyü beklemeden başarılı dön.
+                if (ecr == Ecr.Sale && sale != Satis.WaitingForInput && (DateTime.UtcNow - baslangic).TotalSeconds >= 5
+                    && (DateTime.UtcNow - sonKanit).TotalSeconds >= 3)
+                {
+                    sonKanit = DateTime.UtcNow;
+                    var erken = Dogrula(beklenen, kalemSayisi, ref fis);
+                    if (erken.Tur == SonucTuru.Basarili) { Gunluk.Yaz("satış ekranında kaldı ama fiş kanıtlandı (" + Satis.Ad(sale) + ")"); return erken; }
+                }
                 if (ecr == Ecr.Sale && sale == Satis.WaitingForInput)
                 {
                     // Satış kapanmadı: ödeme yetmedi mi? (kararlı doğrulama; tek okumayla iptal yok)
@@ -515,6 +527,12 @@ namespace BamBumPos.Connect
                 {
                     Asama("Yazıcıda kağıt yok — kağıt takın");
                     if (bitis < sonSinir) bitis = DateTime.UtcNow.AddSeconds(60);
+                }
+                if (DateTime.UtcNow > bitis)
+                {
+                    // Son şans: fiş verisi tam ödenmiş gösteriyorsa başarılı say.
+                    var son = Dogrula(beklenen, kalemSayisi, ref fis);
+                    if (son.Tur == SonucTuru.Basarili) return son;
                 }
                 if (DateTime.UtcNow > bitis)
                     return IsSonucu.Belirsiz("Cihaz ana menüye dönmedi (" + Ecr.Tr(ecr) + "). Fiş basılmış olabilir; cihazı kontrol edin.");

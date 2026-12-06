@@ -56,6 +56,9 @@ class _MasaPanosuState extends State<MasaPanosu> {
   /// "Önce alanlar" kipinde ekran ilk sekmeyle (ilk alan) açılır — bir kez.
   bool _ilkSekmeAyarlandi = false;
   Timer? _zamanlayici;
+  /// OYUN SALONU (bilardo/internet/PS): kart sayaçları saniye saniye işler.
+  Timer? _oyunTik;
+  DateTime _sonCekim = DateTime.now();
   bool _acilisYapiliyor = false;
   String? _sonHam;
   DateTime _sonCizim = DateTime.now();
@@ -83,10 +86,14 @@ class _MasaPanosuState extends State<MasaPanosu> {
       if (mounted && context.yoklamaUygun) _yenile();
     });
     _senkronAbone = context.durum.senkron.degisimler.listen(_senkronHaberi);
+    _oyunTik = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && (context.durum.oturum?.sureUcretli ?? false) && (_pano?.masalar.any((m) => m.dolu) ?? false)) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _oyunTik?.cancel();
     _zamanlayici?.cancel();
     _senkronAbone?.cancel();
     super.dispose();
@@ -138,6 +145,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
       if (ayni && !_baglantiYok && DateTime.now().difference(_sonCizim) < const Duration(seconds: 20)) return;
       _sonCizim = DateTime.now();
       setState(() {
+        _sonCekim = DateTime.now();
         if (!ayni) _pano = Pano(veri);
         _baglantiYok = false;
       });
@@ -443,10 +451,11 @@ class _MasaPanosuState extends State<MasaPanosu> {
       Column(children: [
         BaglantiSeridi(gorunur: _baglantiYok),
         if (_birlestirModu) _birlestirKutusu(),
+        if (!o.sureUcretli || sekmeler.any((s) => s.$1 == 'cari' || s.$1 == 'kanal'))
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
           child: _SekmeSeridi(
-            sekmeler: sekmeler,
+            sekmeler: o.sureUcretli ? [('all', 'Salon', Icons.sports_esports_rounded, pano.masalar.length), ...sekmeler.where((s) => s.$1 == 'cari' || s.$1 == 'kanal')] : sekmeler,
             secili: _sekme,
             bas: (k) => setState(() => _sekme = k),
           ),
@@ -458,7 +467,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 84),
               children: [
                 if (pano.talepler.isNotEmpty || pano.onayBekleyen.isNotEmpty) _uyarilar(pano),
-                ..._icerik(pano),
+                if (o.sureUcretli && _sekme != 'cari' && _sekme != 'kanal') ..._oyunSalonu(pano) else ..._icerik(pano),
               ],
             ),
           ),
@@ -532,6 +541,257 @@ class _MasaPanosuState extends State<MasaPanosu> {
     // Web: masa sekmelerinin hepsinde, masaların altında kanal siparişleri.
     if (pano.kanalSiparisleri.isNotEmpty) w.add(_kanalBolumu(pano.kanalSiparisleri));
     return w;
+  }
+
+  /* ═════════════ OYUN SALONU (web Oyunlar/Index.vue ile birebir) ═════════════
+     Bilardo / internet kafe / PlayStation: her masa bir OTURUM. Renk sistemi masa
+     panosuyla aynı (BOŞ yeşil, DOLU kırmızı, 3 saati aşan UZUN turuncu). Kartta
+     ekipman görseli, canlı adisyon tutarı (oyun + eklenen ürünler) ve süre; altta
+     açılış saati · oyun tutarı · ürün tutarı · saatlik ücret. Boş masada "Başlat". */
+
+  int get _tikSaniye => DateTime.now().difference(_sonCekim).inSeconds.clamp(0, 86400);
+
+  AdisyonOzet? _oturum(Masa m) {
+    if (m.adisyonlar.isEmpty) return null;
+    final l = [...m.adisyonlar]..sort((a, b) => (a.ham['created_at']?.toString() ?? '').compareTo(b.ham['created_at']?.toString() ?? ''));
+    return l.first;
+  }
+
+  Json? _oyunOf(Masa m) => _oturum(m)?.oyun;
+
+  int _oyunSaniye(Masa m) {
+    final o = _oyunOf(m);
+    if (o == null || o['basladi'] != true) return 0;
+    final sn = tamSayi(o['saniye']);
+    return (o['durduruldu'] == true || o['bitti'] == true) ? sn : sn + _tikSaniye;
+  }
+
+  int _oyunTutar(Masa m) {
+    final o = _oyunOf(m);
+    if (o == null || o['basladi'] != true) return 0;
+    final saatlik = tamSayi(o['saatlik_minor']);
+    return tamSayi(o['acilis_minor']) + (saatlik > 0 ? ((_oyunSaniye(m) / 3600) * saatlik).round() : 0);
+  }
+
+  /// Eklenen ürünler = kalem toplamı − yazılı oyun satırı (çift sayılmaz).
+  int _bufe(Masa m) => m.adisyonlar.fold<int>(0, (t, a) {
+        final v = tamSayi(a.ham['items_total_minor']) - tamSayi(a.oyun?['satir_minor']);
+        return t + (v > 0 ? v : 0);
+      });
+
+  String _oyunSureMetni(int sn) {
+    final sa = sn ~/ 3600, dk = (sn % 3600) ~/ 60, s = sn % 60;
+    String iki(int n) => n.toString().padLeft(2, '0');
+    return sa > 0 ? '$sa:${iki(dk)}:${iki(s)}' : '${iki(dk)}:${iki(s)}';
+  }
+
+  String _oyunDurum(Masa m) => !m.dolu ? 'bos' : (_oyunSaniye(m) >= 3 * 3600 ? 'uzun' : 'dolu');
+
+  List<Widget> _oyunSalonu(Pano pano) {
+    final o = context.durum.oturum!;
+    final tur = '${o.isletmeTuru['tur'] ?? 'bilardo'}';
+    final etiketler = o.isletmeTuru['etiketler'] is Map ? o.isletmeTuru['etiketler'] as Map : const {};
+    final birim = '${etiketler['masa'] ?? 'Masa'}';
+    final masalar = pano.masalar;
+    final dolu = masalar.where((m) => m.dolu).length;
+    final bos = masalar.length - dolu;
+    final uzun = masalar.where((m) => _oyunDurum(m) == 'uzun').length;
+    final ciro = masalar.fold<int>(0, (t, m) => t + (m.dolu ? _oyunTutar(m) + _bufe(m) : 0));
+    final doluluk = masalar.isEmpty ? 0.0 : dolu / masalar.length;
+
+    final baslik = Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: Renk.yuzey, borderRadius: kartYuvarlak, border: Border.all(color: Renk.cizgi)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(10)),
+            child: Icon(tur == 'internet_kafe' ? Icons.desktop_windows_rounded : (tur == 'bilardo' ? Icons.sports_bar_rounded : Icons.sports_esports_rounded),
+                size: 21, color: Renk.marka),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Salon', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                Text('${masalar.length} ${birim.toLowerCase()}', style: TextStyle(fontSize: 12, color: Renk.ikinci, fontWeight: FontWeight.w600)),
+                _SalonRozet('$dolu dolu', Renk.hata, Renk.hataZemin),
+                _SalonRozet('$bos boş', Renk.basari, Renk.basariZemin),
+                if (uzun > 0) _SalonRozet('$uzun uzun', Renk.uyari, Renk.uyariZemin),
+              ]),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('ANLIK CİRO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .5, color: Renk.ikinci)),
+            Text(para(ciro), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Renk.basari)),
+          ]),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: doluluk,
+            minHeight: 6,
+            backgroundColor: Renk.ic,
+            color: doluluk >= .8 ? Renk.hata : (doluluk >= .45 ? Renk.uyari : Renk.basari),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text('Doluluk %${(doluluk * 100).round()}', style: TextStyle(fontSize: 11, color: Renk.soluk)),
+      ]),
+    );
+
+    if (masalar.isEmpty) {
+      return [
+        baslik,
+        _BosDurum(
+          ikon: Icons.sports_esports_rounded,
+          baslik: 'Henüz ${birim.toLowerCase()} tanımlı değil',
+          metin: 'Masalar bölümünden ekleyip saatlik ücret girin.',
+        ),
+      ];
+    }
+    final gruplar = <String, List<Masa>>{};
+    for (final m in masalar) {
+      (gruplar[m.alan] ??= []).add(m);
+    }
+    final w = <Widget>[baslik];
+    for (final e in gruplar.entries) {
+      if (gruplar.length > 1 || e.key != 'Salon') {
+        w.add(Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 8),
+          child: Text(e.key.toUpperCase(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.soluk)),
+        ));
+      }
+      w.add(GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 18),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 230, mainAxisExtent: 214, crossAxisSpacing: 10, mainAxisSpacing: 10),
+        itemCount: e.value.length,
+        itemBuilder: (_, i) => Belirme(sira: i, child: _oyunKarti(e.value[i], tur)),
+      ));
+    }
+    if (pano.kanalSiparisleri.isNotEmpty) w.add(_kanalBolumu(pano.kanalSiparisleri));
+    return w;
+  }
+
+  Widget _oyunKarti(Masa m, String tur) {
+    final d = _oyunDurum(m);
+    final (kenar, zemin, hap, vurgu, etiket) = switch (d) {
+      'bos' => (Renk.basariKenar, Renk.basariZemin, Renk.basari, Renk.basari, 'BOŞ'),
+      'uzun' => (Renk.uyariKenar, Renk.uyariZemin, Renk.uyari, Renk.uyari, 'UZUN OTURUM'),
+      _ => (Renk.hataKenar, Renk.hataZemin, Renk.hata, Renk.hata, 'OYUNDA'),
+    };
+    final durdu = _oyunOf(m)?['durduruldu'] == true;
+    final saatlik = tamSayi(m.ham['saatlik_ucret_minor']);
+    final ust = Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        constraints: const BoxConstraints(maxWidth: 190),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(color: hap, borderRadius: BorderRadius.circular(8)),
+        child: Text(m.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Renk.durumUstu, fontWeight: FontWeight.w800, fontSize: 13)),
+      ),
+      const SizedBox(height: 3),
+      Text(durdu ? 'DURAKLATILDI' : etiket,
+          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: .5, color: durdu ? Renk.uyari : vurgu)),
+    ]);
+    final gorsel = Opacity(
+      opacity: m.dolu ? 1 : .5,
+      child: SizedBox(height: 46, child: CustomPaint(size: const Size(77, 46), painter: _EkipmanCizer(tur, m.dolu))),
+    );
+    final Widget alt;
+    if (m.dolu) {
+      final sure = _oyunSaniye(m);
+      final oyun = _oyunTutar(m);
+      final bufe = _bufe(m);
+      final acilis = _oturum(m)?.acilis;
+      alt = Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(
+            child: Column(children: [
+              Text('Adisyon', style: TextStyle(fontSize: 11, color: Renk.ikinci)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(para(oyun + bufe),
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: durdu ? Renk.uyari : vurgu, fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: Column(children: [
+              Text('Süre', style: TextStyle(fontSize: 11, color: Renk.ikinci)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(_oyunSureMetni(sure), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+              ),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 5),
+        Container(
+          padding: const EdgeInsets.only(top: 5),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: kenar.withValues(alpha: .6)))),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Renk.ikinci),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.schedule_rounded, size: 11, color: Renk.soluk),
+                const SizedBox(width: 2),
+                Text(acilis == null ? '—' : saatMetni(acilis)),
+                Text(' · ${para(oyun)} oyun'),
+                if (bufe > 0) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.shopping_cart_outlined, size: 11, color: Renk.soluk),
+                  const SizedBox(width: 2),
+                  Text('${para(bufe)} ürün', style: TextStyle(color: Renk.yazi)),
+                ],
+                if (saatlik > 0) Text(' · ${para(saatlik)}/sa'),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+    } else {
+      alt = Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(saatlik > 0 ? '${para(saatlik)} / saat' : 'Ücret tanımsız', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.ikinci)),
+        const SizedBox(height: 6),
+        Container(
+          height: 34,
+          decoration: BoxDecoration(color: Renk.basari.withValues(alpha: .1), borderRadius: BorderRadius.circular(9), border: Border.all(color: Renk.basari.withValues(alpha: .5))),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.play_arrow_rounded, size: 20, color: Renk.basari),
+            Text(m.servisDisi ? 'Servis dışı' : 'Başlat', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.basari)),
+          ]),
+        ),
+      ]);
+    }
+    return Opacity(
+      opacity: m.servisDisi ? .5 : 1,
+      child: Material(
+        color: zemin,
+        borderRadius: kartYuvarlak,
+        child: InkWell(
+          borderRadius: kartYuvarlak,
+          onTap: () => _masayaDokun(m),
+          child: Container(
+            decoration: BoxDecoration(borderRadius: kartYuvarlak, border: Border.all(color: kenar)),
+            child: Column(children: [
+              Padding(padding: const EdgeInsets.fromLTRB(8, 9, 8, 7), child: ust),
+              Divider(height: 1, color: kenar.withValues(alpha: .6)),
+              Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: gorsel),
+              const Spacer(),
+              Padding(padding: const EdgeInsets.fromLTRB(9, 0, 9, 9), child: alt),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _uyarilar(Pano pano) {
@@ -1304,4 +1564,78 @@ class _BosDurum extends StatelessWidget {
           Text(metin, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: Renk.ikinci)),
         ]),
       );
+}
+
+/// Salon başlığında renkli sayım rozeti.
+class _SalonRozet extends StatelessWidget {
+  const _SalonRozet(this.metin, this.renk, this.zemin);
+  final String metin;
+  final Color renk;
+  final Color zemin;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(99)),
+        child: Text(metin, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: renk)),
+      );
+}
+
+/// EKİPMAN GÖRSELİ (web Oyunlar SVG'leriyle aynı): bilardo masası, monitör ya da oyun kolu.
+class _EkipmanCizer extends CustomPainter {
+  _EkipmanCizer(this.tur, this.dolu);
+  final String tur;
+  final bool dolu;
+
+  @override
+  void paint(Canvas c, Size s) {
+    // Çizim 160×96 görünüm kutusunda; ölçeklenir.
+    final k = s.height / 96;
+    c.save();
+    c.translate((s.width - 160 * k) / 2, 0);
+    c.scale(k);
+    Paint p(int renk) => Paint()..color = Color(renk);
+    if (dolu == false) c.saveLayer(null, Paint()..colorFilter = const ColorFilter.matrix(<double>[0.5, 0.4, 0.1, 0, 0, 0.3, 0.6, 0.1, 0, 0, 0.3, 0.4, 0.3, 0, 0, 0, 0, 0, 1, 0]));
+    if (tur == 'bilardo') {
+      c.drawRRect(RRect.fromLTRBR(4, 8, 156, 88, const Radius.circular(15)), p(0xFFA9714A));
+      c.drawRRect(RRect.fromLTRBR(15, 19, 145, 77, const Radius.circular(9)), p(0xFF1E9E54));
+      for (final (x, y, r) in const [(19.0, 23.0, 6.0), (80.0, 19.0, 5.5), (141.0, 23.0, 6.0), (19.0, 73.0, 6.0), (80.0, 77.0, 5.5), (141.0, 73.0, 6.0)]) {
+        c.drawCircle(Offset(x, y), r, p(0xFF15151A));
+      }
+      c.drawCircle(const Offset(63, 50), 6.5, p(0xFFFFFFFF));
+      c.drawCircle(const Offset(95, 45), 6.5, p(0xFFE03131));
+      c.drawCircle(const Offset(103, 58), 6.5, p(0xFFF59F00));
+    } else if (tur == 'internet_kafe') {
+      c.drawRRect(RRect.fromLTRBR(27, 12, 133, 72, const Radius.circular(7)), p(0xFF2B3038));
+      c.drawRRect(RRect.fromLTRBR(34, 19, 126, 65, const Radius.circular(4)), p(0xFF30C0E8));
+      c.drawRect(const Rect.fromLTWH(73, 72, 14, 9), p(0xFF596273));
+      c.drawRRect(RRect.fromLTRBR(56, 81, 104, 88, const Radius.circular(3.5)), p(0xFF596273));
+    } else {
+      final yol = Path()
+        ..moveTo(50, 32)
+        ..lineTo(110, 32)
+        ..arcToPoint(const Offset(136, 70), radius: const Radius.circular(28))
+        ..lineTo(130, 83)
+        ..arcToPoint(const Offset(105, 87), radius: const Radius.circular(15))
+        ..lineTo(98, 78)
+        ..lineTo(62, 78)
+        ..lineTo(55, 87)
+        ..arcToPoint(const Offset(30, 83), radius: const Radius.circular(15))
+        ..lineTo(24, 70)
+        ..arcToPoint(const Offset(50, 32), radius: const Radius.circular(28))
+        ..close();
+      c.drawPath(yol, p(0xFF5B57E0));
+      final b = p(0xE6FFFFFF);
+      c.drawRRect(RRect.fromLTRBR(42, 47, 48, 65, const Radius.circular(2)), b);
+      c.drawRRect(RRect.fromLTRBR(36, 53, 54, 59, const Radius.circular(2)), b);
+      for (final (x, y) in const [(110.0, 50.0), (121.0, 58.0), (110.0, 66.0), (99.0, 58.0)]) {
+        c.drawCircle(Offset(x, y), 3.6, b);
+      }
+    }
+    if (dolu == false) c.restore();
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_EkipmanCizer o) => o.tur != tur || o.dolu != dolu;
 }

@@ -16,6 +16,8 @@ import 'adet_kartlari.dart';
 import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
+import 'fissiz_satislar.dart';
+import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
@@ -83,7 +85,112 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   String _borcArama = '';
 
   /* tahsilat — adisyon */
-  AdisyonOzet? _secili;
+  /// Sunucudan gelen seçili adisyon (ham). Ekran [_secili] ile okur: oyun işliyorsa
+  /// Kalan/Toplam canlı oyun tutarına uyarlanmış kopya döner (web canliKalan/canliToplam).
+  AdisyonOzet? _seciliHam;
+  AdisyonOzet? get _secili {
+    final h = _seciliHam;
+    if (h == null) return null;
+    final f = _oyunFark;
+    if (f == 0) return h;
+    return AdisyonOzet({
+      ...h.ham,
+      'total_minor': h.toplam + f,
+      'remaining_minor': (h.kalan + f).clamp(0, 1 << 40),
+      'items_total_minor': h.araToplam + f,
+    });
+  }
+
+  set _secili(AdisyonOzet? v) => _seciliHam = v;
+
+  /* ── OYUN (bilardo/internet/PS) — web Cashier.vue ile aynı ──
+     Kasada canlı "Oyun Ücreti" satırı (süre, açılış + saatlik, canlı tutar,
+     Durdur / Devam Et / Bitir); sol liste kartları da canlı. Ödeme oyunu
+     KAPATIYORSA (tam ödeme ya da oyun satırı seçili) önce Bitir → nihai kalan. */
+  bool get _sureUcretli => context.durum.oturum?.sureUcretli ?? false;
+  Json? _oyun;
+  DateTime _oyunAn = DateTime.now();
+  DateTime _listeAn = DateTime.now();
+  Timer? _oyunTik;
+
+  bool get _oyunCalisiyor => _oyun?['basladi'] == true && _oyun?['durduruldu'] != true && _oyun?['bitti'] != true;
+
+  int _canliSaniye(Json? o, DateTime an) {
+    if (o == null || o['basladi'] != true) return 0;
+    final sn = tamSayi(o['saniye']);
+    if (o['durduruldu'] == true || o['bitti'] == true) return sn;
+    final ek = DateTime.now().difference(an).inSeconds;
+    return sn + (ek < 0 ? 0 : ek);
+  }
+
+  int _canliTutar(Json? o, int saniye) {
+    if (o == null || o['basladi'] != true) return 0;
+    final saatlik = tamSayi(o['saatlik_minor']);
+    return tamSayi(o['acilis_minor']) + (saatlik > 0 ? ((saniye / 3600) * saatlik).round() : 0);
+  }
+
+  String _oyunSureMetni(int sn) {
+    final sa = sn ~/ 3600, dk = (sn % 3600) ~/ 60, s = sn % 60;
+    String iki(int n) => n.toString().padLeft(2, '0');
+    return sa > 0 ? '$sa:${iki(dk)}:${iki(s)}' : '${iki(dk)}:${iki(s)}';
+  }
+
+  /// Seçili adisyonda canlı oyun gösterilir mi.
+  bool get _oyunGoster {
+    final o = _oyun;
+    return _sureUcretli && (_seciliHam?.acik ?? false) && o != null && o['bitti'] != true &&
+        (tamSayi(o['saatlik_minor']) > 0 || tamSayi(o['acilis_minor']) > 0);
+  }
+
+  int get _oyunSaniye => _canliSaniye(_oyun, _oyunAn);
+  int get _oyunCanli => _canliTutar(_oyun, _oyunSaniye);
+  Kalem? get _oyunSatiri => _detay?.aktifKalemler.where((k) => k.ad == 'Oyun Ücreti').firstOrNull;
+  int get _oyunFark {
+    if (!_oyunGoster) return 0;
+    final satir = _oyun?['satir_minor'] != null ? tamSayi(_oyun!['satir_minor']) : (_oyunSatiri?.tutar ?? 0);
+    return _oyunCanli - satir;
+  }
+
+  bool _oyunKalemiMi(Kalem k) => _sureUcretli && k.ad == 'Oyun Ücreti';
+
+  /// Liste kartı: canlı kalan (oyun oturumu + liste çekiminden beri geçen saniye).
+  int _kartKalan(AdisyonOzet a) {
+    final o = a.oyun;
+    if (o == null || o['basladi'] != true) return a.kalan;
+    final canli = _canliTutar(o, _canliSaniye(o, _listeAn));
+    return (a.kalan + (canli - tamSayi(o['satir_minor']))).clamp(0, 1 << 40);
+  }
+
+  Future<void> _oyunYukle(int id) async {
+    if (!_sureUcretli) return;
+    try {
+      final r = await _api.get('/api/v1/orders/$id/oyun');
+      if (!mounted || _seciliHam?.id != id) return;
+      setState(() {
+        _oyun = (r is Map && r['oyun'] is Map) ? (r['oyun'] as Map).cast<String, dynamic>() : null;
+        _oyunAn = DateTime.now();
+      });
+    } catch (_) {
+      if (mounted && _seciliHam?.id == id) setState(() => _oyun = null);
+    }
+  }
+
+  Future<void> _oyunEylem(String eylem) async {
+    final s = _seciliHam;
+    if (s == null) return;
+    try {
+      final r = await _api.post('/api/v1/orders/${s.id}/oyun', {'eylem': eylem});
+      if (!mounted) return;
+      setState(() {
+        if (r is Map && r['oyun'] is Map) _oyun = (r['oyun'] as Map).cast<String, dynamic>();
+        _oyunAn = DateTime.now();
+      });
+      await Future.wait([_seciliyiTazele(), _detayiTazele()]);
+      if (eylem == 'bitir' && mounted) context.bildir2('Oyun bitirildi', 'Oyun ücreti adisyona sabitlendi; tahsilat alabilirsiniz.');
+    } on ApiHata catch (e) {
+      if (mounted) context.bildir2('İşlem yapılamadı', e.mesaj, hata: true);
+    }
+  }
   Adisyon? _detay;
   /// SADAKAT ÜYESİ (2026-12-01): adisyona bağlı üye künyede rozet olarak
   /// görünsün (web kasadaki gibi) — yalnız pencereyi açınca değil. null = bağlı üye yok.
@@ -157,6 +264,13 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     _yazicilariYukle();
     _tur = Timer.periodic(const Duration(seconds: 5), (_) => _kasaTuru());
     _canli = Timer.periodic(const Duration(seconds: 3), (_) => _canliTazele());
+    // OYUN: kart ve satır sayaçları saniye saniye (yalnız süre ücretli işletmede çizer).
+    _oyunTik = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_sureUcretli) return;
+      if (_oyunCalisiyor || _adisyonlar.any((a) => a.oyun?['basladi'] == true && a.oyun?['durduruldu'] != true && a.oyun?['bitti'] != true)) {
+        setState(() {});
+      }
+    });
     _senkronAbone = context.durum.senkron.degisimler.listen(_senkronHaberi);
     WidgetsBinding.instance.addObserver(this);
     _secim.addListener(_secimDegisti);
@@ -178,6 +292,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   void dispose() {
     _tur?.cancel();
     _canli?.cancel();
+    _oyunTik?.cancel();
     _senkronAbone?.cancel();
     _yeniSayaci?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -218,7 +333,12 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     if (!mounted || _secili == null || _canliCalisiyor || _modal > 0 || _mesgul || _odeniyor || !context.yoklamaUygun) return;
     _canliCalisiyor = true;
     try {
-      await Future.wait([_seciliyiTazele(canli: true), _detayiTazele(canli: true)]);
+      final s = _seciliHam;
+      await Future.wait([
+        _seciliyiTazele(canli: true),
+        _detayiTazele(canli: true),
+        if (_sureUcretli && s != null && s.acik && _oyun != null && _oyun!['bitti'] != true) _oyunYukle(s.id),
+      ]);
     } finally {
       _canliCalisiyor = false;
     }
@@ -270,6 +390,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           if (_yontem != null && !acikKasaYontemleri!.contains(_yontem)) _yontem = null;
         }
         _adisyonlar = l.whereType<Map>().map((e) => AdisyonOzet(e.cast<String, dynamic>())).toList();
+        _listeAn = DateTime.now();
         _yukleniyor = false;
       });
     } on ApiHata catch (e) {
@@ -371,8 +492,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _acikKalem.value = null;
       _borclu = null;
       _sadakatUye = null;
+      _oyun = null;
     });
     _formuSifirla();
+    // Oyun durumu formdan ÖNCE: tahsil tutarı CANLI kalanı göstersin (web ile aynı).
+    if (_sureUcretli) await _oyunYukle(a.id);
     await Future.wait([_seciliyiTazele(hataGoster: true), _detayiTazele()]);
     _sadakatUyeTazele();
     _formuSifirla();
@@ -564,7 +688,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// ekrana basar. Kalemsiz / başka adisyona ait / boş yanıtta false döner
   /// (çağıran GET ile tazeler).
   bool _yanittanGuncelle(dynamic r) {
-    final s = _secili;
+    final s = _seciliHam;
     if (!mounted || s == null || r is! Map || r['order'] is! Map) return false;
     final ham = (r['order'] as Map).cast<String, dynamic>();
     if (tamSayi(ham['id']) != s.id || ham['items'] is! List) return false;
@@ -738,6 +862,18 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     _odeniyor = true; // senkron kilit (§7.3)
     setState(() {});
     try {
+      // OYUN: bu ödeme oyunu KAPATIYORSA önce Bitir → taze (nihai) kalan tutara yazılır;
+      // tam ödemede süre eksik tahsil edilmez. Seçili büfe kalemi / kısmi tutarda oyun sürer.
+      if (_oyunGoster) {
+        final secimVar = _seciliKalemler.isNotEmpty;
+        final oyunSecili = _oyunSatiri != null && _seciliKalemler.any((x) => x.kalem.id == _oyunSatiri!.id);
+        final tamOdeme = !secimVar && _tutarMinor >= (_secili?.kalan ?? 0);
+        if (oyunSecili || tamOdeme) {
+          await _oyunEylem('bitir');
+          if (!mounted) return;
+          if (!secimVar) _tutarYaz(_secili?.kalan ?? 0);
+        }
+      }
       if (_tutarMinor <= 0) {
         context.bildir2('Tutar geçersiz', 'Pozitif bir tutar girin.', hata: true);
         return;
@@ -755,7 +891,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         'note': null,
         'round': _yuvarla,
         'cash_register_id': _kasaId,
-        'expected_version': s.surum,
+        'expected_version': _seciliHam?.surum ?? s.surum,
       };
       // KISMİ ADET (2026-10-27): seçilen her satır {id, qty}; sunucu satırı
       // böler (4× çaydan 2'si ödendi → 2 ödenmiş + 2 açık satır).
@@ -784,6 +920,17 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       if (durum == 'succeeded') {
         final ust = tamSayi(p['change_minor']);
         context.bildir2('Ödeme alındı', '${p['method_label'] ?? yontemAdi(_yontem)} — ${para(tamSayi(p['amount_minor']))}${ust > 0 ? ' · Para üstü ${para(ust)}' : ''}');
+      } else if (durum == 'pending' && p['provider'] == 'inpos_gmp3') {
+        // MALİ CİHAZ: gelişmiş bekleme penceresi (web kasa ile aynı); sonuç gelince pencere kapanır.
+        final sonuc = await maliBeklemeAc(context,
+            odemeIdleri: [tamSayi(p['id'])],
+            tutarMinor: tamSayi(p['amount_minor']),
+            yontem: p['method_label']?.toString(),
+            aciklama: _yontem == 'cash' ? 'Mali fiş cihazda basılıyor.' : 'Kartı POS cihazına okutun; gerekirse cihazda onaylayın.');
+        if (!mounted) return;
+        if (sonuc.sonuc == MaliSonuc.basarili) {
+          context.bildir2('Ödeme alındı', 'Mali fiş kesildi — ${para(tamSayi(p['amount_minor']))}');
+        }
       } else if (durum == 'pending') {
         context.bildir2('Terminale gönderildi', 'Terminal onayı bekleniyor — gönderim tahsilat DEĞİLDİR; sonucu sorgulayın.');
       } else {
@@ -836,7 +983,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _acikKalem.value = null;
       // Yanıt güncel özeti taşır: ödemeler yeniden sorulmaz, yalnız kalemler.
       final o = r is Map && r['order'] is Map ? (r['order'] as Map).cast<String, dynamic>() : null;
-      final simdiki = _secili;
+      final simdiki = _seciliHam;
       if (o != null && simdiki != null && simdiki.id == s.id && tamSayi(o['id']) == s.id) {
         setState(() => _secili = AdisyonOzet({...simdiki.ham, ...o}..remove('items')..remove('events')));
         await _detayiTazele();
@@ -854,6 +1001,73 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _odeniyor = false;
       if (mounted) setState(() {});
     }
+  }
+
+  /// OYUN ÜCRETİ satırı (web Cashier ile aynı): süre, açılış + saatlik, canlı tutar,
+  /// Durdur / Devam Et / Bitir. Adet/seçim yok (hizmet); tutar canlı ya da kalemde sabit.
+  Widget _oyunKalemi(Kalem k) {
+    final o = _oyun;
+    final canli = _oyunGoster;
+    final bitti = o?['bitti'] == true || !canli;
+    final durdu = o?['durduruldu'] == true;
+    final acilis = tamSayi(o?['acilis_minor']);
+    final saatlik = tamSayi(o?['saatlik_minor']);
+    final (etiket, renk) = bitti
+        ? ('BİTTİ', Renk.soluk)
+        : durdu
+            ? ('DURAKLATILDI', Renk.uyari)
+            : ('İŞLİYOR', Renk.marka);
+    Widget dugme(String ad, Color yazi, Color zemin, Color? kenar, String eylem) => Expanded(
+          child: Material(
+            color: zemin,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: kenar == null ? BorderSide.none : BorderSide(color: kenar)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: _odeniyor || _mesgul ? null : () => _oyunEylem(eylem),
+              child: SizedBox(height: 38, child: Center(child: Text(ad, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: yazi)))),
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: Renk.markaAcik.withValues(alpha: .45),
+        border: Border.symmetric(horizontal: BorderSide(color: Renk.markaKenar)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                const Text('Oyun Ücreti', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(etiket, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .5, color: renk)),
+              ]),
+              if (o != null)
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: _oyunSureMetni(_oyunSaniye), style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                    TextSpan(text: ' · ${acilis > 0 ? 'açılış ${para(acilis)} + ' : ''}${para(saatlik)}/sa', style: TextStyle(color: Renk.soluk)),
+                  ]),
+                  style: TextStyle(fontSize: 12.5, color: Renk.ikinci),
+                ),
+            ]),
+          ),
+          Text(para(canli ? _oyunCanli : k.tutar),
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
+        if (!bitti && _odemeYetkisi) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            if (!durdu)
+              dugme('Durdur', Renk.uyari, Renk.uyariZemin, Renk.uyariKenar, 'durdur')
+            else
+              dugme('Devam Et', Renk.basari, Renk.basariZemin, Renk.basariKenar, 'devam'),
+            const SizedBox(width: 6),
+            dugme('Bitir', Colors.white, Renk.hata, null, 'bitir'),
+          ]),
+        ],
+      ]),
+    );
   }
 
   /* ═════════════ Kalem seçimi (§4.4) — adet adet ═════════════ */
@@ -1802,7 +2016,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       focusNode: _odak,
       autofocus: true,
       onKeyEvent: _klavye,
-      child: ColoredBox(color: Renk.yuzey, child: govde),
+      child: ColoredBox(
+        color: Renk.yuzey,
+        // Mali fişi kesilmemiş satışlar (kopukluk sonrası) — yalnız seçim kipinde köşede.
+        child: tahsilat ? govde : Stack(children: [Positioned.fill(child: govde), const Positioned(left: 16, bottom: 16, child: FissizCip())]),
+      ),
     );
   }
 
@@ -1896,7 +2114,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   Widget _adisyonlarSekmesi(double g) {
     if (_yukleniyor) return Center(child: Text('Yükleniyor…', style: TextStyle(color: Renk.ikinci)));
     if (_adisyonlar.isEmpty) return _bos(Icons.check_circle_outline_rounded, 'Bekleyen adisyon yok', 'Açık ve ödenmemiş adisyonlar burada listelenir.');
-    final toplam = _adisyonlar.fold<int>(0, (t, a) => t + a.kalan);
+    final toplam = _adisyonlar.fold<int>(0, (t, a) => t + _kartKalan(a));
     final kismi = _adisyonlar.where((a) => a.odenen > 0 && a.kalan > 0).length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -1932,13 +2150,18 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         fit: BoxFit.scaleDown,
         child: Text.rich(TextSpan(children: [
           TextSpan(text: '₺', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: vurgu)),
-          TextSpan(text: para(a.kalan, simge: false), style: TextStyle(fontSize: g >= 1280 ? 17 : 16, fontWeight: FontWeight.w800, color: vurgu)),
+          TextSpan(text: para(_kartKalan(a), simge: false), style: TextStyle(fontSize: g >= 1280 ? 17 : 16, fontWeight: FontWeight.w800, color: vurgu)),
         ])),
       ),
     ]);
+    // OYUN: kartta gerçek oyun sayacı (durdurma/mola dahil); yoksa masa süresi.
+    final oyunKart = a.oyun?['basladi'] == true ? a.oyun : null;
+    final oyunDurdu = oyunKart?['durduruldu'] == true;
     final sure = Column(children: [
-      Text('Masa Süre', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
-      Text(_sure(a.ham['created_at']?.toString()), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      Text(oyunKart != null ? (oyunDurdu ? 'Duraklatıldı' : 'Oyun süre') : 'Masa Süre',
+          style: TextStyle(fontSize: 12, color: oyunDurdu ? Renk.uyari : Renk.ikinci)),
+      Text(oyunKart != null ? _oyunSureMetni(_canliSaniye(oyunKart, _listeAn)) : _sure(a.ham['created_at']?.toString()),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: oyunDurdu ? Renk.uyari : null, fontFeatures: const [FontFeature.tabularFigures()])),
     ]);
     // SON SİPARİŞ (1.2.51): son ürün eklenmesinden beri geçen süre (sunucu son_siparis_at).
     final sonIso = a.ham['son_siparis_at']?.toString();
@@ -1956,7 +2179,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             ),
           );
     return Semantics(
-      label: '$baslik — ${para(a.kalan, simge: false)} lira · $etiket',
+      label: '$baslik — ${para(_kartKalan(a), simge: false)} lira · $etiket',
       button: true,
       child: Material(
         color: govde,
@@ -3052,6 +3275,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   }
 
   Widget _kalemSatiri(Kalem k) {
+    if (_oyunKalemiMi(k)) return _oyunKalemi(k);
     final sikSatir = _sikSag;
     final secilebilir = _secilebilir(k) && !_duzelt;
     final secAdet = secilebilir ? _secim.adet(k.id).clamp(0, k.odenmemisAdet) : 0;

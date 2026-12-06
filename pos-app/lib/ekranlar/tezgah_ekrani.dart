@@ -955,13 +955,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   /// Mali cihaz bekleme penceresi (bekleniyor → başarılı / hata). Red → sipariş iptal, sepet kalır.
   Future<bool> _maliBekle(int siparisId, List<int> idler) async {
-    final r = await maliBeklemeAc(context, odemeIdleri: idler, yokla: (id) async {
-      final q = (await _api.post('/api/v1/payments/$id/query', const {}) as Map).cast<String, dynamic>();
-      return (
-        durum: '${((q['payment'] as Map?) ?? const {})['status'] ?? ''}',
-        mesaj: ((q['provider_result'] as Map?) ?? const {})['message']?.toString(),
-      );
-    });
+    final r = await maliBeklemeAc(context, odemeIdleri: idler);
     if (r.sonuc == MaliSonuc.red) {
       try {
         await _api.post('/api/v1/tezgah/$siparisId/mali-iptal', const {});
