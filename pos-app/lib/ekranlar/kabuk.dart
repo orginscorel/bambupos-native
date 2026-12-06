@@ -7,6 +7,7 @@ import '../app/hareket.dart';
 import '../core/ajan.dart';
 import '../core/api.dart';
 import '../core/mali_cihaz.dart';
+import '../core/mali_durum.dart';
 import '../core/modeller.dart';
 import '../core/online_merkezi.dart';
 import 'cerceve.dart';
@@ -233,7 +234,8 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
       _internetOgesi(),
       if (durum.ajan != null) _ajanOgesi(durum.ajan!),
       if (durum.ajan?.usbDestekli ?? false) _usbOgesi(durum.ajan!, () => usbCihazlarAc(context, durum.ajan!)),
-      if (durum.ajan?.mali case final m? when m.aktif) _maliOgesi(m),
+      if (durum.maliDurum case final md? when md.aktif || (durum.ajan?.mali?.aktif ?? false))
+        _maliOgesi(md, durum.ajan?.mali),
       for (final c in o.seritCihaz)
         _sunucuCihazi(c, mesaiQrAc: ekranlar.contains(PosEkrani.mesaiQr) ? () => git(PosEkrani.mesaiQr) : null),
     ],
@@ -299,32 +301,99 @@ SeritCihaz _ajanOgesi(YazdirmaAjani a) {
   return SeritCihaz(ad: 'Yazdırma ajanı', ikon: Icons.wifi_tethering_rounded, balon: '', dinle: a, canli: olustur);
 }
 
-SeritCihaz _maliOgesi(MaliCihaz m) {
+String _tl(Object? minor) {
+  final k = (minor is num ? minor.toInt() : int.tryParse('$minor') ?? 0);
+  final s = (k / 100).toStringAsFixed(2).replaceAll('.', ',');
+  final p = s.split(',');
+  final b = p[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  return '₺$b,${p[1]}';
+}
+
+String _ecrAd(Object? e) {
+  final ham = e is Map ? '${e['ad'] ?? e['name'] ?? e['kod'] ?? ''}' : '${e ?? ''}';
+  return switch (ham) {
+    'InposEcrMainMenu' => 'Ana menüde, satışa hazır',
+    'InposEcrSale' || 'InposEcrInSale' => 'Satış sürüyor',
+    'InposEcrPayment' => 'Ödeme bekleniyor',
+    'InposEcrServiceMenu' => 'Servis menüsünde',
+    'InposEcrLocked' => 'Kilitli',
+    '' => '—',
+    _ => ham,
+  };
+}
+
+/// MALİ CİHAZ şerit öğesi — tüm platformlarda (sunucu durumu); Windows'ta bu
+/// bilgisayardaki Connect bilgisi ve "Cihazı eşleştir" eklenir.
+SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
   SeritCihaz olustur() {
-    final s = m.son;
-    final ecr = s['ecr_state'];
-    final sonIs = s['son_is'];
+    final c = md.cihaz;
+    final cn = md.connect;
+    final f = md.sonFis;
+    final b = md.bugun;
+    final s = yerel?.son ?? const <String, dynamic>{};
+    final yerelVar = yerel != null && yerel.aktif;
+    final hazir = md.hazir || (yerel?.hazir ?? false);
+    final String balon;
+    final String durum;
+    if (!md.gonderim) {
+      balon = 'Kapalı — satışlar mali cihaza gönderilmiyor';
+      durum = 'uyari';
+    } else if (hazir) {
+      balon = 'Bağlı · ${_ecrAd(md.veri['ecr_durum'] ?? s['ecr_state'])}';
+      durum = 'iyi';
+    } else if (yerelVar) {
+      balon = yerel.durum;
+      durum = yerel.hata != null ? 'kopuk' : 'uyari';
+    } else if (!md.connectCanli) {
+      balon = 'Bağlı değil — Windows bilgisayarda BamBumPOS açık değil';
+      durum = 'kopuk';
+    } else {
+      balon = 'Bağlı değil — ${cn['mesaj'] ?? 'Connect cihaza ulaşamıyor'}';
+      durum = 'kopuk';
+    }
+    final kisim = md.kisimlar.map((k) => '${k['no']}: %${(k['kdv'] as num?)?.toString().replaceAll(RegExp(r'\.0+$'), '') ?? k['kdv']}${'${k['ad'] ?? ''}'.isEmpty ? '' : ' ${k['ad']}'}').join(' · ');
+    final sonFisZaman = DateTime.tryParse('${f['zaman'] ?? ''}')?.toLocal();
     return SeritCihaz(
       ad: 'Mali cihaz',
       ikon: Icons.receipt_long_rounded,
-      durum: m.hazir ? 'iyi' : (m.hata != null ? 'kopuk' : 'uyari'),
-      balon: m.durum,
-      aciklama: 'İnPOS m530 yazar kasa POS. Bu bilgisayardaki BamBumPOS Connect cihazı yönetir; '
-          'web, Mac ya da tabletten alınan ödemelerin mali fişi bu bilgisayar üzerinden kesilir. '
-          'Bilgisayar kapalıysa ödemeler normal yoldan alınır. İlk kurulumda bir kez "Cihazı eşleştir" yapılır.',
+      durum: durum,
+      balon: balon,
+      aciklama: 'İnPOS yazar kasa POS (ÖKC). Cihazı, aynı ağdaki Windows bilgisayarda çalışan '
+          'BamBumPOS (Connect) yönetir. Bu cihazdan — web, Mac, iPad ya da telefon — alınan '
+          'ödemelerin mali fişi o bilgisayar üzerinden kesilir; Windows kapalıysa ödemeler normal '
+          'yoldan alınır. Eşleştirme bir kez, Windows uygulamasından yapılır. Gönderimi İşletme '
+          'Yönetimi › POS terminalleri\'nden açıp kapatabilirsiniz.',
       ayrintilar: [
-        ('Cihaz seri no', '${s['cihaz_seri'] ?? '—'}'),
-        ('Adres', s['ip'] == null ? '—' : '${s['ip']}:${s['port'] ?? ''}'),
-        ('Cihaz durumu', ecr is Map ? '${ecr['ad'] ?? ecr['name'] ?? ecr['kod'] ?? '—'}' : '${ecr ?? '—'}'),
-        ('Tuşlar kilitli', s['tuslar_kilitli'] == true ? 'Evet' : 'Hayır'),
-        ('Son fiş', sonIs is Map && sonIs['fis_no'] != null ? 'Fiş ${sonIs['fis_no']} · Z ${sonIs['z_no'] ?? '—'}' : '—'),
-        if (s['son_hata'] != null) ('Son hata', '${s['son_hata']}'),
+        ('Cihaz', '${c['ad'] ?? 'İnPOS'} · ${c['seri'] ?? s['cihaz_seri'] ?? '—'}'),
+        ('Durum', hazir ? _ecrAd(md.veri['ecr_durum'] ?? s['ecr_state']) : 'Bağlı değil'),
+        ('Eşleme adresi', '${c['adres'] ?? (s['ip'] == null ? '—' : '${s['ip']}:${s['port'] ?? ''}')}'),
+        ('Yöneten bilgisayar', [
+          if ('${cn['bilgisayar'] ?? ''}'.isNotEmpty) '${cn['bilgisayar']}',
+          if ('${cn['ip'] ?? ''}'.isNotEmpty) '${cn['ip']}',
+          md.connectCanli ? 'çevrimiçi' : 'çevrimdışı',
+        ].join(' · ')),
+        ('Son bildirim', _onceSure(DateTime.tryParse('${cn['son_bildirim'] ?? ''}')?.toLocal())),
+        ('Satış gönderimi', md.gonderim ? 'Açık' : 'Kapalı'),
+        ('Son fiş', f.isEmpty ? '—' : '${f['fis']} · ${_tl(f['tutar_minor'])} · ${_onceSure(sonFisZaman)}'),
+        ('Bugün', '${b['fis'] ?? 0} fiş · ${_tl(b['tutar_minor'])}${(b['hata'] ?? 0) != 0 ? ' · ${b['hata']} hata' : ''}${(b['bekleyen'] ?? 0) != 0 ? ' · ${b['bekleyen']} bekliyor' : ''}'),
+        if (kisim.isNotEmpty) ('KDV kısımları', kisim),
+        if (c['sdk'] != null) ('SDK', '${c['sdk']}'),
+        if (yerelVar) ('Bu bilgisayar', yerel.durum),
+        if ((md.veri['son_red'] ?? s['son_hata'] ?? c['son_hata']) case final h? when '$h'.isNotEmpty) ('Son hata', '$h'),
       ],
-      eylem: (ad: 'Cihazı eşleştir', bas: () => unawaited(m.eslestir()), kapat: false),
+      eylem: yerelVar
+          ? (ad: 'Cihazı eşleştir', bas: () => unawaited(yerel.eslestir()), kapat: false)
+          : (ad: 'Durumu yenile', bas: () => unawaited(md.yenile()), kapat: false),
     );
   }
 
-  return SeritCihaz(ad: 'Mali cihaz', ikon: Icons.receipt_long_rounded, balon: '', dinle: m, canli: olustur);
+  return SeritCihaz(
+    ad: 'Mali cihaz',
+    ikon: Icons.receipt_long_rounded,
+    balon: '',
+    dinle: yerel == null ? md : Listenable.merge([md, yerel]),
+    canli: olustur,
+  );
 }
 
 SeritCihaz _usbOgesi(YazdirmaAjani a, VoidCallback ac) {

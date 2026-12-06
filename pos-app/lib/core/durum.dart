@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ajan.dart';
+import 'mali_durum.dart';
 import 'bildirim_merkezi.dart';
 import 'online_merkezi.dart';
 import 'api.dart';
@@ -47,6 +48,9 @@ class UygulamaDurumu extends ChangeNotifier {
 
   /// Ağ taraması + fiş basma (cihaz oturumu doğrulanınca başlar).
   YazdirmaAjani? ajan;
+
+  /// Mali cihaz (İnPOS) durumu — sunucudan, tüm platformlarda.
+  MaliDurum? maliDurum;
 
   /// Zil + baloncuk + ses + sistem bildirimi (kabuk açıkken yoklar).
   late final BildirimMerkezi bildirim = BildirimMerkezi(api, _tercih);
@@ -250,6 +254,10 @@ class UygulamaDurumu extends ChangeNotifier {
       ajan = YazdirmaAjani(api, surum);
       ajan!.baslat();
     }
+    if (maliDurum == null) {
+      maliDurum = MaliDurum(api);
+      maliDurum!.baslat();
+    }
     _anahtarGerekirseAl(oturum!.cihazId);
     // UYGULAMA KAPANIP AÇILINCA PIN (2026-10-26 işletme isteği): soğuk
     // açılışta önceki personel oturumu düşürülür, cihaz eşli kalır. Öne
@@ -339,6 +347,8 @@ class UygulamaDurumu extends ChangeNotifier {
     _sonOturumHam = null;
     ajan?.dispose();
     ajan = null;
+    maliDurum?.dispose();
+    maliDurum = null;
     if (asama != Asama.aktivasyon) _gec(Asama.aktivasyon);
   }
 
