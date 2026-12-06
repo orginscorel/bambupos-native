@@ -1255,7 +1255,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           if (_ayar.urunEkle) _menuOge('yeni', Icons.add_rounded, 'Yeni ürün', 'Hızlıca ürün tanımla'),
           if (_musteri.destekli) _menuOge('ekran', Icons.desktop_windows_outlined, 'Müşteri ekranı', 'İkinci ekranda sepet · F10'),
           if (_ayar.terazi) _menuOge('terazi', Icons.balance_rounded, 'Terazi bağlantısı', _terazi.bagli ? 'Bağlı' : 'Bağlı değil'),
-          _menuOge('okuyucu', Icons.qr_code_scanner_rounded, 'Barkod okuyucu testi', 'Okuyucu çalışıyor mu?'),
+          _menuOge('okuyucu', Icons.barcode_reader, 'Barkod okuyucu testi', 'Okuyucu çalışıyor mu?'),
         ],
         child: IgnorePointer(child: _ustBtn(ikon: const Icon(Icons.more_horiz_rounded), ipucu: 'Diğer araçlar', etiket: yz ? 'Diğer' : null)),
       ),
