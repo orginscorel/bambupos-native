@@ -30,12 +30,13 @@ Future<HsUrun?> hsUrunFormu(
   int? varsayilanKat,
   required bool fiyatYetki,
   List<String> isaretler = const [],
+  bool porsiyon = false,
 }) => hsPencere<HsUrun>(
   context,
   baslik: urun == null ? 'Yeni ürün' : 'Ürünü düzenle',
   genislik: HsBoy.xl,
   ust: true,
-  govde: (_) => _UrunFormu(api: api, urun: urun, barkod: barkod, reyonlar: reyonlar, varsayilanKat: varsayilanKat, fiyatYetki: fiyatYetki, isaretler: isaretler),
+  govde: (_) => _UrunFormu(api: api, urun: urun, barkod: barkod, reyonlar: reyonlar, varsayilanKat: varsayilanKat, fiyatYetki: fiyatYetki, isaretler: isaretler, porsiyon: porsiyon),
 );
 
 class _Ek {
@@ -57,6 +58,7 @@ class _UrunFormu extends StatefulWidget {
     required this.varsayilanKat,
     required this.fiyatYetki,
     this.isaretler = const [],
+    this.porsiyon = false,
   });
   final HsApi api;
   final HsUrun? urun;
@@ -67,6 +69,9 @@ class _UrunFormu extends StatefulWidget {
 
   /// İşletme türünün desteklediği +18 işaretleri (HsAyarlar.urunIsaretleri).
   final List<String> isaretler;
+
+  /// Börekçi (HsAyarlar.porsiyon): tartılı üründe porsiyon fiyatı / gramı alanları.
+  final bool porsiyon;
 
   @override
   State<_UrunFormu> createState() => _UrunFormuState();
@@ -85,6 +90,8 @@ class _UrunFormuState extends State<_UrunFormu> {
   late final _barkod = TextEditingController(text: _u?.barkod ?? widget.barkod);
   late final _kod = TextEditingController(text: _u?.kod ?? '');
   final _yeniReyon = TextEditingController();
+  late final _porsiyonFiyat = TextEditingController(text: _tl(_u?.porsiyonMinor));
+  late final _porsiyonGram = TextEditingController(text: '${_u?.porsiyonGram ?? 250}');
   late final _stok = TextEditingController(
     text: _u != null && _u!.stokTakip && _u!.stok != null ? '${_u!.stok}'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',') : '',
   );
@@ -112,7 +119,7 @@ class _UrunFormuState extends State<_UrunFormu> {
 
   @override
   void dispose() {
-    for (final c in [_ad, _fiyat, _alis, _barkod, _kod, _yeniReyon, _stok]) {
+    for (final c in [_ad, _fiyat, _alis, _barkod, _kod, _yeniReyon, _stok, _porsiyonFiyat, _porsiyonGram]) {
       c.dispose();
     }
     for (final e in _ekler) {
@@ -164,6 +171,16 @@ class _UrunFormuState extends State<_UrunFormu> {
     if (_stok.text.trim().isNotEmpty && !((double.tryParse(_stok.text.trim().replaceAll(',', '.')) ?? -1) >= 0)) h['stok'] = 'Stok sayı olmalı.';
     if (_kat == '__yeni' && _yeniReyon.text.trim().length < 2) h['kat'] = 'Yeni reyonun adını yazın.';
     if (_tartili && _kod.text.trim().isNotEmpty && !RegExp(r'^\d{1,5}$').hasMatch(_kod.text.trim())) h['kod'] = 'Terazi PLU kodu en fazla 5 rakam olmalı.';
+    final porsiyonAcik = widget.porsiyon && _tartili;
+    final pFiyat = _porsiyonFiyat.text.trim().isEmpty ? 0 : hsKurusOku(_porsiyonFiyat.text);
+    final pGram = int.tryParse(_porsiyonGram.text.trim());
+    if (porsiyonAcik) {
+      if (pFiyat == null) {
+        h['porsiyon'] = 'Porsiyon fiyatı sayı olmalı.';
+      } else if (pFiyat > 0 && (pGram == null || pGram < 10 || pGram > 5000)) {
+        h['porsiyonGram'] = 'Porsiyon gramı 10–5000 arası olmalı.';
+      }
+    }
     setState(() => _hatalar = h);
     if (h.isNotEmpty) return;
 
@@ -187,6 +204,8 @@ class _UrunFormuState extends State<_UrunFormu> {
         if (widget.isaretler.contains('tutun')) 'tutun': _tutun,
         if (widget.isaretler.contains('alkol')) 'alkol': _alkol,
       },
+      porsiyonMinor: porsiyonAcik ? pFiyat : null,
+      porsiyonGram: porsiyonAcik && (pFiyat ?? 0) > 0 ? pGram : null,
     );
     setState(() => _kaydediliyor = true);
     try {
@@ -205,6 +224,8 @@ class _UrunFormuState extends State<_UrunFormu> {
         'yeni_reyon': 'kat',
         'gorsel': 'gorsel',
         'image': 'gorsel',
+        'porsiyon_minor': 'porsiyon',
+        'porsiyon_gram': 'porsiyonGram',
       };
       final m = <String, String>{};
       final hatalar = e.govde?['errors'];
@@ -567,6 +588,36 @@ class _UrunFormuState extends State<_UrunFormu> {
           ),
           tam: false,
         ),
+      if (widget.porsiyon && _tartili) ...[
+        (
+          w: _alan(
+            'Porsiyon fiyatı',
+            ek: '(tabak)',
+            _sayiKutusu(_porsiyonFiyat, '₺', etkin: !_fiyatKilitli, ipucu: 'yok'),
+            alt: [_ipucu('Boş bırakılırsa yalnız kiloyla satılır.'), _hata('porsiyon')],
+          ),
+          tam: false,
+        ),
+        (
+          w: _alan(
+            'Porsiyon gramı',
+            hsGiris(
+              _porsiyonGram,
+              yukseklik: 48,
+              yaziBoyu: 18,
+              kalinlik: FontWeight.w700,
+              hiza: TextAlign.right,
+              ipucu: '250',
+              tur: TextInputType.number,
+              bicim: [FilteringTextInputFormatter.digitsOnly],
+              enCok: 4,
+              sonEk: _ek('g'),
+            ),
+            alt: [_ipucu('Bir porsiyonda stoktan düşen miktar.'), _hata('porsiyonGram')],
+          ),
+          tam: false,
+        ),
+      ],
       (
         w: _alan(
           'Reyon',

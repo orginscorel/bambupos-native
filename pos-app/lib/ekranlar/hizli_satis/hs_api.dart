@@ -72,6 +72,8 @@ class HsUrunFormu {
     this.gorsel,
     this.gorselSil = false,
     this.isaretler = const {},
+    this.porsiyonMinor,
+    this.porsiyonGram,
   });
   final String ad;
   final int fiyat;
@@ -92,6 +94,11 @@ class HsUrunFormu {
   /// +18 işaretleri ('tutun' / 'alkol' → açık mı); yalnız türün desteklediği anahtarlar gönderilir.
   final Map<String, bool> isaretler;
 
+  /// Börekçi: porsiyon fiyatı (kuruş; 0 = porsiyon satışı yok) ve gramı. null = gönderilmez
+  /// (tür kapalı ya da ürün tartılı değil).
+  final int? porsiyonMinor;
+  final int? porsiyonGram;
+
   Map<String, dynamic> alanlar() => {
         'ad': ad,
         'fiyat_minor': '$fiyat',
@@ -110,6 +117,8 @@ class HsUrunFormu {
         ]),
         if (gorsel == null && gorselSil) 'gorsel_sil': '1',
         for (final e in isaretler.entries) e.key: e.value ? '1' : '0',
+        if (porsiyonMinor != null) 'porsiyon_minor': '$porsiyonMinor',
+        if (porsiyonMinor != null && porsiyonMinor! > 0 && porsiyonGram != null) 'porsiyon_gram': '$porsiyonGram',
       };
 }
 
