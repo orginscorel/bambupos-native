@@ -151,6 +151,14 @@ class HsUrun {
   int? get alis => hsIn(ham['alis_minor']);
   int? get maliyet => hsIn(ham['maliyet_minor']);
   bool get hizli => ham['hizli'] == true;
+
+  /// +18 işaretleri (sunucu alanı yoksa false).
+  bool get tutun => ham['tutun'] == true || ham['tutun'] == 1;
+  bool get alkol => ham['alkol'] == true || ham['alkol'] == 1;
+  bool get yas18 => tutun || alkol;
+
+  /// "+18" rozetinin ipucu.
+  String get yas18Ipucu => tutun && alkol ? 'Tütün ürünü · Alkollü içecek' : (tutun ? 'Tütün ürünü' : 'Alkollü içecek');
   List<HsEkBarkod> get ekBarkodlar => [
         for (final b in hsL(ham['ek_barkodlar'])) (barkod: '${b['barkod'] ?? ''}', carpan: math.max(1, hsI(b['carpan'], 1)), etiket: _bos(b['etiket'])),
       ];
@@ -197,7 +205,7 @@ String hsSktYazi(HsSkt x) => x.gun < 0 ? 'SKT geçti' : (x.gun == 0 ? 'SKT bugü
 /* ───────── sepet satırı ───────── */
 
 class HsSatir {
-  HsSatir({required this.uid, required this.urun, this.qty = 1, this.gram, this.birimMinor, this.cesitli, this.dara, this.tutarMinor});
+  HsSatir({required this.uid, required this.urun, this.qty = 1, this.gram, this.birimMinor, this.cesitli, this.dara, this.tutarMinor, this.ozel});
   final String uid;
   HsUrun urun;
   int qty;
@@ -214,6 +222,10 @@ class HsSatir {
 
   /// "50 liralık" (₺ ile tartı): müşterinin istediği tutar (sunucu ±1 g toleransla kabul eder).
   int? tutarMinor;
+
+  /// Özel sipariş (pastane) ödemesi: satış tamamlanınca POST ozel-siparisler/{id}/odeme
+  /// (tur: 'kapora' | 'kalan'). Satır silinir / sepet temizlenirse bağ da gider.
+  ({int id, String tur})? ozel;
 
   bool get tartili => gram != null;
   String get ad => (cesitli?.ad.isNotEmpty ?? false) ? cesitli!.ad : urun.ad;
@@ -259,10 +271,12 @@ class HsSatir {
         'uid': uid, 'urun': urun.ham, 'qty': qty, 'gram': gram, 'birim_minor': birimMinor,
         'cesitli': cesitli == null ? null : {'ad': cesitli!.ad, 'kdv': cesitli!.kdv},
         'dara': dara?.json(), 'tutar_minor': tutarMinor,
+        'ozel': ozel == null ? null : {'id': ozel!.id, 'tur': ozel!.tur},
       };
 
   static HsSatir jsondan(Map<String, dynamic> j) {
     final c = j['cesitli'] is Map ? hsJ(j['cesitli']) : null;
+    final oz = j['ozel'] is Map ? hsJ(j['ozel']) : null;
     return HsSatir(
       uid: '${j['uid']}',
       urun: HsUrun(hsJ(j['urun'])),
@@ -272,6 +286,7 @@ class HsSatir {
       cesitli: c == null ? null : (ad: '${c['ad'] ?? ''}', kdv: '${c['kdv'] ?? '20'}'),
       dara: j['dara'] is Map ? HsDara.jsondan(hsJ(j['dara'])) : null,
       tutarMinor: hsIn(j['tutar_minor']),
+      ozel: oz == null || hsI(oz['id']) <= 0 ? null : (id: hsI(oz['id']), tur: oz['tur'] == 'kalan' ? 'kalan' : 'kapora'),
     );
   }
 }
@@ -347,6 +362,12 @@ class HsAyarlar {
   String get tartiBirim => ham['tarti_birim'] == 'g' ? 'g' : 'kg';
 
   /// Kartta "100 g ₺X" satırı (K2).
+  /// Ürün formunda gösterilecek +18 işaretleri ('tutun', 'alkol'); alan yoksa boş.
+  List<String> get urunIsaretleri => [
+        for (final x in (ham['urun_isaretleri'] is List ? ham['urun_isaretleri'] as List : const []))
+          if (x == 'tutun' || x == 'alkol') '$x',
+      ];
+
   bool get yuzGramGoster => isletmeTuru == 'kuruyemisci' || isletmeTuru == 'tatlici';
 }
 

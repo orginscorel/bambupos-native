@@ -80,6 +80,7 @@ IconData webSimge(String? ad) => switch (ad) {
   'scale' => Icons.scale_outlined,
   'chart' => Icons.bar_chart_rounded,
   'store' => Icons.storefront_outlined,
+  'cake' => Icons.cake_outlined,
   // Eski şerit SVG adları (PosSerit `ikon`).
   'odeme' => Icons.point_of_sale_rounded,
   'adisyon' => Icons.content_paste_rounded,
