@@ -163,7 +163,7 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
       Padding(
         padding: EdgeInsets.fromLTRB(yan, 16, yan, 12),
         child: Row(children: [
-          Text('Önceki adisyonlar', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi)),
+          Text(context.durum.oturum?.hizliSatisTuru == true ? 'Önceki satışlar' : 'Önceki adisyonlar', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi)),
           const SizedBox(width: 12),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 10)),

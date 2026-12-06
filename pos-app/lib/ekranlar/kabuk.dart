@@ -113,6 +113,10 @@ const _tezgahGizli = {
   PosEkrani.mutfak,
 };
 
+/// PERAKENDE (hızlı satış türleri, 2026-12-06 işletme): sipariş panosu, ayrı kasa ve
+/// borçlar/şahıslar yok — satış, tahsilat ve veresiye hızlı satışın içinde (web HIZLI_GIZLI_NAV).
+const _hizliGizli = {PosEkrani.siparis, PosEkrani.kasa, PosEkrani.borclar, PosEkrani.masalar};
+
 /// Cihazın istasyonu → açılışta gelen ana ekran.
 PosEkrani anaEkran(Oturum o) {
   // Self kafe: sipariş/kasa cihazı tezgâhla açılır (web acilis_ekrani).
@@ -143,7 +147,9 @@ PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
 String ekranAdi(Oturum o, PosEkrani e) {
   final et = o.isletmeTuru['etiketler'];
   final ozel = et is Map ? et[e.anahtar] : null;
-  return ozel is String && ozel.isNotEmpty ? ozel : e.etiket;
+  if (ozel is String && ozel.isNotEmpty) return ozel;
+  if (e == PosEkrani.gecmis && o.hizliSatisTuru) return 'Önceki satışlar';
+  return e.etiket;
 }
 
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
@@ -152,6 +158,7 @@ bool ekranGorunur(Oturum o, PosEkrani e) {
   // SELF KAFE (tezgâh): masa/adisyon yok, ödeme tezgâhta önden alınır → sipariş
   // panosu, masalar, ayrı kasa, hızlı satış kasası, self satış, teslimat, borç YOK.
   if (o.tezgahTuru && _tezgahGizli.contains(e)) return false;
+  if (o.hizliSatisTuru && _hizliGizli.contains(e)) return false;
   if (e == PosEkrani.hizliSatis) return o.hizliSatisTuru && hizliSatisYetkisi(o);
   if (e == PosEkrani.skt || e == PosEkrani.manav || e == PosEkrani.stokListesi) {
     if (!o.hizliSatisTuru) return false;
