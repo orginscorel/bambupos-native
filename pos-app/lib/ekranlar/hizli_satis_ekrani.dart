@@ -336,6 +336,23 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     }
   }
 
+  /// TARTI v5 (web bbp_urun_son_gram_v1): ürünün son tartılan gramajı → "son" kısayolu.
+  static const _sonGramAnahtar = 'bbp_urun_son_gram_v1';
+  Map<String, dynamic> _sonGramHarita() {
+    try {
+      return Map<String, dynamic>.of(hsJ(jsonDecode(_d.tercihOku(_sonGramAnahtar) ?? '{}')));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _sonGramYaz(HsUrun u, int gram) {
+    if (u.id <= 0 || gram <= 0) return;
+    final h = _sonGramHarita()..['${u.id}'] = gram;
+    if (h.length > 400) h.remove(h.keys.first);
+    unawaited(_d.tercihYaz(_sonGramAnahtar, jsonEncode(h)));
+  }
+
   ({HsDara? dara, bool otomatik}) _urunDaraOku(HsUrun u) {
     final k = _urunDaraHarita()['${u.id}'];
     if (k is Map) {
@@ -377,12 +394,14 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         _urunDaraYaz(u, d);
       },
       daraDuzenle: _ayar.daraDuzenle ? _daraDuzenle : null,
+      sonGram: hsI(_sonGramHarita()['${u.id}']),
     );
     if (r == null || !mounted) {
       _odakla();
       return;
     }
     _urunDaraYaz(u, r.dara);
+    if (r.tutar == null) _sonGramYaz(u, r.gram); // ağırlıkla tartıldıysa hatırla (web sonGramYaz)
     if (satir != null) {
       _degis(() {
         satir
