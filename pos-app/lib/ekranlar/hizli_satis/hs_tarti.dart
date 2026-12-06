@@ -34,6 +34,7 @@ Future<HsTartiSonuc?> hsTartiPenceresi(
   ValueChanged<HsDara?>? daraSecildi,
   Future<List<HsDara>?> Function()? daraDuzenle,
   VoidCallback? teraziBagla,
+  int sonGram = 0,
 }) =>
     hsPencere<HsTartiSonuc>(
       context,
@@ -51,6 +52,7 @@ Future<HsTartiSonuc?> hsTartiPenceresi(
         daraSecildi: daraSecildi,
         daraDuzenle: daraDuzenle,
         teraziBagla: teraziBagla,
+        sonGram: sonGram,
       ),
     );
 
@@ -68,6 +70,7 @@ class HsTarti extends StatefulWidget {
     this.daraSecildi,
     this.daraDuzenle,
     this.teraziBagla,
+    this.sonGram = 0,
   });
   final HsUrun urun;
   final List<HsDara> daralar;
@@ -80,6 +83,9 @@ class HsTarti extends StatefulWidget {
   final ValueChanged<HsDara?>? daraSecildi;
   final Future<List<HsDara>?> Function()? daraDuzenle;
   final VoidCallback? teraziBagla;
+
+  /// TARTI v5: bu ürünün son tartılan gramajı (0 = yok) → "son" kısayolu.
+  final int sonGram;
 
   @override
   State<HsTarti> createState() => _HsTartiState();
@@ -238,10 +244,31 @@ class _HsTartiState extends State<HsTarti> {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.yazi)),
-          Text('${para(_fiyat)} / kg${u.kod != null ? ' · PLU ${u.kod}' : ''}',
+          Text('${para(_fiyat)} / kg · 100 g ${para((_fiyat / 10).round())}${u.kod != null ? ' · PLU ${u.kod}' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Renk.ikinci, fontFeatures: _tabular)),
         ]),
       ),
+      if (u.stokTakip) ...[
+        const SizedBox(width: 10),
+        Builder(builder: (_) {
+          final s = u.stok ?? 0;
+          final az = s <= 1;
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: az ? Renk.uyariZemin : Renk.ic,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: az ? Renk.uyariKenar : Renk.cizgi),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              Text('Stok', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: az ? Renk.uyari : Renk.ikinci)),
+              Text('${_kgMetin(s)} kg', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: az ? Renk.uyari : Renk.yazi, fontFeatures: _tabular)),
+            ]),
+          );
+        }),
+      ],
     ]);
   }
 
@@ -494,8 +521,81 @@ class _HsTartiState extends State<HsTarti> {
         ),
       );
 
+  /// Stok kg metni (web toLocaleString, en çok 3 ondalık).
+  static String _kgMetin(num n) {
+    final s = (n * 1000).round() / 1000;
+    return s == s.roundToDouble() ? '${s.toInt()}' : s.toString().replaceAll('.', ',');
+  }
+
+  static const _tlHazir = [25, 50, 100, 150, 200];
+
+  void _tlSec(int tl) => setState(() {
+        _mod = 'tl';
+        _tl.text = '$tl';
+        _uyari = '';
+      });
+
+  /// Web .t4-hazir-bas: "Hazır gramaj · teraziyi geçer" / "Hazır tutar".
+  Widget _hazirBaslik() => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: _mod == 'tl' ? 'Hazır tutar' : 'Hazır gramaj'),
+            if (_canli && _mod == 'kg') TextSpan(text: '  · teraziyi geçer', style: TextStyle(fontWeight: FontWeight.w500, color: Renk.soluk)),
+          ]),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .3, color: Renk.ikinci),
+        ),
+      );
+
+  Widget _hazirSecenekler() => _mod == 'tl' ? _hazirTutar() : _hazirGramaj();
+
+  Widget _hazirTutar() => Row(children: [
+        for (final (i, t) in _tlHazir.indexed) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: hsSecCip(
+              secili: hsKurus(_tl.text) == t * 100,
+              minGenislik: 0,
+              yukseklik: 52,
+              bas: () => _tlSec(t),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                FittedBox(child: Text('$t ₺', style: const TextStyle(fontSize: 15, height: 1.1, fontWeight: FontWeight.w800))),
+                FittedBox(
+                    child: Text('≈ ${hsTutardanGram(t * 100, _fiyat)} g',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Renk.ikinci, fontFeatures: _tabular))),
+              ]),
+            ),
+          ),
+        ],
+      ]);
+
   Widget _hazirGramaj() => Row(children: [
-        for (final (i, g) in _gramajKisa.indexed) ...[
+        // TARTI v5: bu ürünün son tartılan miktarı (web .son).
+        if (widget.sonGram > 0) ...[
+          Expanded(
+            child: Tooltip(
+              message: 'Bu ürünün son tartılan miktarı',
+              child: hsSecCip(
+                secili: _hazir && _kgGram == widget.sonGram,
+                minGenislik: 0,
+                yukseklik: 52,
+                bas: () => _gramaj(widget.sonGram),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  FittedBox(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.history_rounded, size: 13, color: Renk.marka),
+                      const SizedBox(width: 3),
+                      Text(hsGramKisa(widget.sonGram), style: TextStyle(fontSize: 15, height: 1.1, fontWeight: FontWeight.w800, color: Renk.marka)),
+                    ]),
+                  ),
+                  Text('son', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Renk.marka)),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        for (final (i, g) in (widget.sonGram > 0 ? _gramajKisa.take(4) : _gramajKisa).indexed) ...[
           if (i > 0) const SizedBox(width: 6),
           Expanded(
             child: hsSecCip(
@@ -551,7 +651,8 @@ class _HsTartiState extends State<HsTarti> {
         if (_daraAcik) Positioned(left: 0, right: 0, bottom: 58, child: _daraListe()),
       ]);
       final sag = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        _hazirGramaj(),
+        _hazirBaslik(),
+        _hazirSecenekler(),
         const SizedBox(height: 12),
         HsTuslar(bas: _tus, yukseklik: dar ? 46 : 62, kose: 14, yazi: 22),
         const SizedBox(height: 10),
@@ -579,8 +680,17 @@ class _HsTartiState extends State<HsTarti> {
                 ),
                 child: Row(children: [
                   Text(widget.yenidenTart ? 'Güncelle' : 'Sepete ekle', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
                   const Spacer(),
-                  if (_gram > 0) Text(para(_tutar), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
+                  if (_gram > 0)
+                    Flexible(
+                      flex: 100,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text('${hsKg(_gram)} · ${para(_tutar)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
+                      ),
+                    ),
                 ]),
               ),
             ),
