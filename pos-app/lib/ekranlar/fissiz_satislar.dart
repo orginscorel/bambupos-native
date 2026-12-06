@@ -266,7 +266,7 @@ class _FissizPencereState extends State<_FissizPencere> {
             child: Text('$adet', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: renk)),
           ),
           const Spacer(),
-          if (sag != null) sag,
+          sag ?? const SizedBox.shrink(),
         ]),
       );
 
