@@ -256,8 +256,20 @@ namespace BamBumPos.Connect
         /// ana menü/satışa dönünce yeniden kilitlenir.</summary>
         bool _isSuruyor;
 
+        /// <summary>Ödeme aşaması (kart okutma / elle onay / işyeri nüshası): kasiyer cihaz
+        /// tuşlarına basabilmeli — tuşlar AÇIK. (2026-12-06 saha: kilitli tuşlar yüzünden cihaz
+        /// fiş sonrası onay ekranında takılı kalıyordu.)</summary>
+        bool _odemeAsamasi;
+
+        public void OdemeAsamasi()
+        {
+            _odemeAsamasi = true;
+            TusPolitikasi(Durum.O.Oku(d => d.EcrState));
+        }
+
         public void IsBasladi()
         {
+            _odemeAsamasi = false;
             _isSuruyor = true;
             int ecr = Durum.O.Oku(d => d.EcrState);
             TusPolitikasi(ecr);
@@ -266,6 +278,7 @@ namespace BamBumPos.Connect
         public void IsBitti()
         {
             _isSuruyor = false;
+            _odemeAsamasi = false;
             if (!_bagli || !_kilitIstendi) return;
             try
             {
@@ -277,7 +290,7 @@ namespace BamBumPos.Connect
         public void TusPolitikasi(int ecr)
         {
             if (!_ayar.TusKilidi || !_bagli) return;
-            bool insanGerekli = !_isSuruyor || ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
+            bool insanGerekli = !_isSuruyor || _odemeAsamasi || ecr == Ecr.ZReportRequired || ecr == Ecr.PrintingMerchantSlip || ecr == Ecr.Error
                 || ecr == Ecr.NotUsable || ecr == Ecr.SaleWithCardPaymentCanceled || ecr == Ecr.MealcardApplicationSelection;
             try
             {
