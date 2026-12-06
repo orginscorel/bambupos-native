@@ -150,6 +150,9 @@ bool ekranGorunur(Oturum o, PosEkrani e) {
     if (!o.hizliSatisTuru) return false;
     final yet = o.isletmeTuru['yetenekler'];
     if (e == PosEkrani.skt && yet is Map && yet['son_kullanma'] == false) return false;
+    // Tipe özel gizli bölümler (sunucu `gizli_bolumler`; ör. tatlıcıda SKT ve sebze-meyve yok).
+    final gizli = o.isletmeTuru['gizli_bolumler'];
+    if (gizli is List && (gizli.contains(e.anahtar) || (e == PosEkrani.skt && gizli.contains('skt-takibi')))) return false;
     // SKT ve sebze kodları: web uç kapısı orders.view | payments.take; stok listesi yalnız reports.view.
     if (e != PosEkrani.stokListesi && (o.yetki('orders.view') || o.yetki('payments.take'))) return true;
   }
