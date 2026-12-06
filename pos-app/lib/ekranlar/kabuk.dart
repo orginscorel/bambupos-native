@@ -139,6 +139,13 @@ PosEkrani _istasyonEkrani(Oturum o) => switch (o.istasyon) {
       _ => PosEkrani.siparis,
     };
 
+/// Ekranın işletme türüne göre adı (sunucu `etiketler`; ör. tatlıcıda manav → "Terazi ürün kodları").
+String ekranAdi(Oturum o, PosEkrani e) {
+  final et = o.isletmeTuru['etiketler'];
+  final ozel = et is Map ? et[e.anahtar] : null;
+  return ozel is String && ozel.isNotEmpty ? ozel : e.etiket;
+}
+
 /// usePanelNav süzgeci birebir: izin → istasyon kapsamı → özellik bayrağı.
 bool ekranGorunur(Oturum o, PosEkrani e) {
   if (e == PosEkrani.tezgah) return o.tezgahTuru && (tezgahYetkisi(o) || anaEkran(o) == PosEkrani.tezgah);
@@ -203,8 +210,8 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     final hedef = PosEkrani.yoldan('${k['yol'] ?? ''}');
     if (hedef == null || !ekranlar.contains(hedef)) continue;
     kisayollar.add(SeritKisayol(
-      ad: '${k['ad'] ?? hedef.etiket}',
-      kisa: '${k['kisa'] ?? k['ad'] ?? hedef.etiket}',
+      ad: '${k['ad'] ?? ekranAdi(o, hedef)}',
+      kisa: '${k['kisa'] ?? k['ad'] ?? ekranAdi(o, hedef)}',
       ikon: k['ikon'] is String ? webSimge(k['ikon'] as String) : hedef.ikon,
       renk: k['renk'] as String?,
       secili: hedef == secili,
@@ -215,7 +222,7 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
   final VoidCallback? tumuAc = cekmece.isEmpty
       ? null
       : () => tumBolumlerAc(context, [
-            for (final e in cekmece) CekmeceOgesi(ad: e.etiket, ikon: e.ikon, secili: e == secili, bas: () => git(e)),
+            for (final e in cekmece) CekmeceOgesi(ad: ekranAdi(o, e), ikon: e.ikon, secili: e == secili, bas: () => git(e)),
           ]);
   // Tezgahın "Menü — diğer ekranlar" düğmesi (web .ub dashboard) aynı kutuyu açar.
   kabukTumuAc = tumuAc;

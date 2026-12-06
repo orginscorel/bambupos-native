@@ -656,6 +656,13 @@ class HsManavKodlariEkrani extends StatefulWidget {
 }
 
 class _HsManavKodlariEkraniState extends State<HsManavKodlariEkrani> {
+  /// Türe göre ad: markette "Sebze & meyve kodları", kuruyemişçi/tatlıcıda "Terazi ürün kodları".
+  static String _baslik(BuildContext context) {
+    final et = context.durum.oturum?.isletmeTuru['etiketler'];
+    final ozel = et is Map ? et['manav-barkod'] : null;
+    return ozel is String && ozel.isNotEmpty ? ozel : 'Sebze & meyve kodları';
+  }
+
   final _ara = TextEditingController();
   List<Map<String, dynamic>> _urunler = [];
   bool _yukleniyor = true;
@@ -704,7 +711,7 @@ class _HsManavKodlariEkraniState extends State<HsManavKodlariEkrani> {
         final eksik = _urunler.where((u) => u['ean'] != true).length;
         final bas = _baslikSatiri(
           genis: genis,
-          baslik: 'Sebze & meyve kodları',
+          baslik: _baslik(context),
           dugmeler: const [],
           alt: '${_urunler.length} ürün · sabit barkod: kasada okutunca ürün gelir, tartı açılır',
           ara: _Ara(denetci: _ara, ipucu: 'Ürün, PLU, barkod', genislik: genis ? 210 : null, yukseklik: 34),
