@@ -468,7 +468,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   /* ═════════════ Adisyon seçimi (§4.1) ═════════════ */
 
-  int get _kalan => _secili?.kalan ?? 0;
+  // KART SIRASI: kalanı kapatmayan kart parçaları (cihazda son ödemede okutulacak) kalandan düşülür.
+  int get _siraToplam => _odemeler
+      .where((p) => p['kind'] == 'payment' && p['status'] == 'pending' && (p['mali'] is Map) && (p['mali'] as Map)['durum'] == 'sirada')
+      .fold<int>(0, (t, p) => t + tamSayi(p['amount_minor']));
+  int get _kalan => ((_secili?.kalan ?? 0) - _siraToplam).clamp(0, 1 << 40);
   int get _tutarMinor => paraCoz(_tutar) ?? 0;
   int get _bahsisMinor => _bahsisAcik ? (paraCoz(_bahsis.text) ?? 0) : 0;
   int? get _paraUstu {
@@ -920,6 +924,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       if (durum == 'succeeded') {
         final ust = tamSayi(p['change_minor']);
         context.bildir2('Ödeme alındı', '${p['method_label'] ?? yontemAdi(_yontem)} — ${para(tamSayi(p['amount_minor']))}${ust > 0 ? ' · Para üstü ${para(ust)}' : ''}');
+      } else if (durum == 'pending' && (p['mali'] is Map) && (p['mali'] as Map)['durum'] == 'sirada') {
+        context.bildir2('Kart sıraya alındı',
+            '${para(tamSayi(p['amount_minor']))} — kalan ödenince TEK mali fiş kesilir; her kart cihazda sırayla okutulur.');
       } else if (durum == 'pending' && p['provider'] == 'inpos_gmp3') {
         // MALİ CİHAZ: gelişmiş bekleme penceresi (web kasa ile aynı); sonuç gelince pencere kapanır.
         final sonuc = await maliBeklemeAc(context,
@@ -4568,10 +4575,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   /// YAPILAN ÖDEMELER: yöntem simgesi + ad + tutar; mali fiş rozeti; düzelt/kaldır simge düğmeleri.
   Widget _yapilanOdemeler({bool gomulu = false}) {
-    final basarili = _odemeler.where((p) => p['kind'] == 'payment' && p['status'] == 'succeeded').toList();
+    bool sirada(Json p) => p['status'] == 'pending' && (p['mali'] is Map) && (p['mali'] as Map)['durum'] == 'sirada';
+    final basarili = _odemeler.where((p) => p['kind'] == 'payment' && (p['status'] == 'succeeded' || sirada(p))).toList();
     final iptal = _odemeler.where((p) => p['kind'] == 'payment' && p['status'] == 'cancelled').length;
     if (basarili.isEmpty) return const SizedBox.shrink();
-    final toplam = basarili.fold<int>(0, (t, p) => t + tamSayi(p['amount_minor']));
+    final toplam = basarili.where((p) => p['status'] == 'succeeded').fold<int>(0, (t, p) => t + tamSayi(p['amount_minor']));
     Widget kutuDugme(IconData ikon, String ipucu, Color renk, VoidCallback? f) => Tooltip(
           message: ipucu,
           child: InkWell(
@@ -4633,6 +4641,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
                       {'durum': 'kesildi', 'fis': final f} => [_maliRozet(Icons.receipt_long_rounded, 'Mali fiş $f', Renk.basari, Renk.basariZemin)],
                       {'durum': 'fiste'} => [_maliRozet(Icons.receipt_long_rounded, 'Mali fişe dahil', Renk.basari, Renk.basariZemin)],
                       {'durum': 'bekliyor'} => [_maliRozet(Icons.schedule_rounded, 'Fiş son ödemede kesilecek', Renk.uyari, Renk.uyariZemin)],
+                      {'durum': 'sirada'} => [_maliRozet(Icons.credit_card_rounded, 'Sırada · fişte okutulacak', Renk.marka, Renk.markaAcik)],
                       _ => [
                           if (!_entegre && !_yontemDegisebilir(p))
                             _maliRozet(Icons.credit_card_rounded, 'Terminal onaylı', Renk.ikinci, Renk.ic),
@@ -4641,7 +4650,10 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
                   ]),
                 ]),
               ),
-              if (_iadeYetkisi) ...[
+              if (sirada(p)) ...[
+                const SizedBox(width: 8),
+                kutuDugme(Icons.close_rounded, 'Sıradan çıkar (kart henüz çekilmedi)', Renk.hata, _mesgul ? null : () => _void(p)),
+              ] else if (_iadeYetkisi) ...[
                 if (_yontemDegisebilir(p)) ...[
                   const SizedBox(width: 8),
                   kutuDugme(Icons.sync_rounded, 'Ödeme yöntemini değiştir', Renk.ikinci, _mesgul ? null : () => _yontemDegistir(p)),

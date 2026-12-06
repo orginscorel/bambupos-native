@@ -25,6 +25,7 @@ namespace BamBumPos.Connect
         bool _bagli;
         bool _kilitIstendi;            // BlockEcrKeys uygulandı mı (bizim kararımız)
         DateTime _sonKontrol = DateTime.MinValue;
+        int _ardisikKontrolHatasi;     // tek yavaş sorgu bağlantıyı koparmasın (2026-12-06 saha)
         DateTime _sonKisimOkuma = DateTime.MinValue;
         volatile int _cbEcr = -1, _cbSale = -1;
         readonly Dictionary<uint, byte> _kdvKisim = new Dictionary<uint, byte>(); // kdv(800 ölçeği) → kısım
@@ -161,16 +162,26 @@ namespace BamBumPos.Connect
             int e = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
             if (e == Hata.Yok)
             {
+                _ardisikKontrolHatasi = 0;
                 DurumYaz(ecr, sale);
                 TusPolitikasi(ecr);
                 TusDurumuOku();
                 if ((DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
                 return;
             }
+            if (Hata.BaglantiMi(e) && ++_ardisikKontrolHatasi < 3)
+            {
+                // Cihaz meşgul (fiş/menü/rapor) olabilir: çalışan bağlantıyı hemen kapatmak cihazın
+                // yeniden bağlanmasını gerektirir (m530'da uzun sürebilir). 10 sn sonra tekrar sorulur.
+                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " (" + _ardisikKontrolHatasi + "/3) — 10 sn sonra yeniden sorulacak");
+                _sonKontrol = DateTime.UtcNow.AddSeconds(-20);
+                return;
+            }
             if (Hata.BaglantiMi(e))
             {
+                _ardisikKontrolHatasi = 0;
                 Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " → Close + Initialize");
-                Durum.O.Hata("Durum sorgusu yanıt vermedi (" + Hata.Ad(e) + "), yeniden bağlanılıyor");
+                Durum.O.Hata("Cihaz yanıt vermiyor (" + Hata.Ad(e) + "), yeniden bağlanılıyor. Sürerse: cihazda İnPOS uygulamasını yeniden açın; Windows ağı \"Ortak\" görünüyorsa \"Özel\" yapın.");
                 try { _sdk.Close(); } catch { }
                 _bagli = false;
                 Baglan(TimeSpan.FromSeconds(2));

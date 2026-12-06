@@ -26,19 +26,23 @@ Future<({MaliSonuc sonuc, String? mesaj})> maliBeklemeAc(
   String aciklama = 'Fiş mali cihazda basılıyor. Kartla ödemede kartı POS cihazına okutun.',
   int? tutarMinor,
   String? yontem,
+  int? isId, // SONRADAN FİŞ: ödeme yok, mali iş yoklanır (GET fiscal/is/{id})
+  String? altBaslik,
 }) async {
   final api = context.api;
   final r = await showDialog<({MaliSonuc sonuc, String? mesaj})>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.black.withValues(alpha: .58),
-    builder: (_) => _MaliBekleme(api: api, idler: odemeIdleri, aciklama: aciklama, tutarMinor: tutarMinor, yontem: yontem),
+    builder: (_) => _MaliBekleme(api: api, idler: odemeIdleri, aciklama: aciklama, tutarMinor: tutarMinor, yontem: yontem, isId: isId, altBaslik: altBaslik),
   );
   return r ?? (sonuc: MaliSonuc.gecikti, mesaj: null);
 }
 
 class _MaliBekleme extends StatefulWidget {
-  const _MaliBekleme({required this.api, required this.idler, required this.aciklama, this.tutarMinor, this.yontem});
+  const _MaliBekleme({required this.api, required this.idler, required this.aciklama, this.tutarMinor, this.yontem, this.isId, this.altBaslik});
+  final int? isId;
+  final String? altBaslik;
   final Api api;
   final List<int> idler;
   final String aciklama;
@@ -49,11 +53,14 @@ class _MaliBekleme extends StatefulWidget {
   State<_MaliBekleme> createState() => _MaliBeklemeState();
 }
 
-class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderStateMixin {
+class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixin {
   static const _sure = Duration(seconds: 90);
   late final DateTime _bitis = DateTime.now().add(_sure);
-  late final List<int> _kalan = [...widget.idler];
+  late final List<int> _kalan = widget.isId != null ? [-1] : [...widget.idler];
+  bool get _fisKipi => widget.isId != null;
   late final AnimationController _don = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  // Halka 90 sn boyunca tek parça akar (setState adımlarıyla değil → kayma yok).
+  late final AnimationController _geri = AnimationController(vsync: this, duration: _sure)..forward();
   MaliSonuc? _sonuc;
   String? _mesaj;
   String _asama = 'kuyrukta';
@@ -68,8 +75,14 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
   @override
   void initState() {
     super.initState();
-    _saat = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (mounted && _sonuc == null) setState(() {});
+    // Sayı yalnız saniye değişince yenilenir.
+    var son = -1;
+    _saat = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final sn = (_bitis.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      if (mounted && _sonuc == null && sn != son) {
+        son = sn;
+        setState(() {});
+      }
     });
     unawaited(_yokla());
   }
@@ -79,6 +92,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
     _kapandi = true;
     _saat?.cancel();
     _don.dispose();
+    _geri.dispose();
     super.dispose();
   }
 
@@ -87,6 +101,30 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
     while (!_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_bitis)) {
       await Future<void>.delayed(Duration(milliseconds: ilk ? 900 : 1800));
       ilk = false;
+      if (_fisKipi) {
+        try {
+          final j = await widget.api.get('/api/v1/fiscal/is/${widget.isId}');
+          final m = j is Map ? j : const {};
+          final mali = (m['mali'] is Map) ? m['mali'] as Map : const {};
+          if (mounted) {
+            setState(() {
+              _asama = '${mali['asama'] ?? _asama}';
+              _talimat = mali['talimat']?.toString();
+              _cihazBagli = mali['cihaz_bagli'] != false;
+              if (mali['fis'] != null) _fis = '${mali['fis']}';
+              _tutar ??= (mali['tutar_minor'] as num?)?.toInt();
+            });
+          }
+          final d = '${m['durum'] ?? ''}';
+          if (d == 'done') {
+            _kalan.clear();
+          } else if (d == 'failed' || d == 'expired') {
+            _bitir(MaliSonuc.red, m['hata']?.toString() ?? (d == 'expired' ? 'Mali cihaz işi almadı (Windows bağlantısı yok)' : 'Mali cihaz fişi basamadı'));
+            return;
+          }
+        } on ApiHata catch (_) {}
+        continue;
+      }
       for (final id in [..._kalan]) {
         if (_kapandi) return;
         try {
@@ -105,7 +143,8 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
           }
           _yontem ??= p['method_label']?.toString();
           final durum = '${p['status'] ?? ''}';
-          if (durum == 'succeeded') {
+          // Kart sırası: cihaza son ödemede gider → beklenecek bir şey yok.
+          if (durum == 'succeeded' || mali?['asama'] == 'sirada') {
             _kalan.remove(id);
           } else if (durum == 'failed' || durum == 'cancelled') {
             final pr = (m['provider_result'] is Map) ? m['provider_result'] as Map : const {};
@@ -122,9 +161,11 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
       _asama = 'tamam';
       _bitir(MaliSonuc.basarili, null);
       await Future<void>.delayed(const Duration(milliseconds: 1600));
-      if (mounted) Navigator.of(context).pop((sonuc: MaliSonuc.basarili, mesaj: null));
+      if (mounted) Navigator.of(context).pop((sonuc: MaliSonuc.basarili, mesaj: _fis));
     } else {
-      _bitir(MaliSonuc.gecikti, _gecikmeMetni);
+      _bitir(MaliSonuc.gecikti, _fisKipi
+          ? 'Mali cihaz 90 sn içinde yanıt vermedi. Fiş basıldıysa sistem bağlantı gelince adisyonu kendisi fişli işaretler; basılmadıysa iş 2 dakikada düşer ve yeniden basabilirsiniz.'
+          : _gecikmeMetni);
     }
   }
 
@@ -148,9 +189,9 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
     final kalanMs = _bitis.difference(DateTime.now()).inMilliseconds.clamp(0, _sure.inMilliseconds);
     final kalanSn = (kalanMs / 1000).ceil();
     final (renk, zemin, baslik) = switch (_sonuc) {
-      null => (Renk.marka, Renk.markaAcik, 'Mali cihazda ödeme bekleniyor'),
-      MaliSonuc.basarili => (Renk.basari, Renk.basariZemin, 'Ödeme başarılı'),
-      MaliSonuc.red => (Renk.hata, Renk.hataZemin, 'Ödeme alınamadı'),
+      null => (Renk.marka, Renk.markaAcik, _fisKipi ? 'Mali fiş basılıyor' : 'Mali cihazda ödeme bekleniyor'),
+      MaliSonuc.basarili => (Renk.basari, Renk.basariZemin, _fisKipi ? 'Mali fiş kesildi' : 'Ödeme başarılı'),
+      MaliSonuc.red => (Renk.hata, Renk.hataZemin, _fisKipi ? 'Fiş basılamadı' : 'Ödeme alınamadı'),
       MaliSonuc.gecikti => (Renk.uyari, Renk.uyariZemin, 'Mali cihaz yanıtı gecikti'),
     };
     final genis = MediaQuery.sizeOf(context).width;
@@ -247,7 +288,10 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
                       Container(decoration: BoxDecoration(color: zemin, shape: BoxShape.circle)),
                       if (_sonuc == null)
                         Positioned.fill(
-                          child: CustomPaint(painter: _Halka(oran: kalanMs / _sure.inMilliseconds, renk: renk)),
+                          child: AnimatedBuilder(
+                            animation: _geri,
+                            builder: (_, _) => CustomPaint(painter: _Halka(oran: 1 - _geri.value, renk: renk)),
+                          ),
                         ),
                       if (_sonuc == null)
                         Column(mainAxisSize: MainAxisSize.min, children: [
@@ -259,11 +303,22 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
                               child: CircularProgressIndicator(strokeWidth: 3.5, color: renk, value: .3),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text.rich(TextSpan(children: [
-                            TextSpan(text: '$kalanSn', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: renk)),
-                            TextSpan(text: ' sn', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: renk.withValues(alpha: .7))),
-                          ])),
+                          const SizedBox(height: 8),
+                          // Sabit genişlik + eşit genişlikli rakamlar: 90 → 9 geçişinde yazı kaymaz.
+                          SizedBox(
+                            width: 76,
+                            height: 30,
+                            child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                              SizedBox(
+                                width: 34,
+                                child: Text('$kalanSn',
+                                    textAlign: TextAlign.right,
+                                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: renk, height: 1, fontFeatures: const [FontFeature.tabularFigures()])),
+                              ),
+                              const SizedBox(width: 3),
+                              Text('sn', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: renk.withValues(alpha: .7), height: 1)),
+                            ]),
+                          ),
                         ])
                       else
                         TweenAnimationBuilder<double>(
@@ -289,6 +344,10 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
                     const SizedBox(height: 6),
                     Text(_tl(_tutar!),
                         style: TextStyle(fontSize: dar ? 32 : 40, fontWeight: FontWeight.w900, color: Renk.yazi, letterSpacing: -.5)),
+                  ],
+                  if (widget.altBaslik != null) ...[
+                    const SizedBox(height: 4),
+                    Text(widget.altBaslik!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.ikinci)),
                   ],
                   const SizedBox(height: 20),
                   Row(children: [
@@ -318,8 +377,8 @@ class _MaliBeklemeState extends State<_MaliBekleme> with SingleTickerProviderSta
                   Text(
                     switch (_sonuc) {
                       null => widget.aciklama,
-                      MaliSonuc.basarili => 'Mali fiş kesildi${_fis != null ? ' · $_fis' : ''}. Pencere kapanıyor…',
-                      MaliSonuc.red => '$_mesaj\nSatış iptal edildi, sepet duruyor.',
+                      MaliSonuc.basarili => '${_fisKipi ? 'Adisyon fişlendi' : 'Mali fiş kesildi'}${_fis != null ? ' · $_fis' : ''}. Pencere kapanıyor…',
+                      MaliSonuc.red => '$_mesaj\n${_fisKipi ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.' : 'Satış iptal edildi, sepet duruyor.'}',
                       MaliSonuc.gecikti => _mesaj ?? '',
                     },
                     textAlign: TextAlign.center,
