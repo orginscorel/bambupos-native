@@ -875,7 +875,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         if (oyunSecili || tamOdeme) {
           await _oyunEylem('bitir');
           if (!mounted) return;
-          if (!secimVar) _tutarYaz(_secili?.kalan ?? 0);
+          if (!secimVar) {
+            _tutarYaz(_secili?.kalan ?? 0);
+          } else {
+            _secimDegisti(); // oyun sabitlendi → seçili tutar nihai değerle yazılır
+          }
         }
       }
       if (_tutarMinor <= 0) {
@@ -1011,8 +1015,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   }
 
   /// OYUN ÜCRETİ satırı (web Cashier ile aynı): süre, açılış + saatlik, canlı tutar,
-  /// Durdur / Devam Et / Bitir. Adet/seçim yok (hizmet); tutar canlı ya da kalemde sabit.
+  /// Durdur / Devam Et / Bitir. Ürün gibi SEÇİLİP ayrı tahsil edilir (seçiliyken ödemede
+  /// süre önce bitirilir); tutar canlı ya da kalemde sabit.
   Widget _oyunKalemi(Kalem k) {
+    final secilebilir = _secilebilir(k) && !_duzelt;
+    final secili = secilebilir && _secim.adet(k.id) > 0;
     final o = _oyun;
     final canli = _oyunGoster;
     final bitti = o?['bitti'] == true || !canli;
@@ -1035,19 +1042,53 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             ),
           ),
         );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+    final Widget kutu = k.odendi
+        ? Tooltip(message: 'Ödendi', child: SizedBox(width: 32, child: Icon(Icons.check_circle_rounded, size: 22, color: Renk.basari)))
+        : secilebilir
+            ? SizedBox(
+                width: 32,
+                height: 40,
+                child: Center(
+                  child: Container(
+                    key: ValueKey('kasa-kutu-${k.id}'),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: secili ? Renk.marka : Renk.yuzey,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: secili ? Renk.marka : Renk.cizgiKoyu, width: 1.5),
+                    ),
+                    child: secili ? Icon(Icons.check_rounded, size: 16, color: Renk.durumUstu) : null,
+                  ),
+                ),
+              )
+            : const SizedBox(width: 4);
+    return Material(
+      color: secili ? Renk.markaAcik : Renk.markaAcik.withValues(alpha: .45),
+      child: InkWell(
+        onTap: secilebilir ? () => _kalemKutusu(k) : null,
+        child: Container(
+      padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
       decoration: BoxDecoration(
-        color: Renk.markaAcik.withValues(alpha: .45),
         border: Border.symmetric(horizontal: BorderSide(color: Renk.markaKenar)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          kutu,
+          const SizedBox(width: 6),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-                const Text('Oyun Ücreti', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Text(etiket, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .5, color: renk)),
+                Text('1× Oyun Ücreti',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: k.odendi ? Renk.soluk : null,
+                        decoration: k.odendi ? TextDecoration.lineThrough : null)),
+                if (k.odendi)
+                  Text('ÖDENDİ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.basari))
+                else
+                  Text(etiket, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .5, color: renk)),
               ]),
               if (o != null)
                 Text.rich(
@@ -1062,7 +1103,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           Text(para(canli ? _oyunCanli : k.tutar),
               style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
         ]),
-        if (!bitti && _odemeYetkisi) ...[
+        if (!bitti && !k.odendi && _odemeYetkisi) ...[
           const SizedBox(height: 8),
           Row(children: [
             if (!durdu)
@@ -1074,6 +1115,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           ]),
         ],
       ]),
+        ),
+      ),
     );
   }
 
@@ -1093,7 +1136,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// Satırın n adedinin tutarı (satır toplamından orantılı; tamamı = satır toplamı).
   static int _payTutari(Kalem k, int n) => k.payTutari(n);
 
-  int get _seciliToplam => _seciliKalemler.fold(0, (t, x) => t + _payTutari(x.kalem, x.adet));
+  // Oyun Ücreti seçiliyse tutarı CANLI değerdir (Bitir'de sabitlenir).
+  int get _seciliToplam => _seciliKalemler.fold(
+      0, (t, x) => t + (_oyunKalemiMi(x.kalem) && _oyunGoster ? _oyunCanli : _payTutari(x.kalem, x.adet)));
   int get _seciliAdet => _seciliKalemler.fold(0, (t, x) => t + x.adet);
 
   /// Seçim değişince tahsil tutarı canlı güncellenir — yalnız ödeme
