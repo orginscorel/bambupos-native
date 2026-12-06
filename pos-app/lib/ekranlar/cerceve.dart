@@ -75,8 +75,35 @@ IconData webSimge(String? ad) => switch (ad) {
   'package' => Icons.inventory_2_outlined,
   'list-checks' => Icons.checklist_rounded,
   'calendar-clock' => Icons.calendar_month_outlined,
+  // 2026-12-06: perakende / cihaz simgeleri (yuvarlağa düşüyordu).
+  'barcode' => Icons.barcode_reader,
+  'scale' => Icons.scale_outlined,
+  'chart' => Icons.bar_chart_rounded,
+  'store' => Icons.storefront_outlined,
+  // Eski şerit SVG adları (PosSerit `ikon`).
+  'odeme' => Icons.point_of_sale_rounded,
+  'adisyon' => Icons.content_paste_rounded,
+  'masa' => Icons.table_restaurant_outlined,
+  'mutfak' => Icons.soup_kitchen_outlined,
+  'bar' => Icons.local_bar_outlined,
+  'gorev' => Icons.checklist_rounded,
+  'gider' => Icons.receipt_long_outlined,
+  'cari' => Icons.account_balance_wallet_outlined,
+  'teslimat' => Icons.local_shipping_outlined,
+  'vardiya' => Icons.calendar_month_outlined,
+  'ozet' => Icons.dashboard_outlined,
+  'satilan' => Icons.bar_chart_rounded,
+  'stokdurum' => Icons.inventory_2_outlined,
+  'rapor-gun' || 'rapor-z' => Icons.summarize_outlined,
+  'cihaz' => Icons.devices_other_outlined,
   _ => Icons.circle_outlined,
 };
+
+/// webSimge, ama tanınmayan adda verilen yedek simge (yuvarlak yerine).
+IconData webSimgeVeya(String? ad, IconData yedek) {
+  final s = webSimge(ad);
+  return s == Icons.circle_outlined ? yedek : s;
+}
 
 /// Kısayol simge rengi (pos-kabuk.css `.k[data-renk]`).
 Color seritRengi(String? r) => switch (r) {

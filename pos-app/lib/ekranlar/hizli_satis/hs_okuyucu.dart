@@ -121,7 +121,7 @@ class _OkuyucuState extends State<_Okuyucu> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(12), border: Border.all(color: kenar)),
           child: Row(children: [
-            Icon(Icons.qr_code_scanner_rounded, size: 28, color: renk),
+            Icon(Icons.barcode_reader, size: 28, color: renk),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

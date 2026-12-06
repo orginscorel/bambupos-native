@@ -45,7 +45,7 @@ enum PosEkrani {
   tezgah('tezgah', 'Tezgâh', 'Kafe tezgâhı', Icons.storefront_outlined, '/panel/tezgah', izin: null),
   /// HIZLI SATIŞ (2026-11-29): market / manav / bakkal — yalnız işletme
   /// türünün akışı hizli_satis ise.
-  hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.point_of_sale_rounded, '/panel/hizli-satis', izin: null),
+  hizliSatis('hizli-satis', 'Hızlı Satış', 'Hızlı satış', Icons.barcode_reader, '/panel/hizli-satis', izin: null),
   siparis('orders', 'Siparişler', 'Sipariş girişi ekranı', Icons.content_paste_rounded, '/panel/siparisler', izin: 'orders.view'),
   gecmis('orders-gecmis', 'Önceki adisyonlar', 'Önceki adisyonlar', Icons.history_rounded, '/panel/siparisler/gecmis', izin: 'orders.view'),
   /// MARKET (2026-12-05, web usePanelNav SKT_NAV / MANAV_NAV / STOK_NAV): yalnız hızlı satış
@@ -212,7 +212,9 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     kisayollar.add(SeritKisayol(
       ad: '${k['ad'] ?? ekranAdi(o, hedef)}',
       kisa: '${k['kisa'] ?? k['ad'] ?? ekranAdi(o, hedef)}',
-      ikon: k['ikon'] is String ? webSimge(k['ikon'] as String) : hedef.ikon,
+      // Web şeridi `panelIkon` (AppIcon adı) çizer; `ikon` eski şerit SVG adıdır (odeme, adisyon…).
+      // Tanınmayan ad yuvarlağa düşmesin: önce panelIkon, sonra ikon, en son ekranın kendi simgesi.
+      ikon: webSimgeVeya((k['panelIkon'] ?? k['ikon']) as String?, hedef.ikon),
       renk: k['renk'] as String?,
       secili: hedef == secili,
       bas: () => git(hedef),
