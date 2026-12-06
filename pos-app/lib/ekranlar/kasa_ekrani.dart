@@ -16,6 +16,7 @@ import 'adet_kartlari.dart';
 import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
+import 'fissiz_satislar.dart';
 import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
@@ -2015,7 +2016,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       focusNode: _odak,
       autofocus: true,
       onKeyEvent: _klavye,
-      child: ColoredBox(color: Renk.yuzey, child: govde),
+      child: ColoredBox(
+        color: Renk.yuzey,
+        // Mali fişi kesilmemiş satışlar (kopukluk sonrası) — yalnız seçim kipinde köşede.
+        child: tahsilat ? govde : Stack(children: [Positioned.fill(child: govde), const Positioned(left: 16, bottom: 16, child: FissizCip())]),
+      ),
     );
   }
 
