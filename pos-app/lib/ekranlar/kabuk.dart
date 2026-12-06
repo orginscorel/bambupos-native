@@ -379,11 +379,15 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
         if (kisim.isNotEmpty) ('KDV kısımları', kisim),
         if (c['sdk'] != null) ('SDK', '${c['sdk']}'),
         if (yerelVar) ('Bu bilgisayar', yerel.durum),
+        if (md.yenilemeSonucu != null) ('Bağlantı yenileme', md.yenilemeSonucu!),
         if ((md.veri['son_red'] ?? s['son_hata'] ?? c['son_hata']) case final h? when '$h'.isNotEmpty) ('Son hata', '$h'),
       ],
-      eylem: yerelVar
-          ? (ad: 'Cihazı eşleştir', bas: () => unawaited(yerel.eslestir()), kapat: false)
-          : (ad: 'Durumu yenile', bas: () => unawaited(md.yenile()), kapat: false),
+      // Bağlı değil ama Windows (Connect) canlı → "Bağlantıyı yenile": cihazı yeniden başlatmadan SDK sıfırlanır.
+      eylem: md.gonderim && !hazir && md.connectCanli
+          ? (ad: md.yenileniyor ? 'Yenileniyor…' : 'Bağlantıyı yenile', bas: () => unawaited(md.baglantiyiYenile()), kapat: false)
+          : yerelVar
+              ? (ad: 'Cihazı eşleştir', bas: () => unawaited(yerel.eslestir()), kapat: false)
+              : (ad: 'Durumu yenile', bas: () => unawaited(md.yenile()), kapat: false),
     );
   }
 
