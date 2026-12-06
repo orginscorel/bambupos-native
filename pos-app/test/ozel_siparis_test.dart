@@ -18,6 +18,7 @@ import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/ozel_siparis/os_api.dart';
 import 'package:bambumpos_pos/ekranlar/ozel_siparis/os_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/ozel_siparis/os_form.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -160,6 +161,20 @@ Future<void> _bekle(WidgetTester t) async {
   }
 }
 
+Future<void> _dokun(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f);
+  await t.pump();
+  await t.tap(f);
+  await t.pump();
+}
+
+Future<void> _yazGir(WidgetTester t, Finder f, String metin) async {
+  await t.ensureVisible(f);
+  await t.pump();
+  await t.enterText(f, metin);
+  await t.pump();
+}
+
 void main() {
   setUpAll(_fontlar);
 
@@ -280,13 +295,130 @@ void main() {
       await t.tap(find.textContaining('Yeni').first);
       await _bekle(t);
       await _yaz(t, '21-ozel-form-$ad');
-      await t.ensureVisible(find.text('Siparişi kaydet'));
-      await t.tap(find.text('Siparişi kaydet'));
+      await t.ensureVisible(find.text('Siparişi al'));
+      await t.tap(find.text('Siparişi al'));
       await _bekle(t);
       expect(find.text('Müşteri adını yazın.'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }
+
+  // FORM v2: geniş pencerede iki sütun ve KAYDIRMASIZ (dikey Scrollable maxScrollExtent == 0).
+  Finder dikeyKaydirma() => find.descendant(of: find.byKey(const ValueKey('os-form-kaydir')), matching: find.byType(Scrollable)).first;
+  for (final (ad, boyut, sigmali) in [('1366x768', Size(1366, 768), true), ('1280x720', Size(1280, 720), true), ('telefon', Size(400, 860), false)]) {
+    testWidgets('özel sipariş formu v2 $ad', (t) async {
+      t.view.physicalSize = boyut;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final (d, sunucu) = await _durum({
+        '/api/v1/ozel-siparisler': jsonEncode({'siparis': _siparisler[1]}),
+      });
+      OsFormSonuc? sonuc;
+      await t.pumpWidget(_uygulama(
+        d,
+        Builder(
+          builder: (c) => Center(
+            child: FilledButton(
+              onPressed: () async => sonuc = await osFormPenceresi(c, api: OsApi(d.api), kaporaAlani: true),
+              child: const Text('Aç'),
+            ),
+          ),
+        ),
+      ));
+      await _dokun(t, find.text('Aç'));
+      await _bekle(t);
+      // Varsayılan: yarın 16:00, özet alt çubukta.
+      expect(find.textContaining('Yarın, '), findsOneWidget);
+      expect(find.textContaining('· 16:00'), findsOneWidget);
+      expect(find.text('Başka gün'), findsOneWidget);
+      expect(find.text('Siparişi al'), findsOneWidget);
+
+      // Saat 14 → 14:00 (dakika korunur), sonra :30 → 14:30.
+      await _dokun(t, find.byKey(const ValueKey('os-saat-14')));
+      await t.pump();
+      expect(find.textContaining('· 14:00'), findsOneWidget);
+      await _dokun(t, find.text(':30'));
+      await t.pump();
+      expect(find.textContaining('· 14:30'), findsOneWidget);
+      await _dokun(t, find.byKey(const ValueKey('os-saat-11')));
+      await t.pump();
+      expect(find.textContaining('· 11:30'), findsOneWidget);
+      // Bugün seçimi.
+      await _dokun(t, find.text('Bugün'));
+      await t.pump();
+      expect(find.textContaining('Bugün, '), findsOneWidget);
+
+      // Alanlar: ad, hazır ürün çipi, kişi, tutar, kapora; adrese teslim.
+      await _yazGir(t, find.widgetWithText(TextField, 'Ad soyad'), 'Elif Kaya');
+      await _dokun(t, find.text('Çikolatalı yaş pasta'));
+      await _dokun(t, find.byKey(const ValueKey('os-kisi-12')));
+      await _yazGir(t, find.widgetWithText(TextField, '0,00'), '1.200');
+      await _yazGir(t, find.widgetWithText(TextField, 'alınmadı'), '300');
+      await _dokun(t, find.text('Adrese teslim'));
+      await t.pump();
+      await _yazGir(t, find.widgetWithText(TextField, 'Teslim adresi (mahalle, sokak, no, daire)'), 'Cumhuriyet Mah. No 4');
+      await t.pump();
+      expect(find.textContaining('kapora sepete eklenir'), findsOneWidget);
+      expect(t.takeException(), isNull);
+
+      final kaydir = t.state<ScrollableState>(dikeyKaydirma()).position;
+      if (sigmali) {
+        // İki sütun: telefon alanı ile ürün alanı aynı satır hizasında değil, yan yana sütunlarda.
+        expect(t.getTopLeft(find.textContaining('Ne hazırlanacak', findRichText: true)).dx, greaterThan(t.getTopLeft(find.textContaining('Teslim günü', findRichText: true)).dx + 300));
+        expect(kaydir.maxScrollExtent, 0, reason: '$ad: form kaydırmasız sığmalı');
+      }
+      await _bekle(t);
+      await _yaz(t, '30-ozel-form-v2-$ad');
+
+      final dugme = find.text('Siparişi al');
+      await t.ensureVisible(dugme);
+      await t.tap(dugme);
+      await _bekle(t);
+      final istek = sunucu.istekler.lastWhere((i) => i.$2 == '/api/v1/ozel-siparisler');
+      final g = istek.$3 as Map;
+      expect(g['musteri_ad'], 'Elif Kaya');
+      expect(g['urun'], 'Çikolatalı yaş pasta');
+      expect(g['kisi_sayisi'], 12);
+      expect(g['teslim_saat'], '11:30');
+      expect(g['teslim_tarih'], osTarihYaz(DateTime.now()));
+      expect(g['teslim_sekli'], 'adres');
+      expect(g['adres'], 'Cumhuriyet Mah. No 4');
+      expect(g['tutar_minor'], 120000);
+      expect(sonuc?.kapora, 30000);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('özel sipariş formu v2: düzenleme + ileri gün 1366x768', (t) async {
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (d, _) = await _durum({});
+    final ileri = DateTime.now().add(const Duration(days: 20));
+    final s = OzelSiparis({
+      ..._siparisler[1],
+      'teslim_tarih': osTarihYaz(ileri),
+      'teslim_saat': '10:15',
+      'odenen_minor': 50000,
+      'teslim_sekli': 'adres',
+      'adres': 'Atatürk Cad. 12',
+    });
+    await t.pumpWidget(_uygulama(
+      d,
+      Builder(builder: (c) => Center(child: FilledButton(onPressed: () => osFormPenceresi(c, api: OsApi(d.api), siparis: s), child: const Text('Aç')))),
+    ));
+    await t.tap(find.text('Aç'));
+    await _bekle(t);
+    final dd = '${ileri.day.toString().padLeft(2, '0')}.${ileri.month.toString().padLeft(2, '0')}';
+    expect(find.text(dd), findsOneWidget); // "Başka gün" hücresi seçili, tarih yazar
+    expect(find.text('Başka gün'), findsNothing);
+    expect(find.text('Alınan ödeme'), findsOneWidget);
+    expect(find.text('Kaydet'), findsOneWidget);
+    expect(find.textContaining('· 10:15'), findsOneWidget);
+    expect(t.state<ScrollableState>(dikeyKaydirma()).position.maxScrollExtent, 0);
+    expect(t.takeException(), isNull);
+    await _yaz(t, '31-ozel-form-v2-duzenle');
+  });
 
   for (final (ad, boyut) in [('genis', Size(1366, 800)), ('telefon', Size(400, 860))]) {
     testWidgets('hızlı satış: özel sipariş paneli + +18 rozeti $ad', (t) async {

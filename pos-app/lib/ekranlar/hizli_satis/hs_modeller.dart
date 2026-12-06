@@ -159,6 +159,22 @@ class HsUrun {
 
   /// "+18" rozetinin ipucu.
   String get yas18Ipucu => tutun && alkol ? 'Tütün ürünü · Alkollü içecek' : (tutun ? 'Tütün ürünü' : 'Alkollü içecek');
+  /// Börekçi: porsiyon / tabak fiyatı (yalnız tartılı üründe ve türde açıksa dolu; 0 = yok).
+  int? get porsiyonMinor {
+    final v = hsIn(ham['porsiyon_minor']);
+    return v != null && v > 0 ? v : null;
+  }
+
+  /// Bir porsiyonun gramı (sunucu varsayılanı 250); alan yoksa null.
+  int? get porsiyonGram {
+    final v = hsIn(ham['porsiyon_gram']);
+    return v != null && v > 0 ? v : null;
+  }
+
+  /// Porsiyonla da satılabilir mi (tartılı + porsiyon fiyatı var). Türün açık
+  /// olduğu ayrıca [HsAyarlar.porsiyonlu] ile denetlenir.
+  bool get porsiyonVar => tartili && porsiyonMinor != null;
+
   List<HsEkBarkod> get ekBarkodlar => [
         for (final b in hsL(ham['ek_barkodlar'])) (barkod: '${b['barkod'] ?? ''}', carpan: math.max(1, hsI(b['carpan'], 1)), etiket: _bos(b['etiket'])),
       ];
@@ -205,7 +221,7 @@ String hsSktYazi(HsSkt x) => x.gun < 0 ? 'SKT geçti' : (x.gun == 0 ? 'SKT bugü
 /* ───────── sepet satırı ───────── */
 
 class HsSatir {
-  HsSatir({required this.uid, required this.urun, this.qty = 1, this.gram, this.birimMinor, this.cesitli, this.dara, this.tutarMinor, this.ozel});
+  HsSatir({required this.uid, required this.urun, this.qty = 1, this.gram, this.birimMinor, this.cesitli, this.dara, this.tutarMinor, this.ozel, this.porsiyon = false});
   final String uid;
   HsUrun urun;
   int qty;
@@ -227,9 +243,28 @@ class HsSatir {
   /// (tur: 'kapora' | 'kalan'). Satır silinir / sepet temizlenirse bağ da gider.
   ({int id, String tur})? ozel;
 
+  /// Börekçi porsiyon satırı: [qty] = porsiyon adedi (1..[hsEnCokPorsiyon]), birim
+  /// fiyat porsiyon fiyatı; sunucuya `{qty: 1, porsiyon: N}` gider (gram gönderilmez).
+  bool porsiyon;
+
+  /// Porsiyon satırında porsiyon adedi; değilse null.
+  int? get porsiyonAdedi => porsiyon ? qty : null;
+
+  /// Porsiyon satırında toplam gram (porsiyon gramı × adet; gram yoksa 250).
+  int get porsiyonToplamGram => porsiyon ? (urun.porsiyonGram ?? 250) * qty : 0;
+
+  /// "2 porsiyon (500 g)" — sepet, müşteri ekranı.
+  String? get porsiyonYazi => porsiyon ? '$qty porsiyon (${hsGramKisa(porsiyonToplamGram)})' : null;
+
+  /// Sepette görünen ad: "Su Böreği · 2 porsiyon (500 g)".
+  String get gorunenAd => porsiyon ? '$ad · $porsiyonYazi' : ad;
+
+  /// Ürünün liste birim fiyatı (porsiyonda porsiyon fiyatı).
+  int get listeFiyat => porsiyon ? (urun.porsiyonMinor ?? 0) : urun.fiyat;
+
   bool get tartili => gram != null;
   String get ad => (cesitli?.ad.isNotEmpty ?? false) ? cesitli!.ad : urun.ad;
-  int get birimFiyat => birimMinor ?? urun.fiyat;
+  int get birimFiyat => birimMinor ?? listeFiyat;
   bool get ozelFiyat => birimMinor != null && cesitli == null;
 
   /// Web satirTutar.
@@ -240,7 +275,9 @@ class HsSatir {
 
   /// Web zararMi: birim fiyat (tartılıda kg fiyatı) alış maliyetinin altında / eşit.
   bool get zararina {
-    final a = urun.maliyet ?? urun.alis ?? 0;
+    final kg = urun.maliyet ?? urun.alis ?? 0;
+    // Porsiyonda maliyet kilo başına: bir porsiyonun maliyetine çevrilir.
+    final a = porsiyon ? (kg * (urun.porsiyonGram ?? 250) / 1000).round() : kg;
     return cesitli == null && a > 0 && birimFiyat <= a;
   }
 
@@ -248,6 +285,10 @@ class HsSatir {
   Map<String, dynamic> tamamlaJson() {
     if (cesitli != null) {
       return {'product_id': null, 'cesitli': {'ad': cesitli!.ad, 'kdv': cesitli!.kdv}, 'qty': qty, 'birim_minor': birimMinor ?? urun.fiyat};
+    }
+    if (porsiyon) {
+      // birim_minor = porsiyon başı fiyat (yalnız kasada değiştirildiyse).
+      return {'product_id': urun.id, 'qty': 1, 'porsiyon': qty, 'birim_minor': birimMinor};
     }
     return {
       'product_id': urun.id,
@@ -272,6 +313,7 @@ class HsSatir {
         'cesitli': cesitli == null ? null : {'ad': cesitli!.ad, 'kdv': cesitli!.kdv},
         'dara': dara?.json(), 'tutar_minor': tutarMinor,
         'ozel': ozel == null ? null : {'id': ozel!.id, 'tur': ozel!.tur},
+        if (porsiyon) 'porsiyon': true,
       };
 
   static HsSatir jsondan(Map<String, dynamic> j) {
@@ -287,9 +329,14 @@ class HsSatir {
       dara: j['dara'] is Map ? HsDara.jsondan(hsJ(j['dara'])) : null,
       tutarMinor: hsIn(j['tutar_minor']),
       ozel: oz == null || hsI(oz['id']) <= 0 ? null : (id: hsI(oz['id']), tur: oz['tur'] == 'kalan' ? 'kalan' : 'kapora'),
+      // Eski kayıtlarda alan yok → adetli/tartılı satır.
+      porsiyon: j['porsiyon'] == true && j['gram'] == null && j['cesitli'] == null,
     );
   }
 }
+
+/// Porsiyon satırında en çok porsiyon (sunucu sınırı 1..99).
+const hsEnCokPorsiyon = 99;
 
 class HsSepet {
   HsSepet(this.id, {this.ad = 'Sepet'});
@@ -368,7 +415,13 @@ class HsAyarlar {
           if (x == 'tutun' || x == 'alkol') '$x',
       ];
 
-  bool get yuzGramGoster => isletmeTuru == 'kuruyemisci' || isletmeTuru == 'tatlici';
+  bool get yuzGramGoster => isletmeTuru == 'kuruyemisci' || isletmeTuru == 'tatlici' || isletmeTuru == 'borekci';
+
+  /// Börekçi: tartılı ürünler porsiyon / tabak olarak da satılır.
+  bool get porsiyon => ham['porsiyon'] == true;
+
+  /// Bu ürüne dokununca "Kilo / Porsiyon" seçimi sorulur mu.
+  bool porsiyonlu(HsUrun u) => porsiyon && u.porsiyonVar;
 }
 
 /* ───────── terazi etiket barkodu (etiket.ts + sunucu barkod()) ───────── */

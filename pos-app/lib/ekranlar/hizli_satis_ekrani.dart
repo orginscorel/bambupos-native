@@ -23,6 +23,7 @@ import 'mali_bekleme.dart';
 import 'hizli_satis/hs_onay.dart';
 import 'hizli_satis/hs_ortak.dart';
 import 'hizli_satis/hs_pencereler.dart';
+import 'hizli_satis/hs_porsiyon.dart';
 import 'hizli_satis/hs_tarti.dart';
 import 'hizli_satis/hs_terazi.dart';
 import 'hizli_satis/hs_terazi_penceresi.dart';
@@ -375,7 +376,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     }
     final l = _aktif.satirlar;
     if (gram == null) {
-      final var_ = l.where((s) => s.urun.id == u.id && s.gram == null && s.birimMinor == null && s.cesitli == null).firstOrNull;
+      final var_ = l.where((s) => s.urun.id == u.id && s.gram == null && s.birimMinor == null && s.cesitli == null && !s.porsiyon).firstOrNull;
       if (var_ != null) {
         _degis(() {
           var_.qty = math.min(999, var_.qty + adet);
@@ -597,7 +598,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         if (n <= 0) {
           _aktif.satirlar.remove(s);
         } else {
-          s.qty = math.min(999, n);
+          s.qty = math.min(s.porsiyon ? hsEnCokPorsiyon : 999, n);
           _vurgula(s.uid);
         }
       });
@@ -762,7 +763,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             adet: x.gram != null ? 1 : x.qty,
             birim: x.gram != null ? x.tutar : x.birimFiyat,
             tutar: x.tutar,
-            not: x.gram != null ? hsKg(x.gram!) : null,
+            not: x.gram != null ? hsKg(x.gram!) : x.porsiyonYazi,
           ),
       ],
       indirim: _kampanyaMinor + _indirimMinor,
@@ -851,7 +852,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   Future<void> _urunFormu(HsUrun? u, {String barkod = ''}) async {
     if (u == null && !_ayar.urunEkle) return;
     if (u != null && !_ayar.urunDuzenle) return;
-    final r = await hsUrunFormu(context, api: _hs, urun: u, barkod: barkod, reyonlar: _reyonlar, varsayilanKat: _kat is int ? _kat as int : null, fiyatYetki: _ayar.fiyatYetki, isaretler: _urunIsaretleri);
+    final r = await hsUrunFormu(context, api: _hs, urun: u, barkod: barkod, reyonlar: _reyonlar, varsayilanKat: _kat is int ? _kat as int : null, fiyatYetki: _ayar.fiyatYetki, isaretler: _urunIsaretleri, porsiyon: _ayar.porsiyon);
     if (r == null || !mounted) {
       _odakla();
       return;
@@ -879,7 +880,47 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       _ara.clear();
       setState(() {});
     }
+    // Börekçi: porsiyonlu üründe önce "Kilo ile / Porsiyon" sorulur (barkod/terazi
+    // etiketiyle gelen satış eskisi gibi doğrudan kilo — _ekle yolu).
+    if (_ayar.porsiyonlu(u) && u.satista && !_fiyatSor) {
+      _porsiyonSor(u, adet: c.n);
+      return;
+    }
     _ekle(u, adet: c.n);
+  }
+
+  Future<void> _porsiyonSor(HsUrun u, {int adet = 1}) async {
+    final r = await hsPorsiyonPenceresi(context, urun: u, adet: adet);
+    if (r == null || !mounted) {
+      _odakla();
+      return;
+    }
+    if (r.kilo) {
+      await _tartiAc(u);
+    } else {
+      _porsiyonEkle(u, r.adet);
+    }
+  }
+
+  /// Porsiyon satırı: aynı ürünün (fiyatı değişmemiş) porsiyon satırı varsa adet artar.
+  void _porsiyonEkle(HsUrun u, int adet) {
+    final l = _aktif.satirlar;
+    final var_ = l.where((s) => s.porsiyon && s.urun.id == u.id && s.birimMinor == null).firstOrNull;
+    if (var_ != null) {
+      _degis(() {
+        var_.qty = math.min(hsEnCokPorsiyon, var_.qty + adet);
+        _vurgula(var_.uid);
+      });
+    } else {
+      final s = HsSatir(uid: _uid(), urun: u, qty: adet.clamp(1, hsEnCokPorsiyon), porsiyon: true);
+      _degis(() {
+        l.add(s);
+        _vurgula(s.uid);
+      });
+      _zararUyar(s);
+    }
+    hsBip(true);
+    _odakla();
   }
 
   /* ───────── ödeme ───────── */
@@ -1734,7 +1775,8 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     );
     Widget gorsel = u.gorsel != null ? hsGorselCiz(u.gorsel!, yedek: harf) : harf;
     if (soluk && (u.gorsel != null || bitti)) gorsel = ColorFiltered(colorFilter: _griFiltre, child: gorsel);
-    final yg = _ayar.yuzGramGoster && u.tartili && u.fiyat > 0 ? '100 g ${para(hsYuzGramFiyat(u.fiyat))}' : null;
+    final porsiyonlu = _ayar.porsiyonlu(u);
+    final yg = _ayar.yuzGramGoster && !porsiyonlu && u.tartili && u.fiyat > 0 ? '100 g ${para(hsYuzGramFiyat(u.fiyat))}' : null;
     final kose = BorderRadius.circular(14);
     return Opacity(
       opacity: soluk ? .55 : 1,
@@ -1826,6 +1868,10 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                     const SizedBox(height: 1),
                     Text(yg, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, height: 1.2, color: Color(0xFF64748B))),
                   ],
+                  if (porsiyonlu) ...[
+                    const SizedBox(height: 2),
+                    _porsiyonFiyatSatiri(u.porsiyonMinor!, buyuk: buyuk, soluk: bitti),
+                  ],
                 ]),
               ),
             ),
@@ -1834,6 +1880,22 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       ),
     );
   }
+
+  /// Börekçi kartı: kg fiyatının altında "Porsiyon ₺110" (sığmazsa kısalır).
+  Widget _porsiyonFiyatSatiri(int fiyat, {bool buyuk = false, bool soluk = false}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(color: soluk ? Renk.ic : Renk.uyariZemin, borderRadius: BorderRadius.circular(6)),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: 'Porsiyon ', style: TextStyle(fontSize: buyuk ? 11.5 : 11, fontWeight: FontWeight.w600, color: Renk.ikinci)),
+            TextSpan(text: para(fiyat), style: TextStyle(fontSize: buyuk ? 13 : 12.5, fontWeight: FontWeight.w800, color: soluk ? Renk.ikinci : Renk.uyari)),
+          ]),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(height: 1.3, fontFeatures: [FontFeature.tabularFigures()]),
+        ),
+      );
 
   /// Küçük kırmızı "+18" rozeti (tütün / alkol).
   Widget _yas18Rozet(String ipucu, {bool kucuk = false}) => Tooltip(
@@ -1863,7 +1925,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Flexible(child: Text(x.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.yazi))),
+              Flexible(child: Text(x.gorunenAd, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.yazi))),
               if (x.cesitli == null && x.urun.yas18) ...[const SizedBox(width: 6), _yas18Rozet(x.urun.yas18Ipucu, kucuk: true)],
               if (x.zararina) ...[
                 const SizedBox(width: 6),
@@ -1914,6 +1976,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               ] else ...[
                 _adetKutusu(x),
                 if (x.cesitli == null) _fiyatKutusu(x) else Text('× ${para(x.birimFiyat)}', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+                if (x.porsiyon && MediaQuery.sizeOf(context).width >= 640) Text('/ porsiyon', style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
               ],
             ]),
           ]),
@@ -1961,7 +2024,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             barkod: (k) => _barkodCoz(k).then((_) => _odakla()),
             bitti: (v) {
               final n = int.tryParse(v.trim());
-              if (n != null && n > 0) _degis(() => x.qty = math.min(999, n));
+              if (n != null && n > 0) _degis(() => x.qty = math.min(x.porsiyon ? hsEnCokPorsiyon : 999, n));
               _odakla();
             },
           ),
@@ -1993,7 +2056,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               bitti: (v) {
                 final m = hsKurusOku(v);
                 if (m != null && m >= 0 && m != x.birimFiyat) {
-                  _degis(() => x.birimMinor = m == x.urun.fiyat && x.gram == null ? null : m);
+                  _degis(() => x.birimMinor = m == x.listeFiyat && x.gram == null ? null : m);
                   _zararUyar(x);
                 }
                 _odakla();
