@@ -381,6 +381,26 @@ void main() {
     });
   }
 
+  testWidgets('kategoriler solda kalıcı (geniş): seçim paneli kapatmaz', (t) async {
+    t.view.physicalSize = const Size(1366, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (d, _) = await _durum({
+      '/api/v1/hizli-satis/ayarlar': jsonEncode(_ayarHam()),
+      '/api/v1/hizli-satis/katalog': jsonEncode(_katalog),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const HizliSatisEkrani()));
+    await _bekle(t);
+    expect(find.text('Tümü'), findsWidgets);
+    await _dokun(t, find.text('Börekler').first);
+    // Panel açık kalır: "Tümü" satırı ve "Gizle" düğmesi hâlâ görünür.
+    expect(find.text('Tümü'), findsWidgets);
+    expect(find.text('Gizle'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await _yaz(t, '44-kategoriler-solda-genis');
+  });
+
   testWidgets('porsiyon penceresi: klavye ve sınırlar (telefon)', (t) async {
     t.view.physicalSize = const Size(400, 860);
     t.view.devicePixelRatio = 1;
