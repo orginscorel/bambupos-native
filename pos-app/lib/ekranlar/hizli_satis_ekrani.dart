@@ -88,8 +88,12 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   bool _fiyatSor = false;
   bool _duzenle = false;
 
-  /// Web katPanel: sol kategori paneli açık mı (kategori seçilince kapanır).
+  /// Sol kategori paneli açık mı. Tablet/masaüstünde KALICI (kategori seçilince ve
+  /// aramada kapanmaz, "Gizle" ile elle kapanır); telefonda seçimde kapanır (dar ekran).
   bool _katPanel = true;
+
+  /// Son çizimde telefon genişliği mi (< 640 px).
+  bool _telefon = false;
 
   Map<String, dynamic>? _kampanya;
   String _kampanyaImza = '';
@@ -1129,7 +1133,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     setState(() {
       _kat = k;
       _ara.clear();
-      _katPanel = false;
+      if (_telefon) _katPanel = false;
     });
     _odakla();
   }
@@ -1294,7 +1298,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         autofocus: true,
         textInputAction: TextInputAction.done,
         onChanged: (v) => setState(() {
-          if (RegExp('[A-Za-zÇĞİÖŞÜçğıöşü]').hasMatch(v)) _katPanel = false;
+          if (_telefon && RegExp('[A-Za-zÇĞİÖŞÜçğıöşü]').hasMatch(v)) _katPanel = false;
         }),
         onSubmitted: (_) => _araEnter(),
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Renk.yazi),
@@ -1618,6 +1622,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     final w = MediaQuery.sizeOf(context).width;
     final genis = w >= 1024;
     final telefon = w < 640;
+    _telefon = telefon;
     final gorunen = _gorunen;
     final p = w >= 640 ? 16.0 : 12.0;
 
