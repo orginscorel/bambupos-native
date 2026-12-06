@@ -73,6 +73,8 @@ namespace BamBumPos.Connect
             var govde = new Dictionary<string, object> {
                 { "terminals", new object[] { terminal } },
                 { "sections", Durum.O.Oku(x => x.Kisimlar.ToArray()) },
+                // Teslim kaybı kurtarma: sunucu, aldı sanıp defterde olmayan işi yeniden kuyruğa alır.
+                { "defter_isleri", _defter.SonIdler(200) },
             };
             var y = _sunucu.Heartbeat(govde);
             if (!y.Basarili)

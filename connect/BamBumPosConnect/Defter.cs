@@ -118,6 +118,12 @@ namespace BamBumPos.Connect
             lock (_k) return _kayitlar.Where(x => durumlar.Contains(x.Durum)).ToList();
         }
 
+        /// <summary>Son N iş kimliği — heartbeat'le bildirilir; sunucu teslimi kaybolmuş işi yeniden kuyruğa alır.</summary>
+        public long[] SonIdler(int n)
+        {
+            lock (_k) return _kayitlar.Select(x => x.Id).Where(x => x > 0).Distinct().OrderByDescending(x => x).Take(n).ToArray();
+        }
+
         public List<DefterKaydi> AckBekleyenler()
         {
             lock (_k) return _kayitlar.Where(x => !x.AckGonderildi && x.AckGovdesi != null && x.Durum != "kapandi").ToList();

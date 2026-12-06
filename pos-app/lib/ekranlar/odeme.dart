@@ -112,14 +112,7 @@ class _OdemeState extends State<_Odeme> {
   Future<Adisyon?> _maliPencere(int paymentId) async {
     final api = context.api;
     final r = await maliBeklemeAc(context, odemeIdleri: [paymentId],
-        aciklama: _yontem == 'cash' ? 'Mali fiş cihazda basılıyor.' : 'Kartı POS cihazına okutun.',
-        yokla: (id) async {
-      final q = (await api.post('/api/v1/payments/$id/query') as Map).cast<String, dynamic>();
-      return (
-        durum: '${((q['payment'] as Map?) ?? const {})['status'] ?? ''}',
-        mesaj: ((q['provider_result'] as Map?) ?? const {})['message']?.toString(),
-      );
-    });
+        aciklama: _yontem == 'cash' ? 'Mali fiş cihazda basılıyor.' : 'Kartı POS cihazına okutun; gerekirse cihazda onaylayın.');
     if (r.sonuc == MaliSonuc.basarili) {
       try {
         final o = await api.get('/api/v1/orders/${widget.adisyon.id}');

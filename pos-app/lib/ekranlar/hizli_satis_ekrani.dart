@@ -884,10 +884,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   /// Mali cihaz bekleme penceresi (bekleniyor → başarılı / hata); red/iptalde satış iptal, sepet kalır.
   Future<bool> _maliBekle(int siparisId, List<int> idler) async {
-    final r = await maliBeklemeAc(context, odemeIdleri: idler, yokla: (id) async {
-      final q = await _hs.odemeSorgu(id);
-      return (durum: q.durum, mesaj: q.mesaj);
-    });
+    final r = await maliBeklemeAc(context, odemeIdleri: idler);
     if (r.sonuc == MaliSonuc.red) {
       try {
         await _hs.maliIptal(siparisId);

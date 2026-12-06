@@ -16,6 +16,7 @@ import 'adet_kartlari.dart';
 import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
+import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
@@ -918,6 +919,17 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       if (durum == 'succeeded') {
         final ust = tamSayi(p['change_minor']);
         context.bildir2('Ödeme alındı', '${p['method_label'] ?? yontemAdi(_yontem)} — ${para(tamSayi(p['amount_minor']))}${ust > 0 ? ' · Para üstü ${para(ust)}' : ''}');
+      } else if (durum == 'pending' && p['provider'] == 'inpos_gmp3') {
+        // MALİ CİHAZ: gelişmiş bekleme penceresi (web kasa ile aynı); sonuç gelince pencere kapanır.
+        final sonuc = await maliBeklemeAc(context,
+            odemeIdleri: [tamSayi(p['id'])],
+            tutarMinor: tamSayi(p['amount_minor']),
+            yontem: p['method_label']?.toString(),
+            aciklama: _yontem == 'cash' ? 'Mali fiş cihazda basılıyor.' : 'Kartı POS cihazına okutun; gerekirse cihazda onaylayın.');
+        if (!mounted) return;
+        if (sonuc.sonuc == MaliSonuc.basarili) {
+          context.bildir2('Ödeme alındı', 'Mali fiş kesildi — ${para(tamSayi(p['amount_minor']))}');
+        }
       } else if (durum == 'pending') {
         context.bildir2('Terminale gönderildi', 'Terminal onayı bekleniyor — gönderim tahsilat DEĞİLDİR; sonucu sorgulayın.');
       } else {
