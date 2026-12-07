@@ -391,8 +391,9 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
       aciklama: 'İnPOS yazar kasa POS (ÖKC). Cihazı, aynı ağdaki Windows bilgisayarda çalışan '
           'BamBumPOS (Connect) yönetir. Bu cihazdan — web, Mac, iPad ya da telefon — alınan '
           'ödemelerin mali fişi o bilgisayar üzerinden kesilir; Windows kapalıysa ödemeler normal '
-          'yoldan alınır. Eşleştirme bir kez, Windows uygulamasından yapılır. Gönderimi İşletme '
-          'Yönetimi › POS terminalleri\'nden açıp kapatabilirsiniz.',
+          'yoldan alınır. Eşleştirme bir kez, Windows uygulamasından yapılır. Cihaz bağlantısı '
+          'koptuğunda ödemeler kendiliğinden normal yoldan alınır; gönderimi aşağıdaki anahtardan ya da '
+          'İşletme Yönetimi › POS terminalleri\'nden açıp kapatabilirsiniz.',
       ayrintilar: [
         ('Cihaz', '${c['ad'] ?? 'İnPOS'} · ${c['seri'] ?? s['cihaz_seri'] ?? '—'}'),
         ('Durum', hazir ? _ecrAd(md.veri['ecr_durum'] ?? s['ecr_state']) : 'Bağlı değil'),
@@ -410,8 +411,23 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
         if (c['sdk'] != null) ('SDK', '${c['sdk']}'),
         if (yerelVar) ('Bu bilgisayar', yerel.durum),
         if (md.yenilemeSonucu != null) ('Bağlantı yenileme', md.yenilemeSonucu!),
+        if (md.gonderimSonucu != null) ('Gönderim', md.gonderimSonucu!),
         if ((md.veri['son_red'] ?? s['son_hata'] ?? c['son_hata']) case final h? when '$h'.isNotEmpty) ('Son hata', '$h'),
       ],
+      // Kasadan aç/kapa (2026-12-07): cihaz kopukken İşletme Yönetimi'ne gitmeden fişsiz satışa geçilir.
+      anahtar: md.gonderimYetki
+          ? (
+              ad: 'Satışları mali cihaza gönder',
+              alt: !md.gonderim
+                  ? 'Kapalı — ödemeler fişsiz alınır'
+                  : hazir
+                      ? 'Açık — fişler cihazdan kesilir'
+                      : 'Açık — cihaz bağlanınca fişler cihazdan kesilir',
+              deger: md.gonderim,
+              mesgul: md.gonderimDegisiyor,
+              degis: (v) => unawaited(md.gonderimAyarla(v)),
+            )
+          : null,
       // Bağlı değil ama Windows (Connect) canlı → "Bağlantıyı yenile": cihazı yeniden başlatmadan SDK sıfırlanır.
       eylem: md.gonderim && !hazir && md.connectCanli
           ? (ad: md.yenileniyor ? 'Yenileniyor…' : 'Bağlantıyı yenile', bas: () => unawaited(md.baglantiyiYenile()), kapat: false)

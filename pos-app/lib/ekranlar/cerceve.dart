@@ -589,6 +589,7 @@ class SeritCihaz {
     this.aciklama,
     this.ayrintilar = const [],
     this.eylem,
+    this.anahtar,
     this.dinle,
     this.canli,
   });
@@ -607,6 +608,9 @@ class SeritCihaz {
 
   /// Kutunun altındaki düğme (ör. "Şimdi tara", "Ekranı aç").
   final ({String ad, VoidCallback bas, bool kapat})? eylem;
+
+  /// Kutuda aç/kapa anahtarı (ör. mali cihaz "Satışları mali cihaza gönder").
+  final ({String ad, String? alt, bool deger, bool mesgul, ValueChanged<bool> degis})? anahtar;
 
   /// Canlı durum: değişince simge ve açık kutu yeniden çizilir.
   final Listenable? dinle;
@@ -1312,6 +1316,28 @@ Future<void> cihazAyrintiAc(BuildContext context, SeritCihaz c) {
                               ),
                           ],
                         ),
+                      ),
+                    ],
+                    if (x.anahtar case final a?) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(a.ad, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Kabuk.ink)),
+                                if (a.alt case final alt?)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(alt, style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Switch.adaptive(value: a.deger, onChanged: a.mesgul ? null : a.degis),
+                        ],
                       ),
                     ],
                     if (x.eylem != null) ...[
