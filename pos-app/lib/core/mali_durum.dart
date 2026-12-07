@@ -20,6 +20,9 @@ class MaliDurum extends ChangeNotifier {
   bool get aktif => veri['aktif'] == true;
   bool get hazir => veri['hazir'] == true;
   bool get gonderim => veri['gonderim'] != false;
+
+  /// "Satışları mali cihaza gönder" anahtarını değiştirme yetkisi (İşletme Yönetimi › POS terminalleri yazma).
+  bool get gonderimYetki => veri['gonderim_yetki'] == true;
   bool get connectCanli => veri['connect_canli'] == true;
   bool get cihazCanli => veri['cihaz_canli'] == true;
   Map<String, dynamic> _m(String k) => (veri[k] is Map) ? (veri[k] as Map).cast<String, dynamic>() : const {};
@@ -67,6 +70,28 @@ class MaliDurum extends ChangeNotifier {
       yenilemeSonucu = 'Bağlantı yenilenemedi.';
     } finally {
       yenileniyor = false;
+      await _yenile();
+      notifyListeners();
+    }
+  }
+
+  /// Uygulamadan "Satışları mali cihaza gönder" aç/kapa (2026-12-07 saha: cihaz ağdan
+  /// çekilince İşletme Yönetimi'ne gitmeden kasadan kapatılabilsin). Sonuç [gonderimSonucu].
+  bool gonderimDegisiyor = false;
+  String? gonderimSonucu;
+  Future<void> gonderimAyarla(bool acik) async {
+    if (gonderimDegisiyor) return;
+    gonderimDegisiyor = true;
+    notifyListeners();
+    try {
+      final r = await _api.post('/api/v1/fiscal/gonderim', {'acik': acik});
+      gonderimSonucu = r is Map ? '${r['mesaj'] ?? ''}' : null;
+    } on ApiHata catch (e) {
+      gonderimSonucu = e.mesaj;
+    } catch (_) {
+      gonderimSonucu = 'Ayar değiştirilemedi; bağlantıyı kontrol edin.';
+    } finally {
+      gonderimDegisiyor = false;
       await _yenile();
       notifyListeners();
     }
