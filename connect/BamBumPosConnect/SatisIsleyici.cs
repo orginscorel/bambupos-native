@@ -26,6 +26,23 @@ namespace BamBumPos.Connect
 
         public SatisIsleyici(Cihaz c, Ayarlar a, Defter defter) { _c = c; _s = c.Sdk; _a = a; _defter = defter; }
 
+        // ---- KASADAN İPTAL (2026-12-08): sunucuda "Sonlandır / İptal et" basıldı mı?
+        // GMP3 tek iş parçacığı: satış sürerken yeni iş alınamaz → satış döngüleri kendisi sorar.
+        Func<bool> _iptalSorgu;
+        DateTime _sonIptalSorgu = DateTime.MinValue;
+        bool _iptalIstendi;
+        bool _iptalBildirildi;
+
+        bool KasadanIptal()
+        {
+            if (_iptalIstendi) return true;
+            if (_iptalSorgu == null || (DateTime.UtcNow - _sonIptalSorgu).TotalSeconds < 3) return false;
+            _sonIptalSorgu = DateTime.UtcNow;
+            try { _iptalIstendi = _iptalSorgu(); } catch { _iptalIstendi = false; }
+            if (_iptalIstendi) Gunluk.Yaz("kasadan iptal istendi");
+            return _iptalIstendi;
+        }
+
         sealed class PlanKalemi
         {
             public string Ad; public ulong Birim; public uint Carpan; public ulong Indirim; public byte Kisim; public long Net;
@@ -135,8 +152,10 @@ namespace BamBumPos.Connect
         // SATIŞ
         // =====================================================================
 
-        public IsSonucu SatisYap(MaliIs job, DefterKaydi kayit)
+        public IsSonucu SatisYap(MaliIs job, DefterKaydi kayit, Func<bool> iptalSorgu = null)
         {
+            _iptalSorgu = iptalSorgu; _iptalIstendi = false; _iptalBildirildi = false; _sonIptalSorgu = DateTime.MinValue;
+            if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
             string hata;
             var plan = Planla(job, out hata);
             if (plan == null) return IsSonucu.Basarisiz(hata);
@@ -248,6 +267,10 @@ namespace BamBumPos.Connect
                 return IptalEtVeSonuc(fis, "Cihaz toplamı (" + TL((long)first.Toplam) + ", " + first.KalemSayisi + " kalem) beklenenden (" +
                                            TL(plan.Beklenen) + ", " + plan.Kalemler.Count + " kalem) farklı");
             if (first.Odenen != 0) return IsSonucu.Belirsiz("Ödeme gönderilmeden ödeme görünüyor (" + first + "); cihazı kontrol edin.");
+
+            // Ödemeden hemen önce: kasadan iptal edildiyse kart istenmeden satış iptal edilir.
+            _sonIptalSorgu = DateTime.MinValue;
+            if (KasadanIptal()) return IptalEtVeSonuc(fis, "Kasadan iptal edildi");
 
             // ---- ödeme (tuşlar açılır: kart okutma / elle onay / nüsha için kasiyer cihaza dokunabilmeli)
             _c.OdemeAsamasi();
@@ -473,6 +496,8 @@ namespace BamBumPos.Connect
                               || ecr == Ecr.MealcardApplicationSelection;
                 if (!kartta) return null;
                 if (ecr == Ecr.MealcardApplicationSelection) Asama("Cihazda yemek kartı uygulamasını seçin");
+                // Kart POS'ta sürerken GMP3 satışı dışarıdan kesilemez: kasiyer POS'tan iptal etmeli.
+                if (KasadanIptal() && !_iptalBildirildi) { _iptalBildirildi = true; Asama("Kasadan iptal istendi — POS cihazında kart işlemini iptal edin"); }
                 if (DateTime.UtcNow > bitis)
                     return IsSonucu.Belirsiz("Kart işlemi " + _a.KartBeklemeSn + " sn içinde tamamlanmadı; cihazda sonucu kontrol edin.");
                 Thread.Sleep(1000);
@@ -512,11 +537,17 @@ namespace BamBumPos.Connect
                     {
                         int d = OdemeYokMu(ref fis, 0, out t, out bel);
                         if (d == 2) return bel;
-                        if (d == 0) return IptalEtVeSonuc(fis, "Ödeme alınamadı");
+                        if (d == 0) return IptalEtVeSonuc(fis, KasadanIptal() ? "Kasadan iptal edildi" : "Ödeme alınamadı (kart reddedildi / POS'ta iptal edildi)");
                         continue; // durum değişti → döngü yeniden değerlendirir
                     }
                     if ((long)t.Odenen < beklenen) return KismiOdeme(t);
                     // Ödenen tamam ama satış hâlâ açık: kapanması beklenir (süre sınırı altta).
+                }
+                if (ecr == Ecr.SaleWithCardPaymentCanceled)
+                {
+                    // POS'ta kart işlemi iptal edildi / reddedildi: cihaz satış ekranına ya da ana menüye döner.
+                    Asama("Kart işlemi POS'ta iptal edildi / reddedildi");
+                    if (bitis < sonSinir) bitis = DateTime.UtcNow.AddSeconds(60);
                 }
                 if (ecr == Ecr.PrintingMerchantSlip)
                 {
@@ -539,7 +570,36 @@ namespace BamBumPos.Connect
                 Thread.Sleep(1000);
             }
 
-            return Dogrula(beklenen, kalemSayisi, ref fis);
+            return DogrulaYaDaPosIptali(beklenen, kalemSayisi, ref fis);
+        }
+
+        /// <summary>POS'TA İPTAL TESPİTİ (2026-12-08, Çamlık masa 1): satıcı kart işlemini POS'tan iptal edince
+        /// cihaz satışı kapatıp ANA MENÜYE döner ama fiş YOKTUR → ReceiptData "InvalidOperation" verir.
+        /// Eskiden bu "Satış bitti ama fiş verisi okunamadı" BELİRSİZ'iydi (ödeme bekliyorda takılıyordu).
+        /// Kanıt arandıktan sonra (3 deneme · bağlantı hatası değil · EKÜ'de bu fişin metni yok · cihaz
+        /// ana menüde) satış GERÇEKLEŞMEDİ sayılır → kesin ret, ödeme anında "alınmadı".</summary>
+        IsSonucu DogrulaYaDaPosIptali(long beklenen, int kalemSayisi, ref FisKimligi fis)
+        {
+            IsSonucu d = null;
+            for (int deneme = 0; deneme < 3; deneme++)
+            {
+                if (deneme > 0) Thread.Sleep(1000);
+                d = Dogrula(beklenen, kalemSayisi, ref fis);
+                if (d.Tur == SonucTuru.Basarili) return d;
+                if (!(d.Sonuc.ContainsKey("fis_hatasi"))) return d; // fiş okundu ama uyuşmadı → belirsiz kalır
+                int kod = Convert.ToInt32(d.Sonuc["fis_hatasi"], CultureInfo.InvariantCulture);
+                if (Hata.BaglantiMi(kod)) return d;
+            }
+            bool ekuVar = d.Sonuc.ContainsKey("eku_metni_var") && Convert.ToBoolean(d.Sonuc["eku_metni_var"], CultureInfo.InvariantCulture);
+            int ecr, sale;
+            if (ekuVar || _c.EcrSatisDurum(out ecr, out sale) != Hata.Yok || !(ecr == Ecr.MainMenu || ecr == Ecr.Idle)) return d;
+            Gunluk.Yaz("fiş " + fis + " yok, cihaz ana menüde, EKÜ'de metin yok → POS'ta iptal / ret sayıldı");
+            var r = IsSonucu.Basarisiz(KasadanIptal()
+                ? "Kasadan iptal edildi; POS'taki işlem iptal edildi, fiş kesilmedi, ödeme alınmadı."
+                : "Kart işlemi POS cihazında iptal edildi ya da banka reddetti (bakiye yetersiz / red / POS hatası); fiş kesilmedi, ödeme alınmadı.");
+            r.Sonuc["pos_iptali"] = true;
+            r.Fis = fis;
+            return r;
         }
 
         /// <summary>Kanıt: ReceiptData(fiş) — toplam = beklenen, ödenen ≥ toplam (ve kalem sayısı).</summary>
@@ -554,6 +614,7 @@ namespace BamBumPos.Connect
                 try { _s.EkuKopyaMetni(Cihaz.T, (ushort)(fis.EkuNo > 0 ? fis.EkuNo : 1), (ushort)fis.ZNo, (ushort)fis.FisNo, out metin); } catch { }
                 var b = IsSonucu.Belirsiz(_c.HataMetni("Satış bitti ama fiş verisi okunamadı", e) + ". Doğrulama tekrar denenecek.");
                 b.Sonuc["eku_metni_var"] = !string.IsNullOrEmpty(metin);
+                b.Sonuc["fis_hatasi"] = e;
                 return b;
             }
             Gunluk.Yaz("doğrulama " + fis + ": " + t);

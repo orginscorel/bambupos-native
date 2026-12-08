@@ -1542,6 +1542,23 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     }
   }
 
+  /// MALİ ÖDEMEYİ SONLANDIR (2026-12-08): cihaz yanıt vermedi / sonuç belirsiz / POS'ta iptal edildi
+  /// ama ödeme "bekliyor"da kaldı → alınmadı sayılır; adisyon ve raporlar etkilenmez.
+  Future<void> _maliSonlandir(Json p) async {
+    final ok = await _penceredeyken(() => onayla(context, 'İşlem sonlandırılsın mı?',
+        'Bu ödeme "alınmadı" sayılıp kapatılır; yeniden ödeme alabilirsiniz. POS cihazında işlem sürüyorsa cihazdan da iptal edin.',
+        onay: 'Sonlandır', tehlikeli: true));
+    if (ok != true || !mounted) return;
+    try {
+      final r = await _api.post('/api/v1/payments/${p['id']}/mali-sonlandir');
+      if (!mounted) return;
+      context.bildir2('İşlem sonlandırıldı', r is Map && r['mesaj'] != null ? '${r['mesaj']}' : 'Ödeme alınmadı sayıldı.');
+    } on ApiHata catch (e) {
+      if (mounted) context.bildir2('Sonlandırılamadı', e.mesaj, hata: true);
+    }
+    await _degisimSonrasi();
+  }
+
   Future<void> _void(Json p) async {
     final neden = await _penceredeyken(() => odemeyiKaldirPenceresi(context));
     if (neden == null || !mounted) return;
@@ -4098,6 +4115,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
                         const ['cash', 'card_present', 'mock', 'demo', null].contains(p['provider']);
                     final menu = <PopupMenuItem<VoidCallback>>[
                       if (durum == 'pending' && _odemeYetkisi) oge(Icons.sync_rounded, 'Durumu sorgula', () => _sorgula(p)),
+                      // 2026-12-08: takılı mali ödeme → "alınmadı" olarak kapatılır, yeniden alınabilir.
+                      if (durum == 'pending' && _odemeYetkisi && p['provider'] == 'inpos_gmp3')
+                        oge(Icons.cancel_outlined, 'İşlemi sonlandır (alınmadı)', () => _maliSonlandir(p), tehlike: true),
                       if (_iadeYetkisi && !iadeMi && yontemDegisir) oge(Icons.swap_horiz_rounded, 'Yöntemi değiştir', () => _yontemDegistir(p)),
                       if (_iadeYetkisi && !kilitli && !iadeMi && durum == 'succeeded' && iadeToplam == 0)
                         oge(Icons.delete_outline_rounded, 'Ödemeyi iptal et', () => _void(p), tehlike: true),
