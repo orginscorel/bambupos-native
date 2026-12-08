@@ -24,7 +24,7 @@ namespace BamBumPos.Connect
         public uint? UygulamaNo;           // --app-no (GMP3 uygulama no; test cihazı 1)
         public bool TusKilidi = true;      // --no-key-block ile kapatılır
         public int KartBeklemeSn = 120;    // --card-wait
-        public int YoklamaMs = 3000;       // --poll (sn)
+        public int YoklamaMs = 1000;       // --poll (sn) — 2026-12-08: 3 sn → 1 sn (yalnız sunucu isteği; cihaza gitmez)
         public int HeartbeatMs = 15000;
         public bool KendiniSina;           // --self-test
         public bool Durdur;                // --stop

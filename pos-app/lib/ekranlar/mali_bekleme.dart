@@ -116,7 +116,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     bool surer() => !_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_sonYoklama)
         && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
     while (surer()) {
-      await Future<void>.delayed(Duration(milliseconds: ilk ? 900 : 1800));
+      await Future<void>.delayed(Duration(milliseconds: ilk ? 700 : 1000)); // 2026-12-08: 1,8 sn → 1 sn
       ilk = false;
       if (_fisKipi) {
         try {

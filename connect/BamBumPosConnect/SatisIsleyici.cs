@@ -26,6 +26,13 @@ namespace BamBumPos.Connect
 
         public SatisIsleyici(Cihaz c, Ayarlar a, Defter defter) { _c = c; _s = c.Sdk; _a = a; _defter = defter; }
 
+        /// <summary>İş başında önceki satışın işyeri nüshası için en çok bekleme.</summary>
+        const int NushaBeklemeSn = 30;
+        /// <summary>Kart beklerken art arda bağlantı hatası toleransı (her biri zaten yeniden bağlanmayı dener).</summary>
+        const int KartBaglantiTolerans = 3;
+        /// <summary>Satış sonu (fiş/ana menü) durum yoklama aralığı. Kart beklerken 1 sn kalır (cihaz bankayla konuşur).</summary>
+        const int SonucYoklamaMs = 500;
+
         // ---- KASADAN İPTAL (2026-12-08): sunucuda "Sonlandır / İptal et" basıldı mı?
         // GMP3 tek iş parçacığı: satış sürerken yeni iş alınamaz → satış döngüleri kendisi sorar.
         Func<bool> _iptalSorgu;
@@ -60,10 +67,14 @@ namespace BamBumPos.Connect
             return (kurus / 100m).ToString("N2", CultureInfo.GetCultureInfo("tr-TR")) + " TL";
         }
 
+        /// <summary>Aşama değişti → heartbeat erken gönderilsin (kasa ekranındaki talimat 15 sn gecikmesin).</summary>
+        internal static readonly AutoResetEvent AsamaOlayi = new AutoResetEvent(false);
+
         static void Asama(string m)
         {
             Durum.O.Guncelle(d => d.Asama = m);
             if (m != null) Gunluk.Yaz("aşama: " + m);
+            AsamaOlayi.Set();
         }
 
         // =====================================================================
@@ -184,6 +195,24 @@ namespace BamBumPos.Connect
 
             if (ecr == Ecr.ZReportRequired)
                 return IsSonucu.Basarisiz("Yazarkasa Z raporu istiyor. Cihazdan Z raporunu alın, sonra ödemeyi tekrar deneyin.");
+
+            // ÖNCEKİ SATIŞIN İŞYERİ NÜSHASI (2026-12-08): önceki ödeme fiş kanıtıyla onaylandı ama cihaz
+            // nüsha için Giriş tuşunu bekliyor. Hemen reddetmek yerine kısa süre beklenir (satış BAŞLAMADAN
+            // — ödeme alınmaz); tuşa basılınca kendiliğinden devam eder.
+            if (ecr == Ecr.PrintingMerchantSlip)
+            {
+                Asama("Önceki işlemin işyeri nüshası bekleniyor — cihazda Giriş tuşuna basın");
+                var nushaSinir = DateTime.UtcNow.AddSeconds(NushaBeklemeSn);
+                while (ecr == Ecr.PrintingMerchantSlip && DateTime.UtcNow < nushaSinir)
+                {
+                    if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
+                    Thread.Sleep(1000);
+                    e = _c.EcrDurum(out ecr);
+                    if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
+                }
+                if (ecr == Ecr.PrintingMerchantSlip)
+                    return IsSonucu.Basarisiz("Yazarkasa önceki işlemin işyeri nüshasını bekliyor. Cihazda Giriş tuşuna basın, sonra ödemeyi tekrar gönderin. (Ödeme alınmadı.)");
+            }
 
             if (ecr == Ecr.Sale)
             {
@@ -486,11 +515,24 @@ namespace BamBumPos.Connect
         {
             var bitis = DateTime.UtcNow.AddSeconds(_a.KartBeklemeSn);
             Thread.Sleep(300);
+            int ardisikHata = 0;
             while (true)
             {
                 int ecr, sale;
                 int e = _c.EcrSatisDurum(out ecr, out sale);
-                if (e != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Ödeme sırasında cihaz bağlantısı koptu", e) + ". Cihazda sonucu kontrol edin.");
+                if (e != Hata.Yok)
+                {
+                    // Kısa kopukluk (cihaz bankayla konuşurken geç yanıt) hemen BELİRSİZ yapmasın:
+                    // EcrSatisDurum zaten yeniden bağlanıp bir kez dener; burada en çok 3 tur tanınır.
+                    if (++ardisikHata < KartBaglantiTolerans && DateTime.UtcNow < bitis)
+                    {
+                        Gunluk.Yaz(_c.HataMetni("kart beklerken durum okunamadı (" + ardisikHata + "/" + KartBaglantiTolerans + ")", e));
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+                    return IsSonucu.Belirsiz(_c.HataMetni("Ödeme sırasında cihaz bağlantısı koptu", e) + ". Cihazda sonucu kontrol edin.");
+                }
+                ardisikHata = 0;
                 bool kartta = (ecr == Ecr.Sale && sale == Satis.WaitingForTransactionCompleted)
                               || ecr == Ecr.InsertedCardCheck || ecr == Ecr.PaymentApplicationActive
                               || ecr == Ecr.MealcardApplicationSelection;
@@ -551,7 +593,24 @@ namespace BamBumPos.Connect
                 }
                 if (ecr == Ecr.PrintingMerchantSlip)
                 {
+                    // İŞYERİ NÜSHASI (2026-12-08): banka onayı alınmış, mali fiş + müşteri slibi çıkmış; cihaz
+                    // yalnız işletme kopyası için Giriş tuşunu bekliyor. Eskiden ödeme bu tuşa (ya da 5 dk
+                    // tavana) kadar "bekliyor"da kalıyordu → kasiyer Sonlandır'a basıp ikinci çekim riski.
+                    // Fiş KANITI (ReceiptData: toplam = beklenen, ödenen ≥ toplam, kalem sayısı) varsa hemen
+                    // başarılı dönülür; kanıt yoksa eskisi gibi beklenir (davranış en kötü ihtimalle aynı).
                     Asama("Cihazda Giriş tuşuna basın (işyeri nüshası)");
+                    if ((DateTime.UtcNow - sonKanit).TotalSeconds >= 2)
+                    {
+                        sonKanit = DateTime.UtcNow;
+                        var nusha = Dogrula(beklenen, kalemSayisi, ref fis);
+                        if (nusha.Tur == SonucTuru.Basarili)
+                        {
+                            Gunluk.Yaz("işyeri nüshası bekleniyor ama fiş kanıtlandı → ödeme onaylandı");
+                            Asama("Ödendi — cihazda Giriş tuşuna basın (işyeri nüshası)");
+                            nusha.Sonuc["isyeri_nushasi_bekliyor"] = true;
+                            return nusha;
+                        }
+                    }
                     if (bitis < sonSinir) bitis = DateTime.UtcNow.AddSeconds(60);
                 }
                 if (_s.CheckPrinterPaper(Cihaz.T) == Hata.KagitYok)
@@ -567,7 +626,7 @@ namespace BamBumPos.Connect
                 }
                 if (DateTime.UtcNow > bitis)
                     return IsSonucu.Belirsiz("Cihaz ana menüye dönmedi (" + Ecr.Tr(ecr) + "). Fiş basılmış olabilir; cihazı kontrol edin.");
-                Thread.Sleep(1000);
+                Thread.Sleep(SonucYoklamaMs);
             }
 
             return DogrulaYaDaPosIptali(beklenen, kalemSayisi, ref fis);
