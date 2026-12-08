@@ -9,9 +9,10 @@ import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
-import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili;
+import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili, UstCubuk;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
@@ -328,6 +329,48 @@ void main() {
       await _yaz(t, '10-raporlar-ciro-$ad');
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
+  }
+
+  // Üst çubuk tarih/saat (2026-12-08): bildirimlerin solunda, dar ekranda taşmaz.
+  for (final (ad, boyut) in [('genis', const Size(1366, 300)), ('telefon', const Size(390, 300)), ('dar', const Size(360, 300))]) {
+    testWidgets('ust-saat $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum();
+      await t.pumpWidget(_uygulama(d, const Scaffold(appBar: UstCubuk(baslik: 'Çamlık Restoran Bahçe Şubesi Uzun Ad', altSatir: 'Kasa', zil: true), body: SizedBox())));
+      await _bekle(t);
+      await _yaz(t, '12-ust-saat-$ad');
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  // Önceki adisyonlar (2026-12-08): ödeme yöntemi + GMP3 mali fiş / elle fiş rozeti, taşma yok.
+  for (final (ad, boyut) in [('genis', const Size(1366, 800)), ('tablet', tablet), ('telefon', telefon)]) {
+    testWidgets('gecmis $ad', (t) async {
+      await _boyut(t, boyut);
+      Map<String, dynamic> sat(int id, String masa, int tutar, List<String> y, List<String> g, bool elle) => {
+            'id': id, 'no': id, 'masa': masa, 'tur': 'masa', 'kisi': null,
+            'urunler': ['2x Türk Kahvesi', '1x Serpme Kahvaltı (2 Kişilik)', '1x Ayran'], 'urun_fazla': 2, 'urun_adedi': 6,
+            'tutar_minor': tutar, 'tahsil_minor': tutar, 'kapanma': '2026-12-08T13:05:00+03:00',
+            'odeme': {'yontemler': [for (final x in y) {'ad': x, 'tutar_minor': tutar ~/ y.length}], 'gmp3': g, 'elle_fis': elle},
+          };
+      final d = await _durum(ek: {
+        '/api/v1/orders/gecmis': jsonEncode({
+          'satirlar': [
+            sat(15252, 'Masa 31', 34000, ['Nakit'], ['Z1027-F73'], false),
+            sat(15251, 'Bahçe Masa 12 Uzun Ad', 128450, ['Nakit', 'Kredi kartı'], ['Z1027-F71', 'Z1027-F72'], false),
+            sat(15250, 'Paket', 61200, ['Kredi kartı'], [], true),
+            sat(15249, 'Masa 4', 9000, ['Nakit'], [], false),
+          ],
+          'sayfalama': {'sayfa': 1, 'son_sayfa': 1},
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: GecmisEkrani()))));
+      await _bekle(t);
+      expect(find.textContaining('GMP3 · F73'), findsWidgets);
+      expect(find.textContaining('Elle fiş'), findsWidgets);
+      await _yaz(t, '11-gecmis-$ad');
+      await t.pumpWidget(const SizedBox());
+    });
   }
 
   // Kasa: indirim uygulanmış adisyon (düğmede tutar + kaldırılabilir satır).

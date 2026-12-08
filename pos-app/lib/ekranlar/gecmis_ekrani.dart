@@ -246,6 +246,28 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
     ]);
   }
 
+  /// 2026-12-08: ödeme yöntemleri ("Nakit + Kredi kartı") — sunucu OdemeOzeti.
+  String _odemeYontem(Map<String, dynamic> s) {
+    final o = s['odeme'];
+    if (o is! Map) return '';
+    return (o['yontemler'] as List? ?? const []).whereType<Map>().map((y) => '${y['ad'] ?? ''}').where((x) => x.isNotEmpty).join(' + ');
+  }
+
+  /// GMP3 mali fiş rozeti ("GMP3 · F21") ya da "Elle fiş"; yoksa null.
+  Widget? _maliRozet(Map<String, dynamic> s) {
+    final o = s['odeme'];
+    if (o is! Map) return null;
+    final g = (o['gmp3'] as List? ?? const []).map((x) => '$x').where((x) => x.isNotEmpty).toList();
+    if (g.isNotEmpty) {
+      final kisa = g.map((r) => r.replaceFirst(RegExp(r'^Z\d+-'), '')).join(' ');
+      return Tooltip(message: 'Mali fiş İnPOS GMP3 cihazından kesildi: ${g.join(', ')}', child: Rozet('GMP3 · $kisa', renk: Renk.marka));
+    }
+    if (o['elle_fis'] == true) {
+      return Tooltip(message: 'Mali fiş kasada elle kesildi; cihaza gönderilmedi', child: Rozet('Elle fiş', renk: Renk.soluk));
+    }
+    return null;
+  }
+
   Widget _tabloSatiri(Map<String, dynamic> s, double yan) {
     final id = tamSayi(s['id']);
     final urunler = (s['urunler'] as List? ?? const []).map((e) => '$e').toList();
@@ -306,7 +328,18 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
           ),
           _hucre(3, Text('${tamSayi(s['urun_adedi'])}', style: const TextStyle(fontSize: 13.5)), yan),
           _hucre(4, Text(para(tamSayi(s['tutar_minor'])), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)), yan),
-          _hucre(5, Text(para(tamSayi(s['tahsil_minor'])), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.basari)), yan),
+          _hucre(
+            5,
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(para(tamSayi(s['tahsil_minor'])), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.basari)),
+              if (_odemeYontem(s).isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(_odemeYontem(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Renk.soluk)),
+              ],
+              if (_maliRozet(s) case final r?) ...[const SizedBox(height: 3), r],
+            ]),
+            yan,
+          ),
           _hucre(
             6,
             Tooltip(
@@ -434,6 +467,8 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
                       const Spacer(),
                       Text('Tahsil ${para(tamSayi(s['tahsil_minor']))}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.basari)),
                     ]),
+                    // GMP3 / elle fiş rozeti ayrı satırda, sağda: dar telefonda taşma yok.
+                    if (_maliRozet(s) case final r?) Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: r)),
                   ]),
                 ),
               ),
@@ -697,6 +732,13 @@ class _DetayState extends State<_Detay> {
                                 TextSpan(text: '  ${_saatDetay(o['zaman'])}', style: TextStyle(color: Renk.soluk)),
                               ]), style: const TextStyle(fontSize: 13)),
                             ),
+                            if ('${o['mali_fis'] ?? ''}'.isNotEmpty) ...[
+                              Tooltip(message: 'Mali fiş İnPOS GMP3 cihazından kesildi', child: Rozet('GMP3 · ${o['mali_fis']}', renk: Renk.marka)),
+                              const SizedBox(width: 6),
+                            ] else if (o['elle_fis'] == true) ...[
+                              Tooltip(message: 'Mali fiş kasada elle kesildi; cihaza gönderilmedi', child: Rozet('Elle fiş', renk: Renk.soluk)),
+                              const SizedBox(width: 6),
+                            ],
                             Rozet('${o['durum_ad'] ?? ''}', renk: o['iyi'] == true ? Renk.basari : Renk.soluk),
                             const SizedBox(width: 8),
                             Text(

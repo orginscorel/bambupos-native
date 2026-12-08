@@ -246,11 +246,80 @@ class UstCubuk extends StatelessWidget implements PreferredSizeWidget {
               ),
               if (orta != null) ...[const SizedBox(width: 14), Expanded(child: orta!)],
               ...sag,
+              // TARİH / SAAT (2026-12-08): bildirimlerin solunda, Türkiye saati (web PosUst ile aynı).
+              if (g >= 380) SaatTarih(tarihli: g > 720),
               if (zil) const BildirimZili(),
               const TemaDugmesi(),
               const KilitDugmesi(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ÜST ÇUBUK TARİH / SAAT (2026-12-08 sahip isteği: "headerde bildirimler bölümünün solunda
+/// Türkiye uyumlu tarih ve saat"). Cihazın saat diliminden BAĞIMSIZ: UTC + 3 (Türkiye 2016'dan
+/// beri sabit UTC+3, yaz saati yok). Biçim web ile aynı: "00:01" + "9 Aralık Çarşamba".
+/// Dakika başında yenilenir; dar ekranda yalnız saat.
+class SaatTarih extends StatefulWidget {
+  const SaatTarih({super.key, this.tarihli = true});
+  final bool tarihli;
+
+  /// Türkiye saati (UTC+3).
+  static DateTime simdiTr() => DateTime.now().toUtc().add(const Duration(hours: 3));
+
+  static const aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  static const gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+  @override
+  State<SaatTarih> createState() => _SaatTarihState();
+}
+
+class _SaatTarihState extends State<SaatTarih> {
+  Timer? _t;
+  DateTime _an = SaatTarih.simdiTr();
+
+  @override
+  void initState() {
+    super.initState();
+    _planla();
+  }
+
+  void _planla() {
+    final n = SaatTarih.simdiTr();
+    _t = Timer(Duration(milliseconds: 60000 - (n.second * 1000 + n.millisecond) + 50), () {
+      if (!mounted) return;
+      setState(() => _an = SaatTarih.simdiTr());
+      _planla();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String iki(int x) => x.toString().padLeft(2, '0');
+    final saat = '${iki(_an.hour)}:${iki(_an.minute)}';
+    final tarih = '${_an.day} ${SaatTarih.aylar[_an.month - 1]} ${SaatTarih.gunler[_an.weekday - 1]}';
+    return Tooltip(
+      message: '${_an.day} ${SaatTarih.aylar[_an.month - 1]} ${_an.year} ${SaatTarih.gunler[_an.weekday - 1]} $saat (Türkiye saati)',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(saat, maxLines: 1, style: TextStyle(fontSize: widget.tarihli ? 15 : 14, fontWeight: FontWeight.w700, color: Kabuk.ink, height: 1.1, fontFeatures: const [FontFeature.tabularFigures()])),
+            if (widget.tarihli)
+              Text(tarih, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Kabuk.soft, height: 1.15)),
+          ],
         ),
       ),
     );

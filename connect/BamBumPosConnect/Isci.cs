@@ -47,11 +47,17 @@ namespace BamBumPos.Connect
 
         public void HeartbeatDongusu()
         {
-            do
+            // Aşama değişince (kart bekleniyor → Giriş'e basın…) erken gönderilir; en sık 1,5 sn'de bir.
+            var olaylar = new WaitHandle[] { _dur, SatisIsleyici.AsamaOlayi };
+            while (true)
             {
+                var son = DateTime.UtcNow;
                 try { Heartbeat(); }
                 catch (Exception ex) { Gunluk.Hata("heartbeat", ex); }
-            } while (!_dur.WaitOne(_a.HeartbeatMs));
+                if (WaitHandle.WaitAny(olaylar, _a.HeartbeatMs) == 0) break;
+                var kalan = 1500 - (int)(DateTime.UtcNow - son).TotalMilliseconds;
+                if (kalan > 0 && _dur.WaitOne(kalan)) break;
+            }
         }
 
         void Heartbeat()
