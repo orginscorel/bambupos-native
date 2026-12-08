@@ -302,7 +302,7 @@ namespace BamBumPos.Connect
                         : IsSonucu.Basarisiz("Cihaz yeniden bağlanmadı. Cihazda İnPOS uygulamasının açık ve aynı ağda olduğunu kontrol edin.");
                 }
                 else if (_isleyici == null) sonuc = IsSonucu.Basarisiz("İnPOS SDK yüklü değil; cihaza satış gönderilmedi.");
-                else if (job.Komut == "sale") sonuc = _isleyici.SatisYap(job, kayit);
+                else if (job.Komut == "sale") { var isNo = job.Id; sonuc = _isleyici.SatisYap(job, kayit, () => _sunucu.IptalIstendi(isNo)); }
                 else if (job.Komut == "cancel") sonuc = _isleyici.Iptal(job, out hedef, out hedefSonucu);
                 else sonuc = IsSonucu.Basarisiz("Desteklenmeyen mali komut: " + job.Komut);
             }

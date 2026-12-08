@@ -13,12 +13,16 @@ import 'ortak.dart';
 ///   • 3 adım: İletildi → Cihazda → Fiş kesildi (sunucu `mali.asama`)
 ///   • Connect'ten canlı talimat ("Kartı POS cihazına okutun", "Giriş tuşuna basın"…)
 ///   • Başarılı → fiş no ile 1,6 sn sonra kendiliğinden kapanır; hata → neden + Tamam
-/// Yoklama: ~90 sn boyunca payments/{id}/query.
+/// v3 (2026-12-08): 20 sn geri sayım; süre dolunca "Sonlandır / Beklemeye devam / Kapat" ama yoklama
+/// SÜRER (POS'un onayı/reddi/iptali sonradan gelse de anında yansır). Her an "İşlemi iptal et":
+/// POST payments/{id}/mali-sonlandir → ödeme ALINMADI sayılır, Connect cihazdaki satışı iptal eder.
 enum MaliSonuc { basarili, red, gecikti }
 
-const _gecikmeMetni = 'Mali cihaz 90 sn içinde yanıt vermedi (internet ya da Windows bağlantısı). Fiş basıldıysa '
-    'sistem bağlantı gelince ödemeyi kendisi kaydeder; basılmadıysa ödeme 2 dakika içinde kendiliğinden düşer. '
-    'Yeniden ödeme almadan önce Kasa › Sorgula ile kontrol edin.';
+const _sureSn = 20;
+const _gecikmeMetni = 'Mali cihaz $_sureSn sn içinde yanıt vermedi. POS\'ta işlem sürüyorsa bekleyebilirsiniz; sonuç gelince '
+    'bu pencere kendiliğinden güncellenir. Müşteri ödemediyse "Sonlandır" deyin: ödeme alınmadı sayılır, yeniden alabilirsiniz.';
+const _gecikmeFisMetni = 'Mali cihaz $_sureSn sn içinde yanıt vermedi. Bekleyebilir ya da "Sonlandır" ile fiş basımını iptal edebilirsiniz; '
+    'ödeme kayıtları değişmez.';
 
 Future<({MaliSonuc sonuc, String? mesaj})> maliBeklemeAc(
   BuildContext context, {
@@ -54,12 +58,16 @@ class _MaliBekleme extends StatefulWidget {
 }
 
 class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixin {
-  static const _sure = Duration(seconds: 90);
-  late final DateTime _bitis = DateTime.now().add(_sure);
+  static const _sure = Duration(seconds: _sureSn);
+  static const _tavan = Duration(minutes: 10);
+  late DateTime _bitis = DateTime.now().add(_sure);
+  late final DateTime _sonYoklama = DateTime.now().add(_tavan);
+  bool _mesgul = false;
+  bool _iptalOnay = false;
   late final List<int> _kalan = widget.isId != null ? [-1] : [...widget.idler];
   bool get _fisKipi => widget.isId != null;
   late final AnimationController _don = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
-  // Halka 90 sn boyunca tek parça akar (setState adımlarıyla değil → kayma yok).
+  // Halka 20 sn boyunca tek parça akar (setState adımlarıyla değil → kayma yok).
   late final AnimationController _geri = AnimationController(vsync: this, duration: _sure)..forward();
   MaliSonuc? _sonuc;
   String? _mesaj;
@@ -83,6 +91,13 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
         son = sn;
         setState(() {});
       }
+      // Süre doldu: seçenekleri göster, yoklama arka planda sürer.
+      if (mounted && _sonuc == null && _kalan.isNotEmpty && DateTime.now().isAfter(_bitis)) {
+        setState(() {
+          _sonuc = MaliSonuc.gecikti;
+          _mesaj = _fisKipi ? _gecikmeFisMetni : _gecikmeMetni;
+        });
+      }
     });
     unawaited(_yokla());
   }
@@ -98,7 +113,9 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
 
   Future<void> _yokla() async {
     var ilk = true;
-    while (!_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_bitis)) {
+    bool surer() => !_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_sonYoklama)
+        && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
+    while (surer()) {
       await Future<void>.delayed(Duration(milliseconds: ilk ? 900 : 1800));
       ilk = false;
       if (_fisKipi) {
@@ -148,7 +165,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
             _kalan.remove(id);
           } else if (durum == 'failed' || durum == 'cancelled') {
             final pr = (m['provider_result'] is Map) ? m['provider_result'] as Map : const {};
-            _bitir(MaliSonuc.red, pr['message']?.toString() ?? 'Mali cihaz işlemi reddetti');
+            _bitir(MaliSonuc.red, pr['message']?.toString() ?? 'Mali cihaz işlemi reddetti; ödeme alınmadı.');
             return;
           }
         } on ApiHata catch (_) {
@@ -156,17 +173,54 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
         }
       }
     }
-    if (_kapandi) return;
+    if (_kapandi || _sonuc == MaliSonuc.red) return;
     if (_kalan.isEmpty) {
       _asama = 'tamam';
       _bitir(MaliSonuc.basarili, null);
       await Future<void>.delayed(const Duration(milliseconds: 1600));
       if (mounted) Navigator.of(context).pop((sonuc: MaliSonuc.basarili, mesaj: _fis));
     } else {
-      _bitir(MaliSonuc.gecikti, _fisKipi
-          ? 'Mali cihaz 90 sn içinde yanıt vermedi. Fiş basıldıysa sistem bağlantı gelince adisyonu kendisi fişli işaretler; basılmadıysa iş 2 dakikada düşer ve yeniden basabilirsiniz.'
-          : _gecikmeMetni);
+      _bitir(MaliSonuc.gecikti, _fisKipi ? _gecikmeFisMetni : _gecikmeMetni);
     }
+  }
+
+  /// İşlemi iptal et / Sonlandır: ödeme alınmadı sayılır (sunucu Connect'e iptali bildirir).
+  Future<void> _sonlandir() async {
+    if (_mesgul) return;
+    setState(() => _mesgul = true);
+    try {
+      String? son;
+      if (_fisKipi) {
+        final r = await widget.api.post('/api/v1/fiscal/is/${widget.isId}/sonlandir', const {});
+        son = r is Map ? r['hata']?.toString() : null;
+      } else {
+        for (final id in [..._kalan]) {
+          final r = await widget.api.post('/api/v1/payments/$id/mali-sonlandir', const {});
+          if (r is Map && r['mesaj'] != null) son = '${r['mesaj']}';
+        }
+      }
+      _kalan.clear();
+      if (mounted) setState(() => _mesgul = false);
+      _bitir(MaliSonuc.red, son ?? (_fisKipi ? 'Fiş basımı sonlandırıldı.' : 'İşlem sonlandırıldı; ödeme alınmadı.'));
+    } on ApiHata catch (e) {
+      // Tam o an sonuç gelmiş olabilir (onaylandı) → yoklama netleştirir.
+      if (mounted) {
+        setState(() {
+          _mesgul = false;
+          _iptalOnay = false;
+          _talimat = e.mesaj;
+        });
+      }
+    }
+  }
+
+  void _devam() {
+    setState(() {
+      _bitis = DateTime.now().add(_sure);
+      _sonuc = null;
+      _mesaj = null;
+    });
+    _geri.forward(from: 0);
   }
 
   void _bitir(MaliSonuc s, String? m) {
@@ -304,7 +358,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                             ),
                           ),
                           const SizedBox(height: 8),
-                          // Sabit genişlik + eşit genişlikli rakamlar: 90 → 9 geçişinde yazı kaymaz.
+                          // Sabit genişlik + eşit genişlikli rakamlar: 20 → 9 geçişinde yazı kaymaz.
                           SizedBox(
                             width: 76,
                             height: 30,
@@ -389,7 +443,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                       color: _sonuc == MaliSonuc.red ? Renk.hata : Renk.ikinci,
                     ),
                   ),
-                  if (_sonuc == MaliSonuc.red || _sonuc == MaliSonuc.gecikti) ...[
+                  if (_sonuc == MaliSonuc.red) ...[
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
@@ -404,11 +458,74 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                       ),
                     ),
                   ],
+                  // Bekliyor: her an iptal (iki adımlı onay).
+                  if (_sonuc == null) ...[
+                    const SizedBox(height: 18),
+                    if (!_iptalOnay)
+                      _Dugme(metin: 'İşlemi iptal et', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = true))
+                    else
+                      Row(children: [
+                        Expanded(child: _Dugme(metin: 'Vazgeç', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = false))),
+                        const SizedBox(width: 10),
+                        Expanded(child: _Dugme(metin: _mesgul ? 'İptal ediliyor…' : 'Evet, iptal et', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir)),
+                      ]),
+                  ],
+                  // Süre doldu: sonlandır / beklemeye devam / kapat — yoklama sürer.
+                  if (_sonuc == MaliSonuc.gecikti) ...[
+                    const SizedBox(height: 18),
+                    _Dugme(metin: _mesgul ? 'Sonlandırılıyor…' : 'Sonlandır', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: _Dugme(metin: 'Beklemeye devam', tur: _DugmeTuru.ana, renk: renk, onTap: _mesgul ? null : _devam)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _Dugme(
+                          metin: 'Kapat',
+                          tur: _DugmeTuru.ikincil,
+                          onTap: _mesgul ? null : () => Navigator.of(context).pop((sonuc: MaliSonuc.gecikti, mesaj: _mesaj)),
+                        ),
+                      ),
+                    ]),
+                  ],
                 ]),
               ),
             ]),
           ),
         ),
+      ),
+    );
+  }
+}
+
+enum _DugmeTuru { ana, ikincil, tehlike }
+
+class _Dugme extends StatelessWidget {
+  const _Dugme({required this.metin, required this.tur, required this.onTap, this.renk});
+  final String metin;
+  final _DugmeTuru tur;
+  final VoidCallback? onTap;
+  final Color? renk;
+
+  @override
+  Widget build(BuildContext context) {
+    final (zemin, yazi) = switch (tur) {
+      _DugmeTuru.ana => (renk ?? Renk.marka, Colors.white),
+      _DugmeTuru.tehlike => (Renk.hata, Colors.white),
+      _DugmeTuru.ikincil => (Renk.ic, Renk.yazi),
+    };
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: zemin,
+          foregroundColor: yazi,
+          disabledBackgroundColor: zemin.withValues(alpha: .55),
+          disabledForegroundColor: yazi.withValues(alpha: .8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        onPressed: onTap,
+        child: Text(metin, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
       ),
     );
   }

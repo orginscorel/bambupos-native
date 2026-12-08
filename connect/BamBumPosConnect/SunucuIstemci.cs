@@ -3,6 +3,7 @@
 //        → {ok, poll_seconds, terminals:[{id,uuid,branch_id,serial_no,device_ip,listen_port,gmp3_application_no}], belirsiz_ack}
 //   GET  /api/v1/fiscal/agent/jobs?limit=1 → {jobs:[{id,uuid,idempotency_key,command,terminal_id,amount_minor,payment_type,payload}]}
 //   POST /api/v1/fiscal/agent/jobs/{id}/ack {ok, result, error, belirsiz} → {ok, status}
+//   GET  /api/v1/fiscal/agent/jobs/{id}/iptal → {iptal} (kasadan sonlandırma, 2026-12-08)
 
 using System;
 using System.Collections.Generic;
@@ -71,6 +72,24 @@ namespace BamBumPos.Connect
         public HttpYanit Isler(int limit) { return Gonder(HttpMethod.Get, "api/v1/fiscal/agent/jobs?limit=" + limit, null); }
 
         public HttpYanit Ack(long isId, object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/jobs/" + isId + "/ack", govde); }
+
+        /// <summary>Kasadan iptal istendi mi (2026-12-08)? Satış sürerken birkaç saniyede bir sorulur.
+        /// Sunucuya ulaşılamazsa false (iptal varsayılmaz; satış kendi akışında sürer).</summary>
+        public bool IptalIstendi(long isId)
+        {
+            try
+            {
+                using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(4)))
+                using (var istek = new HttpRequestMessage(HttpMethod.Get, "api/v1/fiscal/agent/jobs/" + isId + "/iptal"))
+                using (var r = _http.SendAsync(istek, cts.Token).GetAwaiter().GetResult())
+                {
+                    if (!r.IsSuccessStatusCode) return false;
+                    var g = Js.Sozluk(Js.Oku(r.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
+                    return Js.Bool(Js.Al(g, "iptal"));
+                }
+            }
+            catch { return false; }
+        }
 
         public void Dispose() { _http.Dispose(); }
     }
