@@ -340,7 +340,7 @@ void main() {
       await _bekle(t);
       await _yaz(t, '12-ust-saat-$ad');
       await t.pumpWidget(const SizedBox());
-    });
+    }, skip: _dizin == null);
   }
 
   // Önceki adisyonlar (2026-12-08): ödeme yöntemi + GMP3 mali fiş / elle fiş rozeti, taşma yok.
@@ -370,7 +370,7 @@ void main() {
       expect(find.textContaining('Elle fiş'), findsWidgets);
       await _yaz(t, '11-gecmis-$ad');
       await t.pumpWidget(const SizedBox());
-    });
+    }, skip: _dizin == null);
   }
 
   // Kasa: indirim uygulanmış adisyon (düğmede tutar + kaldırılabilir satır).
