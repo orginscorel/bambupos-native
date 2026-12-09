@@ -86,6 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android
+          retention-days: 3
           path: pos-app/cikti/*
           if-no-files-found: error
 
@@ -187,6 +188,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
+          retention-days: 3
           path: pos-app/cikti/*
           if-no-files-found: error
 
@@ -215,6 +217,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
+          retention-days: 3
           path: pos-app/cikti/*
           if-no-files-found: error
 
@@ -246,6 +249,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ios
+          retention-days: 3
           path: pos-app/cikti/*
           if-no-files-found: error
 

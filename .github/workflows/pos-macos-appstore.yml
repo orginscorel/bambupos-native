@@ -100,6 +100,7 @@ jobs:
         continue-on-error: true  # depolama kotası dolarsa yüklemeyi kırmızıya boyamasın
         with:
           name: macos-appstore
+          retention-days: 3
           path: pos-app/cikti/*
           if-no-files-found: ignore
       - name: Temizle

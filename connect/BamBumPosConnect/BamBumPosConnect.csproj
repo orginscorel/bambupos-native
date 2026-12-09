@@ -58,6 +58,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SatisIsleyici.cs" />
     <Compile Include="SunucuIstemci.cs" />
+    <Compile Include="YerelKanal.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />

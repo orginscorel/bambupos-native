@@ -39,6 +39,10 @@ namespace BamBumPos.Connect
         public DateTime? SonHeartbeat;
         public string SunucuHata;
         public bool SunucuBelirsizDestekli;
+        /// <summary>Yerel kanal portu (127.0.0.1) — 0: kapalı.</summary>
+        public int YerelPort;
+        /// <summary>Son işin sonucu sunucuya ulaştı mı (ack). Uygulama bunu görünce sunucuya hemen sorar.</summary>
+        public bool SonIsAck;
         public List<Dictionary<string, object>> Kisimlar = new List<Dictionary<string, object>>();
 
         public void Guncelle(Action<Durum> a) { lock (_k) a(this); }
@@ -75,9 +79,10 @@ namespace BamBumPos.Connect
                     { "son_hata", SonHata },
                     { "son_hata_zaman", Iso(SonHataZaman) },
                     { "son_is", SonIsId == null ? null : new Dictionary<string, object> {
-                        { "id", SonIsId }, { "sonuc", SonIsSonuc }, { "mesaj", SonIsMesaj }, { "fis_no", SonIsFis }, { "z_no", SonIsZ } } },
+                        { "id", SonIsId }, { "sonuc", SonIsSonuc }, { "mesaj", SonIsMesaj }, { "fis_no", SonIsFis }, { "z_no", SonIsZ }, { "ack", SonIsAck } } },
                     { "islenen_is", IslenenIs },
                     { "asama", Asama },
+                    { "yerel_port", YerelPort == 0 ? (object)null : YerelPort },
                     { "tuslar_kilitli", TuslarKilitli },
                     { "kisimlar", Kisimlar },
                     { "sunucu", new Dictionary<string, object> { { "son_heartbeat", Iso(SonHeartbeat) }, { "hata", SunucuHata }, { "belirsiz_ack", SunucuBelirsizDestekli } } },

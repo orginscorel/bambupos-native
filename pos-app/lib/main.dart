@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'ekranlar/mali_bekleme.dart' show maliBeklemeAc, maliBeklemeAcik;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -85,6 +87,27 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
       },
     );
     HardwareKeyboard.instance.addHandler(_tus);
+    widget.durum.api.maliOdemeSuruyor = _surenOdemeyiGoster;
+  }
+
+  /// DEVAM EDEN ÖDEME (2026-12-09): adisyonda mali cihazda süren ödeme varken yeni ödeme
+  /// denenince (bu ya da başka cihazdan başlatılmış) o ödemenin canlı penceresi açılır.
+  void _surenOdemeyiGoster(Map<String, dynamic> a) {
+    final id = (a['id'] as num?)?.toInt();
+    if (id == null || maliBeklemeAcik) return;
+    // Hata bildirimi çağıran ekranda gösterilir; pencere bir sonraki karede üstüne açılır.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _gezgin.currentState?.overlay?.context;
+      if (c == null || !c.mounted || maliBeklemeAcik) return;
+      unawaited(maliBeklemeAc(
+        c,
+        odemeIdleri: [id],
+        tutarMinor: (a['amount_minor'] as num?)?.toInt(),
+        yontem: a['yontem']?.toString(),
+        altBaslik: 'Bu adisyonda süren ödeme',
+        aciklama: 'Bu adisyonda mali cihazda süren bir ödeme var. Sonucu gelince yeni ödeme alabilirsiniz.',
+      ));
+    });
   }
 
   void _diskeYaz() => widget.durum.api.diskeYaz().ignore();

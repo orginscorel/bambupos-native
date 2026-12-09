@@ -133,4 +133,4 @@ jobs:
             build/android/*.apk
             build/android/*.aab
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
