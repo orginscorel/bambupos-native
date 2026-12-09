@@ -1544,18 +1544,17 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   /// MALİ ÖDEMEYİ SONLANDIR (2026-12-08): cihaz yanıt vermedi / sonuç belirsiz / POS'ta iptal edildi
   /// ama ödeme "bekliyor"da kaldı → alınmadı sayılır; adisyon ve raporlar etkilenmez.
+  /// 2026-12-09: takılı mali ödeme doğrudan "alınmadı" yapılmaz (cihazda kart çekilmiş olabilir —
+  /// Roka masa 14). Ortak bekleme penceresi açılır: sonuç gelirse anında yansır, "İşlemi iptal et"
+  /// iptal ister; cihaz sonucu veremiyorsa "Fiş çıktı / Fiş çıkmadı" kararı orada verilir.
   Future<void> _maliSonlandir(Json p) async {
-    final ok = await _penceredeyken(() => onayla(context, 'İşlem sonlandırılsın mı?',
-        'Bu ödeme "alınmadı" sayılıp kapatılır; yeniden ödeme alabilirsiniz. POS cihazında işlem sürüyorsa cihazdan da iptal edin.',
-        onay: 'Sonlandır', tehlikeli: true));
-    if (ok != true || !mounted) return;
-    try {
-      final r = await _api.post('/api/v1/payments/${p['id']}/mali-sonlandir');
-      if (!mounted) return;
-      context.bildir2('İşlem sonlandırıldı', r is Map && r['mesaj'] != null ? '${r['mesaj']}' : 'Ödeme alınmadı sayıldı.');
-    } on ApiHata catch (e) {
-      if (mounted) context.bildir2('Sonlandırılamadı', e.mesaj, hata: true);
-    }
+    final id = tamSayi(p['id']);
+    final r = await _penceredeyken(() => maliBeklemeAc(context,
+        odemeIdleri: [id],
+        tutarMinor: tamSayi(p['amount_minor']),
+        aciklama: 'Mali cihazdaki işlemin sonucu bekleniyor.'));
+    if (!mounted) return;
+    if (r?.sonuc == MaliSonuc.basarili) context.bildir2('Ödeme alındı', r!.mesaj != null ? 'Mali fiş: ${r.mesaj}' : 'Mali fiş kesildi.');
     await _degisimSonrasi();
   }
 

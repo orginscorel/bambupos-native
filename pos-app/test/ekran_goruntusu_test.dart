@@ -11,6 +11,7 @@ import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili, UstCubuk;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
@@ -340,6 +341,28 @@ void main() {
       await _bekle(t);
       await _yaz(t, '12-ust-saat-$ad');
       await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
+  // Mali karar (2026-12-09): cihazın sonucu alınamadı → "Fiş çıktı / Fiş çıkmadı".
+  for (final (ad, boyut, tahmin) in [('tablet', tablet, true), ('telefon', telefon, true), ('telefon-fissiz', telefon, false)]) {
+    testWidgets('mali karar $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(ek: {
+        '/api/v1/payments/77/query': jsonEncode({
+          'payment': {'id': 77, 'status': 'pending', 'method_label': 'Kredi kartı'},
+          'mali': {'asama': 'cihazda', 'talimat': 'Satış sonu cihaza ulaşılamadı. Fiş basılmış olabilir.', 'fis': null, 'tutar_minor': 33000,
+                   'cihaz_bagli': true, 'karar_gerekli': true, 'fis_tahmini': tahmin ? 'Z627-F18' : null},
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(
+          child: FilledButton(onPressed: () => maliBeklemeAc(c, odemeIdleri: const [77], tutarMinor: 33000, yontem: 'Kredi kartı'), child: const Text('aç')))))));
+      await t.tap(find.text('aç'));
+      for (var i = 0; i < 12; i++) { await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100))); await t.pump(const Duration(milliseconds: 100)); }
+      expect(find.text('Cihazın sonucu alınamadı'), findsOneWidget);
+      await _yaz(t, '13-mali-karar-$ad');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
     }, skip: _dizin == null);
   }
 

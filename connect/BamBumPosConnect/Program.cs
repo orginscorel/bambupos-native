@@ -20,7 +20,7 @@ namespace BamBumPos.Connect
 {
     internal static class Program
     {
-        public const string Surum = "1.1.1";
+        public const string Surum = "1.1.2";
         const string MutexAdi = "BamBumPosConnect_Tek_v1";
         const string DurOlayiAdi = "BamBumPosConnect_Dur_v1";
 

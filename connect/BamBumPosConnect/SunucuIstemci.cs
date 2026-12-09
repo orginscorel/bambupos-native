@@ -69,7 +69,12 @@ namespace BamBumPos.Connect
 
         public HttpYanit Heartbeat(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/heartbeat", govde); }
 
-        public HttpYanit Isler(int limit) { return Gonder(HttpMethod.Get, "api/v1/fiscal/agent/jobs?limit=" + limit, null); }
+        /// <summary>İş çek. bekleSn &gt; 0: UZUN YOKLAMA (2026-12-09) — sunucu iş gelene kadar en çok bu kadar bekletir,
+        /// iş gelir gelmez döner (eski sunucu yok sayar, hemen döner).</summary>
+        public HttpYanit Isler(int limit, int bekleSn = 0)
+        {
+            return Gonder(HttpMethod.Get, "api/v1/fiscal/agent/jobs?limit=" + limit + (bekleSn > 0 ? "&bekle=" + bekleSn : ""), null);
+        }
 
         public HttpYanit Ack(long isId, object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/jobs/" + isId + "/ack", govde); }
 
