@@ -22,6 +22,7 @@ import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
 import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/muhasebe_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
 import 'package:dio/dio.dart';
@@ -328,6 +329,45 @@ void main() {
       await _bekle(t);
       await t.pump(const Duration(seconds: 1));
       await _yaz(t, '10-raporlar-ciro-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
+  // MUHASEBELEŞTİRME (2026-12-09): Tümü › Muhasebeleştirme sayfası (yalnız nakit fişsiz satışlar).
+  for (final (ad, boyut, koyu) in [
+    ('tablet', tablet, false),
+    ('telefon', telefon, false),
+    ('tablet-koyu', tablet, true),
+  ]) {
+    testWidgets('muhasebe $ad', (t) async {
+      await _boyut(t, boyut);
+      koyuTema.value = koyu;
+      addTearDown(() => koyuTema.value = false);
+      final simdi = DateTime.now();
+      String once(int dk) => simdi.subtract(Duration(minutes: dk)).toIso8601String();
+      final d = await _durum(ek: {
+        '/api/v1/fiscal/fissiz': jsonEncode({
+          'adisyonlar': [
+            {'order_id': 15412, 'baslik': 'Masa 7 #15412', 'kapanis': once(14), 'tutar_minor': 64500, 'basilabilir': true, 'neden': null},
+            {'order_id': 15398, 'baslik': 'Semih Bey #15398', 'kapanis': once(52), 'tutar_minor': 23000, 'basilabilir': true, 'neden': null},
+            {'order_id': 15377, 'baslik': 'Bahçe 3 #15377', 'kapanis': once(95), 'tutar_minor': 41250, 'basilabilir': false, 'neden': 'Servis ücreti / yuvarlama farkı var: cihaz bu tutarı otomatik kabul etmez.'},
+          ],
+          'kesilenler': [
+            {'order_id': 15360, 'baslik': 'Masa 2 #15360', 'tutar_minor': 18000, 'fis': 'Z14-F31', 'yol': 'otomatik', 'zaman': once(120)},
+            {'order_id': 15342, 'baslik': 'Paket #15342', 'tutar_minor': 52500, 'fis': 'Z14-F27', 'yol': 'elle', 'zaman': once(180)},
+          ],
+          'ozet': {'bekleyen_adet': 3, 'bekleyen_tutar_minor': 128750, 'kesilen_adet': 2, 'kesilen_tutar_minor': 70500},
+          'donem': 'gun',
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: MuhasebeEkrani()))));
+      await _bekle(t);
+      await _yaz(t, '12-muhasebe-$ad');
+      if (!koyu) {
+        await t.tap(find.text('Elle kestim').last);
+        await _bekle(t);
+        await _yaz(t, '12-muhasebe-elle-$ad');
+      }
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
   }
