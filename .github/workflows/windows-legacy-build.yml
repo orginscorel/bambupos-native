@@ -78,8 +78,10 @@ jobs:
         run: flutter test 2>&1 | tee ../test.log
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: legacy-denetim-loglari
+          retention-days: 3
           path: |
             windows_legacy/analiz.log
             windows_legacy/test.log
@@ -90,6 +92,8 @@ jobs:
     name: Windows 7 x64 — derleme, denetim, kurulum
     needs: denetim
     runs-on: windows-2022
+    permissions:
+      contents: write
     defaults:
       run:
         shell: pwsh
@@ -198,42 +202,29 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: windows-legacy-x64
+          retention-days: 3
           path: |
             windows_legacy/yapi/cikti/Windows-Legacy-x64-*
             windows_legacy/yapi/cikti/SURUM.txt
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: windows-legacy-tani
+          retention-days: 3
           path: |
             windows_legacy/yapi/cikti/*.log
             windows_legacy/yapi/cikti/*.txt
           if-no-files-found: ignore
 
-      - name: Denetim sonucu
-        if: steps.ice.outputs.kod != '0'
-        run: throw "Windows 7 içe aktarma denetimi geçmedi — windows-legacy-tani/w7-denetim.txt"
-
-  yayin:
-    name: GitHub Release (legacy kanalı)
-    if: startsWith(github.ref, 'refs/tags/pos-legacy-v')
-    needs: [denetim, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-legacy-x64
-          path: cikti
-      - name: Doğrula
-        working-directory: cikti
-        run: |
-          for f in *.sha256; do sha256sum -c "$f"; done
-      - uses: softprops/action-gh-release@v2
+      # 2026-12-09: paketler Release'e DOĞRUDAN yüklenir (artifact kotası dolunca yayın duruyordu).
+      - name: GitHub Release (legacy kanalı)
+        if: startsWith(github.ref, 'refs/tags/pos-legacy-v') && steps.ice.outputs.kod == '0'
+        uses: softprops/action-gh-release@v2
         with:
           name: BamBumPOS POS ${{ needs.denetim.outputs.yayin }} — Windows 7 / 8.1 (Legacy)
           prerelease: false
@@ -247,7 +238,24 @@ jobs:
             | `Windows-Legacy-x64-Setup.exe` | Kurulum (önceki sürümün üstüne kurulur, ayarlar korunur) |
             | `Windows-Legacy-x64-Portable.zip` | Taşınabilir (kurulumsuz) |
             | `*.sha256` | SHA-256 doğrulama |
+          fail_on_unmatched_files: true
           files: |
-            cikti/Windows-Legacy-x64-Setup.exe
-            cikti/Windows-Legacy-x64-Portable.zip
-            cikti/*.sha256
+            windows_legacy/yapi/cikti/Windows-Legacy-x64-Setup.exe
+            windows_legacy/yapi/cikti/Windows-Legacy-x64-Portable.zip
+            windows_legacy/yapi/cikti/*.sha256
+
+      - name: Denetim sonucu
+        if: steps.ice.outputs.kod != '0'
+        run: throw "Windows 7 içe aktarma denetimi geçmedi — windows-legacy-tani/w7-denetim.txt"
+
+  yayin:
+    name: GitHub Release (legacy kanalı)
+    if: startsWith(github.ref, 'refs/tags/pos-legacy-v')
+    needs: [denetim, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release paketleri
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
