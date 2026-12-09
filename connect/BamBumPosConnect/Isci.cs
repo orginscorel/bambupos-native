@@ -187,7 +187,7 @@ namespace BamBumPos.Connect
                     else Durum.O.Hata("Beklenmeyen hata: " + ex.Message);
                 }
                 finally { Durum.O.Guncelle(d => d.IslenenIs = null); }
-            } while (!_dur.WaitOne(_a.YoklamaMs));
+            } while (!_dur.WaitOne(_uzunYoklama ? 20 : _a.YoklamaMs)); // uzun yoklamada sunucu zaten bekletti
 
             // Temiz çıkış: tuş kilidini aç, bağlantıyı kapat.
             try { if (_cihaz != null) _cihaz.Kapat(); } catch (Exception ex) { Gunluk.Hata("kapanış", ex); }
@@ -202,8 +202,13 @@ namespace BamBumPos.Connect
             _sdk = null; _cihaz = null; _isleyici = null;
         }
 
+        /// <summary>Son iş isteğinde sunucu uzun yoklamayı uyguladı mı (2026-12-09).</summary>
+        bool _uzunYoklama;
+        const int UzunYoklamaSn = 6;
+
         void Tur()
         {
+            _uzunYoklama = false;
             if ((DateTime.UtcNow - _sonGunlukTemizlik).TotalMinutes >= 10)
             {
                 _sonGunlukTemizlik = DateTime.UtcNow;
@@ -248,21 +253,25 @@ namespace BamBumPos.Connect
 
             // İşler (birer birer — claim edilen iş beklemesin).
             if (Durdu) return;
-            var y = _sunucu.Isler(1);
+            var y = _sunucu.Isler(1, UzunYoklamaSn);
             if (!y.Basarili) { Durum.O.Guncelle(d => d.SunucuHata = y.Hata); return; }
+            _uzunYoklama = Js.Bool(Js.Al(y.Govde, "uzun"));
             foreach (var o in Js.Liste(Js.Al(y.Govde, "jobs")))
             {
                 var jd = Js.Sozluk(o);
                 if (jd == null) continue;
                 // Tuşlar YALNIZ iş sürerken kilitli (2026-12-06): sürekli kilit cihazı "donmuş"
                 // gösteriyordu; personel işler arasında cihazı serbestçe kullanabilmeli.
+                // Yeni satıştan ÖNCE belirsiz kalan satış kanıtlanmaya çalışılır (yeni satış açılınca
+                // fiş no karşılaştırması güvenilmez olur → kanıt fırsatı kaçar).
+                if (_defter.Durumda("belirsiz").Count > 0) { try { BelirsizleriIzle(); } catch (Exception ex) { Gunluk.Hata("belirsiz izleme", ex); } }
                 _cihaz.IsBasladi();
                 try { IsIsle(MaliIs.Coz(jd)); }
                 finally { _cihaz.IsBitti(); }
                 if (Durdu) return;
             }
 
-            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 30) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
+            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 10) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
             if (Durum.O.Oku(d => d.IslenenIs) == null && _cihaz.Bagli)
                 Durum.O.Guncelle(d => { if (d.Asama != null && d.Asama.StartsWith("Cihaz")) return; d.Asama = null; });
         }

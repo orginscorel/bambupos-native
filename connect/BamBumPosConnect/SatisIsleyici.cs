@@ -31,7 +31,17 @@ namespace BamBumPos.Connect
         /// <summary>Kart beklerken art arda bağlantı hatası toleransı (her biri zaten yeniden bağlanmayı dener).</summary>
         const int KartBaglantiTolerans = 3;
         /// <summary>Satış sonu (fiş/ana menü) durum yoklama aralığı. Kart beklerken 1 sn kalır (cihaz bankayla konuşur).</summary>
-        const int SonucYoklamaMs = 500;
+        const int SonucYoklamaMs = 250;
+        /// <summary>Kart beklerken durum yoklama aralığı (2026-12-09: 1 sn → 0,3 sn; onay anında görülür).</summary>
+        const int KartYoklamaMs = 300;
+        /// <summary>Ödeme sonrası hızlı fiş kanıtı denemeleri arası (tek ReceiptData okuması).</summary>
+        const int KanitAraligiMs = 600;
+        /// <summary>Satış sonunda bağlantı koparsa yeniden bağlanıp sormaya devam süresi (2026-12-09, Roka masa 14).</summary>
+        const int SonucBaglantiToleransSn = 45;
+        /// <summary>Erken onaydan sonra gelen yeni satış, önceki fişin basılıp cihazın ana menüye dönmesini en çok bu kadar bekler.</summary>
+        const int OncekiBitisBeklemeSn = 40;
+        /// <summary>Son ödeme ana menü beklenmeden (erken) onaylandı — yeni satış önceki fişin bitmesini bekler.</summary>
+        DateTime _sonErkenOnay = DateTime.MinValue;
 
         // ---- KASADAN İPTAL (2026-12-08): sunucuda "Sonlandır / İptal et" basıldı mı?
         // GMP3 tek iş parçacığı: satış sürerken yeni iş alınamaz → satış döngüleri kendisi sorar.
@@ -182,6 +192,25 @@ namespace BamBumPos.Connect
             int e = _c.EcrDurum(out ecr);
             if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
 
+            // ÖNCEKİ FİŞ BİTİYOR (2026-12-09): önceki ödeme fiş kanıtıyla ERKEN onaylandı; cihaz o fişi /
+            // slibi basıp ana menüye dönmeye devam ediyor olabilir. Satış BAŞLAMADAN beklenir (ödeme alınmaz,
+            // ödenmiş fişe dokunulmaz); ana menüye dönünce anında devam edilir.
+            if (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.Login && ecr != Ecr.ZReportRequired
+                && ecr != Ecr.PrintingMerchantSlip && (DateTime.UtcNow - _sonErkenOnay).TotalSeconds < OncekiBitisBeklemeSn + 60)
+            {
+                Asama("Önceki fiş basılıyor — bitince satış başlayacak");
+                var sinir = DateTime.UtcNow.AddSeconds(OncekiBitisBeklemeSn);
+                while (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.PrintingMerchantSlip && DateTime.UtcNow < sinir)
+                {
+                    if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
+                    Thread.Sleep(250);
+                    if (_c.EcrDurum(out ecr) != Hata.Yok) { ecr = -1; Thread.Sleep(500); }
+                }
+                e = _c.EcrDurum(out ecr);
+                if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
+                Gunluk.Yaz("önceki fiş beklemesi bitti: " + Ecr.Ad(ecr));
+            }
+
             if (ecr == Ecr.Login)
             {
                 Asama("Kasiyer girişi yapılıyor");
@@ -264,7 +293,9 @@ namespace BamBumPos.Connect
             e = _c.SatisDurum(out sale, ref fis);
             if (e != Hata.Yok || !fis.Var)
                 return IptalEtVeSonuc(fis, "Satış başladı ama fiş numarası okunamadı (" + Hata.Ad(e) + ")");
-            _defter.Guncelle(kayit, k => { k.FisNo = fis.FisNo; k.ZNo = fis.ZNo; });
+            // 2026-12-09: EKÜ no da yazılır — belirsiz satışın sonradan doğrulanması (BelirsiziCoz) EKÜ'süz fişi okuyamıyordu.
+            var acilanFis = fis;
+            _defter.Guncelle(kayit, k => { k.FisNo = acilanFis.FisNo; k.ZNo = acilanFis.ZNo; if (acilanFis.EkuNo > 0) k.EkuNo = acilanFis.EkuNo; });
             Gunluk.Yaz("iş#" + job.Id + " satış açıldı " + fis);
 
             // Başka bir yarım satışa yazmadığımızı doğrula: boş olmalı.
@@ -391,7 +422,7 @@ namespace BamBumPos.Connect
                 if (e != Hata.Yok) { belirsiz = IsSonucu.Belirsiz(_c.HataMetni("Ödeme durumu (fiş verisi) okunamadı", e)); return 2; }
                 if (son.Odenen != oncekiOdenen) return 1;
                 if (++kararli >= 4) return 0;
-                Thread.Sleep(1000);
+                Thread.Sleep(600); // 2026-12-09: 1 sn → 0,6 sn (4 kararlı okuma yine şart)
             }
             belirsiz = IsSonucu.Belirsiz("Ödeme sonrası cihaz durumu netleşmedi.");
             return 2;
@@ -514,7 +545,7 @@ namespace BamBumPos.Connect
         IsSonucu KartBekle()
         {
             var bitis = DateTime.UtcNow.AddSeconds(_a.KartBeklemeSn);
-            Thread.Sleep(300);
+            Thread.Sleep(150);
             int ardisikHata = 0;
             while (true)
             {
@@ -542,34 +573,62 @@ namespace BamBumPos.Connect
                 if (KasadanIptal() && !_iptalBildirildi) { _iptalBildirildi = true; Asama("Kasadan iptal istendi — POS cihazında kart işlemini iptal edin"); }
                 if (DateTime.UtcNow > bitis)
                     return IsSonucu.Belirsiz("Kart işlemi " + _a.KartBeklemeSn + " sn içinde tamamlanmadı; cihazda sonucu kontrol edin.");
-                Thread.Sleep(1000);
+                Thread.Sleep(KartYoklamaMs);
             }
         }
 
-        /// <summary>checkSaleEnd + son doğrulama: ana menü + ReceiptData kanıtı.</summary>
+        /// <summary>checkSaleEnd + son doğrulama. 2026-12-09 "hızlı ve kusursuz": banka onayı/ödeme alınır
+        /// alınmaz fiş verisi (ReceiptData) birebir tutuyorsa ÖDENDİ döner — müşteri fişinin basılmasını,
+        /// işyeri nüshasını, ana menüyü BEKLEMEZ (kağıt bitse de onay alınmışsa ödendi). Bağlantı koparsa
+        /// pes etmez: yeniden bağlanıp sormaya devam eder (Roka masa 14: tek kopuklukta "belirsiz" olmuştu).</summary>
         IsSonucu Sonuclandir(long beklenen, int kalemSayisi, ref FisKimligi fis)
         {
-            Asama("Fiş basılıyor / doğrulanıyor");
+            Asama("Ödeme onayı alınıyor");
             var bitis = DateTime.UtcNow.AddSeconds(60);
-            var baslangic = DateTime.UtcNow;
             var sonKanit = DateTime.MinValue;
             var sonSinir = DateTime.UtcNow.AddMinutes(5); // kağıt / işyeri nüshası için uzatma tavanı
+            var kopmaBasi = DateTime.MinValue;
             int ecr = -1, sale = -1;
             while (true)
             {
                 int e = _c.EcrSatisDurum(out ecr, out sale);
-                if (e != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Satış sonu cihaza ulaşılamadı", e) + ". Fiş basılmış olabilir.");
+                if (e != Hata.Yok)
+                {
+                    // Cihaz fiş basarken / bankayla konuşurken geç yanıt verebilir: EcrSatisDurum zaten yeniden
+                    // bağlanır; burada SonucBaglantiToleransSn boyunca sormaya devam edilir.
+                    if (kopmaBasi == DateTime.MinValue) kopmaBasi = DateTime.UtcNow;
+                    if ((DateTime.UtcNow - kopmaBasi).TotalSeconds < SonucBaglantiToleransSn)
+                    {
+                        Gunluk.Yaz(_c.HataMetni("satış sonu durum okunamadı, yeniden deneniyor", e));
+                        Asama("Cihaz yanıtı bekleniyor — bağlantı yenileniyor");
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+                    var kurtar = Dogrula(beklenen, kalemSayisi, ref fis);
+                    if (kurtar.Tur == SonucTuru.Basarili) return Odendi(kurtar, "bağlantı koptu ama fiş kanıtlandı");
+                    return IsSonucu.Belirsiz(_c.HataMetni("Satış sonu cihaza ulaşılamadı", e) + ". Fiş basılmış olabilir.");
+                }
+                kopmaBasi = DateTime.MinValue;
                 if (ecr == Ecr.MainMenu || ecr == Ecr.Idle) break;
-                // Fiş tamamlandı ama cihaz satış ekranında (onay / nüsha / bilgi ekranı): fiş verisi
-                // tam ödenmiş gösteriyorsa sonuç KESİNDİR — ana menüyü beklemeden başarılı dön.
-                if (ecr == Ecr.Sale && sale != Satis.WaitingForInput && (DateTime.UtcNow - baslangic).TotalSeconds >= 5
-                    && (DateTime.UtcNow - sonKanit).TotalSeconds >= 3)
+
+                bool girdiBekliyor = ecr == Ecr.Sale && sale == Satis.WaitingForInput;
+                bool kartta = (ecr == Ecr.Sale && sale == Satis.WaitingForTransactionCompleted)
+                              || ecr == Ecr.InsertedCardCheck || ecr == Ecr.PaymentApplicationActive
+                              || ecr == Ecr.MealcardApplicationSelection || ecr == Ecr.SaleWithCardPaymentCanceled;
+
+                // ERKEN ONAY: ödeme tam ve fiş birebir → hemen ödendi (fiş/nüsha basımı arka planda sürer).
+                if (!girdiBekliyor && !kartta && (DateTime.UtcNow - sonKanit).TotalMilliseconds >= KanitAraligiMs)
                 {
                     sonKanit = DateTime.UtcNow;
-                    var erken = Dogrula(beklenen, kalemSayisi, ref fis);
-                    if (erken.Tur == SonucTuru.Basarili) { Gunluk.Yaz("satış ekranında kaldı ama fiş kanıtlandı (" + Satis.Ad(sale) + ")"); return erken; }
+                    var erken = HizliKanit(beklenen, kalemSayisi, ref fis);
+                    if (erken != null)
+                    {
+                        if (ecr == Ecr.PrintingMerchantSlip) erken.Sonuc["isyeri_nushasi_bekliyor"] = true;
+                        return Odendi(erken, "erken onay (" + Ecr.Ad(ecr) + " / " + Satis.Ad(sale) + ")");
+                    }
                 }
-                if (ecr == Ecr.Sale && sale == Satis.WaitingForInput)
+
+                if (girdiBekliyor)
                 {
                     // Satış kapanmadı: ödeme yetmedi mi? (kararlı doğrulama; tek okumayla iptal yok)
                     FisToplam t; IsSonucu bel;
@@ -593,11 +652,7 @@ namespace BamBumPos.Connect
                 }
                 if (ecr == Ecr.PrintingMerchantSlip)
                 {
-                    // İŞYERİ NÜSHASI (2026-12-08): banka onayı alınmış, mali fiş + müşteri slibi çıkmış; cihaz
-                    // yalnız işletme kopyası için Giriş tuşunu bekliyor. Eskiden ödeme bu tuşa (ya da 5 dk
-                    // tavana) kadar "bekliyor"da kalıyordu → kasiyer Sonlandır'a basıp ikinci çekim riski.
-                    // Fiş KANITI (ReceiptData: toplam = beklenen, ödenen ≥ toplam, kalem sayısı) varsa hemen
-                    // başarılı dönülür; kanıt yoksa eskisi gibi beklenir (davranış en kötü ihtimalle aynı).
+                    // İŞYERİ NÜSHASI: hızlı kanıt yukarıda denendi; okunamadıysa tam doğrulama (yeniden denemeli).
                     Asama("Cihazda Giriş tuşuna basın (işyeri nüshası)");
                     if ((DateTime.UtcNow - sonKanit).TotalSeconds >= 2)
                     {
@@ -605,10 +660,8 @@ namespace BamBumPos.Connect
                         var nusha = Dogrula(beklenen, kalemSayisi, ref fis);
                         if (nusha.Tur == SonucTuru.Basarili)
                         {
-                            Gunluk.Yaz("işyeri nüshası bekleniyor ama fiş kanıtlandı → ödeme onaylandı");
-                            Asama("Ödendi — cihazda Giriş tuşuna basın (işyeri nüshası)");
                             nusha.Sonuc["isyeri_nushasi_bekliyor"] = true;
-                            return nusha;
+                            return Odendi(nusha, "işyeri nüshası bekleniyor ama fiş kanıtlandı");
                         }
                     }
                     if (bitis < sonSinir) bitis = DateTime.UtcNow.AddSeconds(60);
@@ -622,14 +675,41 @@ namespace BamBumPos.Connect
                 {
                     // Son şans: fiş verisi tam ödenmiş gösteriyorsa başarılı say.
                     var son = Dogrula(beklenen, kalemSayisi, ref fis);
-                    if (son.Tur == SonucTuru.Basarili) return son;
-                }
-                if (DateTime.UtcNow > bitis)
+                    if (son.Tur == SonucTuru.Basarili) return Odendi(son, "süre sonunda fiş kanıtlandı");
                     return IsSonucu.Belirsiz("Cihaz ana menüye dönmedi (" + Ecr.Tr(ecr) + "). Fiş basılmış olabilir; cihazı kontrol edin.");
+                }
                 Thread.Sleep(SonucYoklamaMs);
             }
 
-            return DogrulaYaDaPosIptali(beklenen, kalemSayisi, ref fis);
+            var anaMenu = DogrulaYaDaPosIptali(beklenen, kalemSayisi, ref fis);
+            return anaMenu.Tur == SonucTuru.Basarili ? Odendi(anaMenu, "ana menüde fiş kanıtlandı") : anaMenu;
+        }
+
+        /// <summary>Başarılı sonucu kasaya anında duyurur (heartbeat talimatı) ve günlüğe yazar.</summary>
+        IsSonucu Odendi(IsSonucu s, string neden)
+        {
+            _sonErkenOnay = DateTime.UtcNow;
+            Gunluk.Yaz("ÖDENDİ " + s.Fis + " — " + neden);
+            Asama(s.Sonuc.ContainsKey("isyeri_nushasi_bekliyor")
+                ? "Ödendi — cihazda Giriş tuşuna basın (işyeri nüshası)"
+                : "Ödendi — fiş basılıyor");
+            return s;
+        }
+
+        /// <summary>HIZLI KANIT (2026-12-09): TEK ReceiptData okuması (bekleme / yeniden deneme yok).
+        /// Toplam = beklenen, ödenen ≥ toplam ve kalem sayısı birebirse kesin başarı; değilse null.</summary>
+        IsSonucu HizliKanit(long beklenen, int kalemSayisi, ref FisKimligi fis)
+        {
+            var f = fis;
+            FisToplam t;
+            int e;
+            try { e = _s.ReceiptData(Cihaz.T, ref f, out t); }
+            catch (Exception ex) { Gunluk.Yaz("hızlı kanıt okunamadı: " + ex.Message); return null; }
+            if (e != Hata.Yok || t == null) return null;
+            if ((long)t.Toplam != beklenen || (long)t.Odenen < beklenen || (kalemSayisi > 0 && t.KalemSayisi != kalemSayisi)) return null;
+            fis = f;
+            Gunluk.Yaz("hızlı kanıt " + fis + ": " + t);
+            return BasariSonucu(fis, t);
         }
 
         /// <summary>POS'TA İPTAL TESPİTİ (2026-12-08, Çamlık masa 1): satıcı kart işlemini POS'tan iptal edince
@@ -661,6 +741,25 @@ namespace BamBumPos.Connect
             return r;
         }
 
+        /// <summary>Kanıtlı fiş → başarılı iş sonucu (ack gövdesi).</summary>
+        static IsSonucu BasariSonucu(FisKimligi fis, FisToplam t)
+        {
+            var s = new IsSonucu { Tur = SonucTuru.Basarili, Mesaj = "Mali fiş kesildi: " + fis, Fis = fis };
+            s.Sonuc["receipt_no"] = (long)fis.FisNo;
+            s.Sonuc["z_no"] = (long)fis.ZNo;
+            if (fis.EkuNo > 0) s.Sonuc["eru_no"] = (long)fis.EkuNo;
+            s.Sonuc["provider_ref"] = "Z" + fis.ZNo + "-F" + fis.FisNo;
+            s.Sonuc["total_amount_minor"] = (long)t.Toplam;
+            s.Sonuc["vat_total_minor"] = (long)t.Kdv;
+            s.Sonuc["item_count"] = (long)t.KalemSayisi;
+            s.Sonuc["odemeler"] = new Dictionary<string, object> {
+                { "nakit", (long)t.Nakit }, { "kart", (long)t.Kart }, { "kart_adet", (long)t.KartAdet },
+                { "yemek", (long)t.Yemek }, { "diger", (long)t.Diger } };
+            if (fis.Zaman > 0) s.Sonuc["fis_zamani_unix"] = (long)fis.Zaman;
+            s.Sonuc["dogrulama"] = "receipt_data";
+            return s;
+        }
+
         /// <summary>Kanıt: ReceiptData(fiş) — toplam = beklenen, ödenen ≥ toplam (ve kalem sayısı).</summary>
         IsSonucu Dogrula(long beklenen, int kalemSayisi, ref FisKimligi fis)
         {
@@ -684,20 +783,7 @@ namespace BamBumPos.Connect
                 return b;
             }
 
-            var s = new IsSonucu { Tur = SonucTuru.Basarili, Mesaj = "Mali fiş kesildi: " + fis, Fis = fis };
-            s.Sonuc["receipt_no"] = (long)fis.FisNo;
-            s.Sonuc["z_no"] = (long)fis.ZNo;
-            if (fis.EkuNo > 0) s.Sonuc["eru_no"] = (long)fis.EkuNo;
-            s.Sonuc["provider_ref"] = "Z" + fis.ZNo + "-F" + fis.FisNo;
-            s.Sonuc["total_amount_minor"] = (long)t.Toplam;
-            s.Sonuc["vat_total_minor"] = (long)t.Kdv;
-            s.Sonuc["item_count"] = (long)t.KalemSayisi;
-            s.Sonuc["odemeler"] = new Dictionary<string, object> {
-                { "nakit", (long)t.Nakit }, { "kart", (long)t.Kart }, { "kart_adet", (long)t.KartAdet },
-                { "yemek", (long)t.Yemek }, { "diger", (long)t.Diger } };
-            if (fis.Zaman > 0) s.Sonuc["fis_zamani_unix"] = (long)fis.Zaman;
-            s.Sonuc["dogrulama"] = "receipt_data";
-            return s;
+            return BasariSonucu(fis, t);
         }
 
         // =====================================================================
@@ -755,6 +841,8 @@ namespace BamBumPos.Connect
             FisToplam t;
             e = _c.FisVerisi(ref fis, out t);
             if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Cihazda açık satış var, fiş verisi okunamadı", e));
+            if (t.Odenen != 0 && t.Toplam > 0 && t.Odenen >= t.Toplam)
+                return IsSonucu.Basarisiz("Cihaz önceki fişi (" + fis + ") henüz tamamlamadı (yazıcı / kağıt?). Cihazı kontrol edin, sonra ödemeyi tekrar gönderin. (Ödeme alınmadı.)");
             if (t.Odenen != 0)
             {
                 var sahibi = "";
@@ -839,7 +927,9 @@ namespace BamBumPos.Connect
             int ecr, sale;
             if (_c.EcrSatisDurum(out ecr, out sale) != Hata.Yok) return null;
             if (ecr != Ecr.MainMenu && ecr != Ecr.Idle) return null;
-            var fis = new FisKimligi { FisNo = (uint)k.FisNo, ZNo = (uint)k.ZNo, EkuNo = (uint)k.EkuNo };
+            // EKÜ no defterde yoksa (1.1.1 ve öncesi kayıt) cihazın bilinen son EKÜ'sü kullanılır.
+            long eku = k.EkuNo > 0 ? k.EkuNo : _defter.SonEkuNo();
+            var fis = new FisKimligi { FisNo = (uint)k.FisNo, ZNo = (uint)k.ZNo, EkuNo = (uint)eku };
             var d = Dogrula(k.Beklenen, (int)k.KalemSayisi, ref fis);
             return d.Tur == SonucTuru.Basarili ? d : null;
         }

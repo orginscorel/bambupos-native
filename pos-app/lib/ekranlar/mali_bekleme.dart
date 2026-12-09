@@ -79,6 +79,10 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
   late String? _yontem = widget.yontem;
   Timer? _saat;
   bool _kapandi = false;
+  /// 2026-12-09: cihazın sonucu alınamadı → kasiyer "Fiş çıktı / Fiş çıkmadı" der (web ile aynı).
+  bool _karar = false;
+  String? _fisTahmini;
+  final _fisGiris = TextEditingController();
 
   @override
   void initState() {
@@ -108,6 +112,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     _saat?.cancel();
     _don.dispose();
     _geri.dispose();
+    _fisGiris.dispose();
     super.dispose();
   }
 
@@ -116,7 +121,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     bool surer() => !_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_sonYoklama)
         && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
     while (surer()) {
-      await Future<void>.delayed(Duration(milliseconds: ilk ? 700 : 1000)); // 2026-12-08: 1,8 sn → 1 sn
+      await Future<void>.delayed(Duration(milliseconds: ilk ? 300 : 500)); // 2026-12-09: 1 sn → 0,5 sn (sonuç anında)
       ilk = false;
       if (_fisKipi) {
         try {
@@ -156,6 +161,8 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
               _cihazBagli = mali['cihaz_bagli'] != false;
               if (mali['fis'] != null) _fis = '${mali['fis']}';
               _tutar ??= (mali['tutar_minor'] as num?)?.toInt();
+              _karar = mali['karar_gerekli'] == true && '${p['status'] ?? ''}' == 'pending';
+              _fisTahmini = mali['fis_tahmini']?.toString();
             });
           }
           _yontem ??= p['method_label']?.toString();
@@ -176,8 +183,9 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     if (_kapandi || _sonuc == MaliSonuc.red) return;
     if (_kalan.isEmpty) {
       _asama = 'tamam';
+      _karar = false;
       _bitir(MaliSonuc.basarili, null);
-      await Future<void>.delayed(const Duration(milliseconds: 1600));
+      await Future<void>.delayed(const Duration(milliseconds: 900)); // 2026-12-09: 1,6 sn → 0,9 sn
       if (mounted) Navigator.of(context).pop((sonuc: MaliSonuc.basarili, mesaj: _fis));
     } else {
       _bitir(MaliSonuc.gecikti, _fisKipi ? _gecikmeFisMetni : _gecikmeMetni);
@@ -211,6 +219,36 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
           _talimat = e.mesaj;
         });
       }
+    }
+  }
+
+  /// KASİYER KARARI (2026-12-09): cihazın sonucu alınamadı; kasiyer cihaza / slibe bakıp söyler.
+  Future<void> _kararVer(String karar) async {
+    if (_mesgul) return;
+    setState(() => _mesgul = true);
+    try {
+      final fisNo = int.tryParse(_fisGiris.text.replaceAll(RegExp(r'\D'), ''));
+      String? son;
+      for (final id in [..._kalan]) {
+        final r = await widget.api.post('/api/v1/payments/$id/mali-karar', {
+          'karar': karar,
+          if (fisNo != null && fisNo > 0) 'fis_no': fisNo,
+        });
+        final m = r is Map ? r : const {};
+        final p = (m['payment'] is Map) ? m['payment'] as Map : const {};
+        if (m['mesaj'] != null) son = '${m['mesaj']}';
+        final d = '${p['status'] ?? ''}';
+        if (d == 'succeeded') {
+          _kalan.remove(id);
+        } else if (d == 'failed' || d == 'cancelled') {
+          if (mounted) setState(() => _mesgul = false);
+          _bitir(MaliSonuc.red, son ?? 'Ödeme alınmadı olarak kaydedildi; yeniden alabilirsiniz.');
+          return;
+        }
+      }
+      if (mounted) setState(() { _mesgul = false; _karar = false; });
+    } on ApiHata catch (e) {
+      if (mounted) setState(() { _mesgul = false; _talimat = e.mesaj; });
     }
   }
 
@@ -458,8 +496,60 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                       ),
                     ),
                   ],
+                  // KARAR: cihazın sonucu alınamadı — "Fiş çıktı / Fiş çıkmadı".
+                  if (_karar && !_fisKipi && (_sonuc == null || _sonuc == MaliSonuc.gecikti)) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                      decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(18), border: Border.all(color: Renk.uyariKenar)),
+                      child: Column(children: [
+                        Text('Cihazın sonucu alınamadı', textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Renk.uyari)),
+                        const SizedBox(height: 6),
+                        Text.rich(
+                          TextSpan(children: [
+                            const TextSpan(text: 'POS cihazına ve slibe bakın: '),
+                            TextSpan(text: _fisTahmini != null ? '$_fisTahmini numaralı fiş' : 'mali fiş', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            const TextSpan(text: ' çıktı mı?'),
+                          ]),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14.5, height: 1.45, color: Renk.yazi),
+                        ),
+                        if (_fisTahmini == null) ...[
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Text('Fiş no', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Renk.ikinci)),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 110,
+                              child: TextField(
+                                controller: _fisGiris,
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.center,
+                                maxLength: 6,
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                                decoration: const InputDecoration(counterText: '', hintText: 'ör. 18', isDense: true),
+                              ),
+                            ),
+                          ]),
+                        ],
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(child: _Dugme(metin: 'Fiş çıktı — alındı', tur: _DugmeTuru.ana, renk: Renk.basari, onTap: _mesgul ? null : () => _kararVer('alindi'))),
+                          const SizedBox(width: 10),
+                          Expanded(child: _Dugme(metin: 'Fiş çıkmadı', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : () => _kararVer('alinmadi'))),
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton(
+                      onPressed: _mesgul ? null : () => Navigator.of(context).pop((sonuc: MaliSonuc.gecikti, mesaj: _mesaj)),
+                      child: Text('Kapat — sonra karar vereceğim', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.ikinci)),
+                    ),
+                  ],
                   // Bekliyor: her an iptal (iki adımlı onay).
-                  if (_sonuc == null) ...[
+                  if (_sonuc == null && !_karar) ...[
                     const SizedBox(height: 18),
                     if (!_iptalOnay)
                       _Dugme(metin: 'İşlemi iptal et', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = true))
@@ -471,7 +561,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                       ]),
                   ],
                   // Süre doldu: sonlandır / beklemeye devam / kapat — yoklama sürer.
-                  if (_sonuc == MaliSonuc.gecikti) ...[
+                  if (_sonuc == MaliSonuc.gecikti && !_karar) ...[
                     const SizedBox(height: 18),
                     _Dugme(metin: _mesgul ? 'Sonlandırılıyor…' : 'Sonlandır', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir),
                     const SizedBox(height: 10),

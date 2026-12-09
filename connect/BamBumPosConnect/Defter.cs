@@ -108,6 +108,12 @@ namespace BamBumPos.Connect
             }
         }
 
+        /// <summary>Defterdeki en son bilinen EKÜ no (yoksa 0).</summary>
+        public long SonEkuNo()
+        {
+            lock (_k) return _kayitlar.Where(x => x.EkuNo > 0).OrderByDescending(x => x.Id).Select(x => x.EkuNo).FirstOrDefault();
+        }
+
         public long SonSatisSirasi()
         {
             lock (_k) return _kayitlar.Count == 0 ? 0 : _kayitlar.Max(x => x.SatisSirasi);
