@@ -108,6 +108,10 @@ jobs:
           if ("${{ inputs.surum_uyarisi }}" -eq "true") { $ek = @("--surum-uyarisi") }
           python windows_legacy\scripts\hazirla.py --yapi-no ${{ github.run_number }} @ek
           if ($LASTEXITCODE -ne 0) { throw "hazırlık durdu" }
+      # windows-2022 imajındaki Git bash'te unzip artık yok (2026-12-09): flutter-action kurulumu için ekle.
+      - name: unzip sağla
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
