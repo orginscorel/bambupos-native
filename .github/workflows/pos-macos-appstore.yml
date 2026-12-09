@@ -28,7 +28,7 @@ defaults:
 jobs:
   macappstore:
     name: Mac App Store yükleme
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Xcode 26 seç
