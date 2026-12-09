@@ -76,10 +76,10 @@ enum PosEkrani {
   mesaiQr('mesai-qr', 'Mesai / mola QR', 'Mesai QR', Icons.schedule_rounded, '/panel/mesai-qr', izin: null, ozellik: 'shifts'),
   borclar('receivables', 'Borçlar / Şahıslar', 'Borçlar / Şahıslar', Icons.inbox_outlined, '/panel/borclar', izin: 'receivables.view', ozellik: 'receivables', para: true),
   giderler('expenses', 'Giderler', 'Giderler', Icons.receipt_outlined, '/panel/gelir-gider', izin: 'cash.close', para: true),
+  gunSonu('eod', 'Gün Sonu', 'Gün sonu', Icons.assignment_outlined, '/panel/gun-sonu', izin: 'reports.view', para: true),
   /// MUHASEBELEŞTİRME (2026-12-09): mali fişi kesilmemiş nakit satışlar — yalnız mali cihaz kurulu
   /// işletmede (eklenti `muhasebelestirme`), kasa ve yöneticiler (payments.take).
   muhasebe('muhasebe', 'Muhasebeleştirme', 'Muhasebeleştirme', Icons.receipt_long_outlined, '/panel/muhasebelestirme', izin: 'payments.take', ozellik: 'muhasebelestirme', para: true),
-  gunSonu('eod', 'Gün Sonu', 'Gün sonu', Icons.assignment_outlined, '/panel/gun-sonu', izin: 'reports.view', para: true),
   raporlar('reports', 'Raporlar', 'Raporlar', Icons.bar_chart_rounded, '/panel/raporlar', izin: 'reports.view', para: true);
 
   const PosEkrani(this.anahtar, this.etiket, this.rozet, this.ikon, this.yol,

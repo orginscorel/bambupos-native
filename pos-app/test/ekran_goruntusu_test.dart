@@ -357,8 +357,9 @@ void main() {
             {'order_id': 15342, 'baslik': 'Paket #15342', 'tutar_minor': 52500, 'fis': 'Z14-F27', 'yol': 'elle', 'zaman': once(180)},
           ],
           'ozet': {'bekleyen_adet': 3, 'bekleyen_tutar_minor': 128750, 'kesilen_adet': 2, 'kesilen_tutar_minor': 70500},
-          'donem': 'gun',
+          'is_gunu_basi': simdi.subtract(const Duration(hours: 9)).toIso8601String(),
         }),
+        '/api/v1/fiscal/durum': jsonEncode({'aktif': true, 'hazir': true, 'bugun': {'fis': 42, 'tutar_minor': 1873500}}),
       });
       await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: MuhasebeEkrani()))));
       await _bekle(t);
@@ -450,6 +451,36 @@ void main() {
       await t.tap(find.text('Bahçe 2').first);
       await _bekle(t);
       await _yaz(t, 'kasa-$ad-7-indirimli');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // Kasa "Diğer" (2026-12-09): mali cihaz kurulu işletmede yöntemlerin sonunda; basınca Nakit/Kart penceresi.
+  for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
+    testWidgets('kasa diger $ad', (t) async {
+      await _boyut(t, boyut);
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final ekl = {...((ham['eklentiler'] as Map?) ?? const {}).cast<String, dynamic>(), 'muhasebelestirme': true};
+      final d = await _durum(oturumDegis: {
+        'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.view'],
+        'eklentiler': ekl,
+      }, ek: _kasaVerisi(indirimli: false));
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: KasaEkrani()))));
+      await _bekle(t);
+      await t.tap(find.text('Bahçe 2').first);
+      await _bekle(t);
+      await t.ensureVisible(find.text('Diğer').last);
+      await _bekle(t);
+      await t.tap(find.text('Diğer').last);
+      await _bekle(t);
+      await _yaz(t, 'kasa-$ad-8-diger-pencere');
+      await t.tap(find.byKey(const ValueKey('diger-cash')));
+      await _bekle(t);
+      await _yaz(t, 'kasa-$ad-9-diger-nakit');
       await t.pumpWidget(const SizedBox());
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));

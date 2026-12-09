@@ -76,6 +76,7 @@ IconData kasaSimge(String? ad) => switch (ad) {
       'credit_card' || 'debit_card' => (ikon: Renk.marka, kenar: Renk.marka, zemin: Renk.markaAcik, yazi: Renk.marka),
       'meal_card' || 'gift_card' => (ikon: Renk.uyari, kenar: Renk.uyariKenar, zemin: Renk.uyariZemin, yazi: Renk.uyari),
       'transfer' || 'qr' || 'online' => (ikon: Renk.bilgi, kenar: Renk.bilgiKenar, zemin: Renk.bilgiZemin, yazi: Renk.bilgi),
+      'diger' => (ikon: Renk.uyari, kenar: Renk.uyariKenar, zemin: Renk.uyariZemin, yazi: Renk.uyari),
       _ => (ikon: Renk.ikinci, kenar: Renk.marka, zemin: Renk.markaAcik, yazi: Renk.marka),
     };
 
@@ -115,6 +116,7 @@ IconData yontemSimgesi(String? kod, [String? sunucuSimgesi]) => switch (kod) {
       'online' => Icons.language_rounded,
       'gift_card' => Icons.card_giftcard_rounded,
       'on_account' => Icons.person_outline_rounded,
+      'diger' => Icons.more_horiz_rounded,
       _ => kasaSimge(sunucuSimgesi),
     };
 
