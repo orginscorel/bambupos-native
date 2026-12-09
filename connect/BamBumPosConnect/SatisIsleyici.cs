@@ -44,6 +44,8 @@ namespace BamBumPos.Connect
         DateTime _sonErkenOnay = DateTime.MinValue;
         /// <summary>Kart iptali vb. geçici cihaz ekranında satış öncesi bekleme üst sınırı.</summary>
         const int GeciciBeklemeSn = 12;
+        /// <summary>Kart reddinden sonra satışın açık tutulduğu süre (cihazda yeniden deneme için).</summary>
+        const int RetBeklemeSn = 45;
         /// <summary>Satış başlamadan kasadan iptal: kasiyere net yönlendirme (Çamlık masa 27: kart POS'tan ayrıca çekilmişti).</summary>
         const string IptalMetni = "Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı. Kartı POS cihazından ayrıca çekmeyin — ödemeyi kasadan yeniden gönderin.";
 
@@ -211,9 +213,12 @@ namespace BamBumPos.Connect
                 : gecici;
             if (bekle)
             {
+                bool bankaAcik = ecr == Ecr.PaymentApplicationActive || ecr == Ecr.InsertedCardCheck;
                 Asama(oncekiErken
                     ? "Önceki fiş basılıyor — bitince bu satış başlayacak (bu ödeme henüz alınmadı)"
-                    : "Cihaz önceki işlemi kapatıyor (" + Ecr.Tr(ecr) + ") — birkaç saniye bekleyin, bu ödeme henüz alınmadı");
+                    : bankaAcik
+                        ? "Cihazda sisteme bağlı olmayan bir kart işlemi açık — o işlemi cihazda İPTAL edip ana menüye dönün (bu ödeme henüz alınmadı)"
+                        : "Cihaz önceki işlemi kapatıyor (" + Ecr.Tr(ecr) + ") — birkaç saniye bekleyin, bu ödeme henüz alınmadı");
                 var sinir = DateTime.UtcNow.AddSeconds(oncekiErken ? OncekiBitisBeklemeSn : GeciciBeklemeSn);
                 while (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.PrintingMerchantSlip && DateTime.UtcNow < sinir)
                 {
@@ -402,13 +407,56 @@ namespace BamBumPos.Connect
             int e3 = _c.EcrSatisDurum(out ecr, out sale);
             if (e3 != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Ödeme sonrası cihaza ulaşılamadı", e3));
             if (ecr == Ecr.Sale && sale == Satis.WaitingForInput)
-            {
-                FisToplam t; IsSonucu b;
-                int d = OdemeYokMu(ref fis, 0, out t, out b);
-                if (d == 2) return b;
-                if (d == 0) return IptalEtVeSonuc(fis, "Ödeme alınamadı (" + OdemeTipi.Ad(o.Tip) + ": kart reddedildi / işlem iptal)");
-            }
+                return RetSonrasiBekle(ref fis, o);
             return null; // Sonuclandir: ana menü + kanıt (kısmi ödeme orada BELİRSİZ olur)
+        }
+
+        /// <summary>KART REDDİ SONRASI (2026-12-09, Çamlık masa 27): satış HEMEN iptal edilmez.
+        /// Ret sonrası cihazdaki banka uygulaması "tekrar dene" sunabiliyor; satış iptal edilmişse yeniden
+        /// deneme bankadan geçer ama mali fişe ve sisteme BAĞLANMAZ (para alındı, fiş yok, adisyon açık).
+        /// Satış açık tutulur: cihazda yeniden denenirse ödeme BU satışa yazılır (fiş + sistem kaydı);
+        /// kasadan "İşlemi iptal et" ya da süre dolunca satış iptal edilir.
+        /// Dönüş: null = ödeme ilerledi / satış kapandı (Sonuclandir doğrular) · diğer = kesin sonuç.</summary>
+        IsSonucu RetSonrasiBekle(ref FisKimligi fis, IsOdemesi o)
+        {
+            string neden = "Ödeme alınamadı (" + OdemeTipi.Ad(o.Tip) + ": kart reddedildi / işlem iptal)";
+            var bitis = DateTime.UtcNow.AddSeconds(RetBeklemeSn);
+            Asama("Kart reddedildi — cihazda kartı tekrar deneyin ya da kasadan 'İşlemi iptal et'");
+            Gunluk.Yaz("kart reddi/iptali; satış " + RetBeklemeSn + " sn açık tutuluyor " + fis);
+            while (true)
+            {
+                if (KasadanIptal()) return IptalEtVeSonuc(fis, "Kasadan iptal edildi (kart reddedilmişti)");
+                int ecr, sale;
+                int e = _c.EcrSatisDurum(out ecr, out sale);
+                if (e != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Kart reddi sonrası cihaz durumu okunamadı", e) + ". Cihazda sonucu kontrol edin.");
+                bool kartta = (ecr == Ecr.Sale && sale == Satis.WaitingForTransactionCompleted)
+                              || ecr == Ecr.InsertedCardCheck || ecr == Ecr.PaymentApplicationActive || ecr == Ecr.MealcardApplicationSelection;
+                if (kartta)
+                {
+                    // Cihazda yeniden deneniyor → bu satışa bağlı kart işlemi.
+                    Asama("Kart yeniden deneniyor — POS cihazında işlemi tamamlayın");
+                    var kb = KartBekle();
+                    if (kb != null) return kb;
+                    bitis = DateTime.UtcNow.AddSeconds(RetBeklemeSn);
+                    Asama("Kart reddedildi — cihazda kartı tekrar deneyin ya da kasadan 'İşlemi iptal et'");
+                    continue;
+                }
+                if (!(ecr == Ecr.Sale && sale == Satis.WaitingForInput)) return null; // satış ilerledi / kapandı
+                FisToplam t;
+                e = _c.FisVerisi(ref fis, out t);
+                if (e != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Kart reddi sonrası fiş verisi okunamadı", e));
+                if (t.Odenen != 0) return null; // ödeme geldi → Sonuclandir kanıtlar (kısmi → belirsiz)
+                if (DateTime.UtcNow > bitis)
+                {
+                    // Son kez kararlı doğrulama, sonra iptal.
+                    FisToplam t2; IsSonucu b2;
+                    int d = OdemeYokMu(ref fis, 0, out t2, out b2);
+                    if (d == 2) return b2;
+                    if (d == 1) return null;
+                    return IptalEtVeSonuc(fis, neden);
+                }
+                Thread.Sleep(300);
+            }
         }
 
         /// <summary>Ödemenin ALINMADIĞINI kararlı biçimde doğrular: ≥4 ardışık okumada (1 sn arayla) satış açık,
@@ -438,7 +486,7 @@ namespace BamBumPos.Connect
                 if (e != Hata.Yok) { belirsiz = IsSonucu.Belirsiz(_c.HataMetni("Ödeme durumu (fiş verisi) okunamadı", e)); return 2; }
                 if (son.Odenen != oncekiOdenen) return 1;
                 if (++kararli >= 4) return 0;
-                Thread.Sleep(600); // 2026-12-09: 1 sn → 0,6 sn (4 kararlı okuma yine şart)
+                Thread.Sleep(1000); // ödeme YOK kararı acele edilmez (yalnız başarısızlık yolunu etkiler)
             }
             belirsiz = IsSonucu.Belirsiz("Ödeme sonrası cihaz durumu netleşmedi.");
             return 2;
