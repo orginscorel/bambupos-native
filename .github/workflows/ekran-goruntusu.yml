@@ -34,4 +34,5 @@ jobs:
         if: always()
         with:
           name: ekran-goruntuleri
+          retention-days: 3
           path: pos-app/goruntu/*.png

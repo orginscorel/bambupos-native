@@ -88,7 +88,9 @@ namespace BamBumPos.Connect
                 var tHb = new Thread(isci.HeartbeatDongusu) { IsBackground = true, Name = "heartbeat" };
                 var tCihaz = new Thread(isci.CihazDongusu) { IsBackground = false, Name = "cihaz" };
                 tCihaz.SetApartmentState(ApartmentState.STA); // ExtTest UI iş parçacığı gibi; tüm SDK çağrıları burada
+                var tYerel = new Thread(() => { try { YerelKanal.Calistir(dur); } catch (Exception ex) { Gunluk.Hata("yerel kanal", ex); } }) { IsBackground = true, Name = "yerel" };
                 tDurum.Start(); tHb.Start(); tCihaz.Start();
+                try { tYerel.Start(); } catch (Exception ex) { Gunluk.Hata("yerel kanal", ex); } // salt-okur ek; çalışmasa da Connect çalışır
 
                 dur.WaitOne();
                 Gunluk.Yaz("durdurma isteği alındı; süren iş bitirilecek");

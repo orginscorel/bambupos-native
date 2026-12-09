@@ -4,10 +4,10 @@ name: CI
 # Amaç: "sunucuda çalışıyordu" tuzağını kapatmak — derleme ve testler burada
 # temiz bir makinede de geçmeli.
 
+# 2026-12-09: YALNIZ ELLE. Bu depodaki Laravel kopyası 2026-10-30'dan kalma bir
+# anlık görüntü; canlı web uygulaması sunucuda (git dışı) geliştiriliyor ve testleri
+# orada koşuyor. Eski kopyanın testleri (177 hata) her push'ta yanlış alarm veriyordu.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -49,7 +49,7 @@ jobs:
         with:
           name: web-build
           path: public/build
-          retention-days: 7
+          retention-days: 3
 
   test:
     name: Testler (PHP ${{ matrix.php }})

@@ -46,6 +46,29 @@ class MaliCihaz extends ChangeNotifier {
   File get _exe => File('${_klasor.path}\\bambumpos-connect.exe');
   File get _durumDosyasi => File('${_klasor.path}\\durum.json');
 
+  /// YEREL KANAL (2026-12-09, Connect 1.1.2+): aynı bilgisayardaki Connect'in canlı durumu
+  /// `http://127.0.0.1:PORT/durum` — SALT-OKUR (ödeme yine yalnız sunucudan). Eski Connect'te
+  /// port yoktur → null (pencere sunucu yoklamasıyla çalışmaya devam eder).
+  int? get yerelPort => aktif ? (son['yerel_port'] as num?)?.toInt() : null;
+  HttpClient? _yerelIstemci;
+
+  Future<Map<String, dynamic>?> yerelDurum() async {
+    final p = yerelPort;
+    if (p == null || _kapandi) return null;
+    try {
+      final c = _yerelIstemci ??= (HttpClient()..connectionTimeout = const Duration(milliseconds: 400));
+      const sure = Duration(milliseconds: 700);
+      final rq = await c.getUrl(Uri.parse('http://127.0.0.1:$p/durum')).timeout(sure);
+      final rs = await rq.close().timeout(sure);
+      final t = await rs.transform(utf8.decoder).join().timeout(sure);
+      if (rs.statusCode != 200) return null;
+      final j = jsonDecode(t);
+      return j is Map ? j.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null; // kanal yok / meşgul → sunucu yoklaması yeter
+    }
+  }
+
   /// Cihaza bağlı ve fiş kesmeye hazır mı (Connect'in son bildirimine göre).
   bool get hazir => aktif && son['sdk'] == true && son['bagli'] == true && _taze;
 

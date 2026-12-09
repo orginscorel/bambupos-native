@@ -379,7 +379,7 @@ namespace BamBumPos.Connect
             });
             Durum.O.Guncelle(d =>
             {
-                d.SonIsId = isId; d.SonIsSonuc = s.TurAdi; d.SonIsMesaj = s.Mesaj;
+                d.SonIsId = isId; d.SonIsSonuc = s.TurAdi; d.SonIsMesaj = s.Mesaj; d.SonIsAck = false;
                 d.SonIsFis = s.Fis.Var ? (uint?)s.Fis.FisNo : null; d.SonIsZ = s.Fis.Var ? (uint?)s.Fis.ZNo : null;
                 d.Asama = s.Tur == SonucTuru.Belirsiz ? "Sonuç belirsiz — cihazı kontrol edin: " + s.Mesaj : null;
             });
@@ -396,7 +396,11 @@ namespace BamBumPos.Connect
                 return;
             }
             if (Ack(k.Id, k.AckGovdesi))
+            {
                 _defter.Guncelle(k, x => { x.AckGonderildi = true; if (x.Durum == "sonuc") x.Durum = "bitti"; });
+                long kid = k.Id;
+                Durum.O.Guncelle(d => { if (d.SonIsId == kid) d.SonIsAck = true; });
+            }
         }
 
         /// <summary>true: sunucu aldı (ya da iş artık yok → tekrar denemenin anlamı yok).</summary>

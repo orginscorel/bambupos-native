@@ -120,6 +120,10 @@ class Api {
   /// önbelleğini geçersiz sayar (2026-10-30).
   void Function(String yontem, String yol)? yazmaBasarili;
 
+  /// DEVAM EDEN ÖDEME (2026-12-09): adisyonda mali cihazda süren ödeme varken yeni ödeme
+  /// denenirse sunucu 422 + aktif_odeme döner → uygulama o ödemenin canlı penceresini açar.
+  void Function(Map<String, dynamic> aktifOdeme)? maliOdemeSuruyor;
+
   static Future<Api> kur({
     String tabanUrl = varsayilanTaban,
     required String kullaniciAjani,
@@ -298,6 +302,11 @@ class Api {
 
     final govde = r.data is Map<String, dynamic> ? r.data as Map<String, dynamic> : null;
     if (kod == 401 && oturumKancasi) oturumDustu?.call();
+    if (kod == 422 && govde?['kod'] == 'mali_odeme_suruyor' && govde?['aktif_odeme'] is Map) {
+      try {
+        maliOdemeSuruyor?.call((govde!['aktif_odeme'] as Map).cast<String, dynamic>());
+      } catch (_) {}
+    }
     throw ApiHata(kod, _mesaj(kod, govde), govde);
   }
 

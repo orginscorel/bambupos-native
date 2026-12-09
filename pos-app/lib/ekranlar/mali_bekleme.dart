@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/tema.dart';
 import '../core/api.dart';
+import '../core/mali_cihaz.dart';
 import 'ortak.dart';
 
 /// MALİ CİHAZ BEKLEME PENCERESİ v2 (İnPOS GMP3, 2026-12-06) — web MaliBekleme.vue ile birebir.
@@ -33,21 +34,44 @@ Future<({MaliSonuc sonuc, String? mesaj})> maliBeklemeAc(
   int? isId, // SONRADAN FİŞ: ödeme yok, mali iş yoklanır (GET fiscal/is/{id})
   String? altBaslik,
 }) async {
+  _acikPencere++;
+  try {
+    return await _ac(context, odemeIdleri: odemeIdleri, aciklama: aciklama, tutarMinor: tutarMinor, yontem: yontem, isId: isId, altBaslik: altBaslik);
+  } finally {
+    _acikPencere--;
+  }
+}
+
+/// Bir mali bekleme penceresi açık mı (süren ödeme kancası ikinci pencere açmasın).
+bool get maliBeklemeAcik => _acikPencere > 0;
+int _acikPencere = 0;
+
+Future<({MaliSonuc sonuc, String? mesaj})> _ac(
+  BuildContext context, {
+  required List<int> odemeIdleri,
+  required String aciklama,
+  int? tutarMinor,
+  String? yontem,
+  int? isId,
+  String? altBaslik,
+}) async {
   final api = context.api;
+  final mali = context.durum.ajan?.mali; // yerel kanal (yalnız Windows + Connect 1.1.2)
   final r = await showDialog<({MaliSonuc sonuc, String? mesaj})>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.black.withValues(alpha: .58),
-    builder: (_) => _MaliBekleme(api: api, idler: odemeIdleri, aciklama: aciklama, tutarMinor: tutarMinor, yontem: yontem, isId: isId, altBaslik: altBaslik),
+    builder: (_) => _MaliBekleme(api: api, mali: mali, idler: odemeIdleri, aciklama: aciklama, tutarMinor: tutarMinor, yontem: yontem, isId: isId, altBaslik: altBaslik),
   );
   return r ?? (sonuc: MaliSonuc.gecikti, mesaj: null);
 }
 
 class _MaliBekleme extends StatefulWidget {
-  const _MaliBekleme({required this.api, required this.idler, required this.aciklama, this.tutarMinor, this.yontem, this.isId, this.altBaslik});
+  const _MaliBekleme({required this.api, this.mali, required this.idler, required this.aciklama, this.tutarMinor, this.yontem, this.isId, this.altBaslik});
   final int? isId;
   final String? altBaslik;
   final Api api;
+  final MaliCihaz? mali;
   final List<int> idler;
   final String aciklama;
   final int? tutarMinor;
@@ -83,6 +107,49 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
   bool _karar = false;
   String? _fisTahmini;
   final _fisGiris = TextEditingController();
+  /// YEREL KANAL: işin sunucudaki no'su (query → mali.is_id), Connect'ten anlık aşama,
+  /// "sonuç sunucuya ulaştı" dürtüsü (sunucu yoklaması beklemeden hemen sorulur).
+  int? _isNo;
+  String? _yerelAsama;
+  Completer<void>? _durt;
+  int? _durtulenIs;
+
+  void _durtAt() {
+    final c = _durt;
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
+  Future<void> _bekle(int ms) {
+    final c = _durt = Completer<void>();
+    return Future.any([Future<void>.delayed(Duration(milliseconds: ms)), c.future]);
+  }
+
+  Future<void> _yerelDongu() async {
+    final m = widget.mali;
+    if (m == null || _fisKipi) return;
+    bool surer() => !_kapandi && _kalan.isNotEmpty && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
+    while (surer()) {
+      final d = await m.yerelDurum();
+      if (_kapandi) return;
+      if (d == null) {
+        if (m.yerelPort == null) return; // eski Connect: yerel kanal yok
+        await Future<void>.delayed(const Duration(seconds: 1));
+        continue;
+      }
+      final no = _isNo;
+      if (no != null) {
+        final islenen = (d['islenen_is'] as num?)?.toInt();
+        final son = d['son_is'] is Map ? d['son_is'] as Map : const {};
+        final asama = islenen == no ? d['asama']?.toString() : null;
+        if (asama != _yerelAsama && mounted) setState(() => _yerelAsama = asama);
+        if ((son['id'] as num?)?.toInt() == no && son['ack'] == true && _durtulenIs != no) {
+          _durtulenIs = no; // sonuç sunucuda → hemen sor (pencere beklemeden kapanır)
+          _durtAt();
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
 
   @override
   void initState() {
@@ -104,6 +171,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
       }
     });
     unawaited(_yokla());
+    unawaited(_yerelDongu());
   }
 
   @override
@@ -121,7 +189,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     bool surer() => !_kapandi && _kalan.isNotEmpty && DateTime.now().isBefore(_sonYoklama)
         && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
     while (surer()) {
-      await Future<void>.delayed(Duration(milliseconds: ilk ? 300 : 500)); // 2026-12-09: 1 sn → 0,5 sn (sonuç anında)
+      await _bekle(ilk ? 300 : 500); // 2026-12-09: 0,5 sn; yerel kanal "bitti" deyince hemen
       ilk = false;
       if (_fisKipi) {
         try {
@@ -162,6 +230,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
               if (mali['fis'] != null) _fis = '${mali['fis']}';
               _tutar ??= (mali['tutar_minor'] as num?)?.toInt();
               _karar = mali['karar_gerekli'] == true && '${p['status'] ?? ''}' == 'pending';
+              _isNo = (mali['is_id'] as num?)?.toInt() ?? _isNo;
               _fisTahmini = mali['fis_tahmini']?.toString();
             });
           }
@@ -299,7 +368,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     ];
     final talimat = _sonuc != null
         ? null
-        : (_talimat ?? (_asama == 'kuyrukta' ? (_cihazBagli ? 'Satış mali cihaza iletiliyor…' : 'Mali cihaz bağlantısı bekleniyor…') : null));
+        : (_yerelAsama ?? _talimat ?? (_asama == 'kuyrukta' ? (_cihazBagli ? 'Satış mali cihaza iletiliyor…' : 'Mali cihaz bağlantısı bekleniyor…') : null));
 
     Widget adim(int i, (String, String, String) a) {
       final (ad, alt, d) = a;

@@ -92,4 +92,4 @@ jobs:
           name: ${{ matrix.product }}-${{ matrix.label }}
           path: desktop-app/src-tauri/target/release/bundle/**/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
