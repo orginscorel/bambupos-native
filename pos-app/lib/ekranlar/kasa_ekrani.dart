@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
@@ -655,6 +656,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       _verilen = '';
       _bahsis.clear();
       _yontem = null;
+      _digerKip = false;
       _yuvarla = false;
       _hedef = 'amount';
       _taze = true;
@@ -834,7 +836,37 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   bool _masaustuSol = false;
   double _tusYuksekligi = 54;
 
-  bool get _terminalYontemi => kasaYontemleri.any((y) => y.$1 == _yontem && y.$4);
+  bool get _terminalYontemi => !_digerKip && kasaYontemleri.any((y) => y.$1 == _yontem && y.$4);
+
+  /* "DİĞER" ÖDEME (2026-12-09 işletme kararı, web Cashier.vue ile aynı): mali cihaz/POS sorunu
+     varken kasiyer Kart ya da Nakit seçer; ödeme MALİ CİHAZA GÖNDERİLMEDEN anında kaydedilir
+     (sunucu `mali_yok`). Raporda normal kart/nakit görünür. Yalnız mali cihaz kurulu işletmede. */
+  bool _digerKip = false;
+  bool get _digerGoster => context.durum.oturum?.eklenti('muhasebelestirme', varsayilan: false) ?? false;
+  List<(String, String, String, bool)> get _yontemler => [
+        ...kasadaGorunenYontemler,
+        if (_digerGoster) ('diger', _digerKip ? 'Diğer · ${_yontem == 'cash' ? 'Nakit' : 'Kart'}' : 'Diğer', 'diger', false),
+      ];
+  bool _seciliYontem(String kod) => kod == 'diger' ? _digerKip : (_yontem == kod && !_digerKip);
+
+  Future<void> _yontemBas(String kod) async {
+    if (kod != 'diger') {
+      setState(() {
+        _digerKip = false;
+        _yontem = kod;
+      });
+      return;
+    }
+    final kart = kasadaGorunenYontemler.any((y) => y.$1 == 'credit_card')
+        ? 'credit_card'
+        : (kasadaGorunenYontemler.any((y) => y.$1 == 'debit_card') ? 'debit_card' : 'credit_card');
+    final secim = await pencereAc<String>(context: context, builder: (_) => const _DigerPenceresi());
+    if (!mounted || secim == null) return;
+    setState(() {
+      _digerKip = true;
+      _yontem = secim == 'cash' ? 'cash' : kart;
+    });
+  }
   bool get _posManuel => (_pos?['simulated'] ?? true) == true || (_pos?['online'] ?? false) != true;
 
   /// Konsolda tanımlı, etkin manuel kart POS cihazları (sunucu
@@ -854,6 +886,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   }
 
   String get _odemeDugmeMetni {
+    if (_digerKip) return 'Diğer · ${_yontem == 'cash' ? 'Nakit' : 'Kart'} ödemesini al';
     if (_terminalYontemi && _posCihazi != null) return 'Kartla ödendi — onayla';
     if (_terminalYontemi) return _posManuel ? 'Manuel onayla (POS bağlı değil)' : 'Terminale gönder';
     return '${yontemAdi(_yontem)} ödemesini al';
@@ -899,6 +932,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         'round': _yuvarla,
         'cash_register_id': _kasaId,
         'expected_version': _seciliHam?.surum ?? s.surum,
+        // "Diğer": mali cihaza gönderilmez, anında kart/nakit olarak kaydedilir.
+        if (_digerKip) 'mali_yok': true,
       };
       // KISMİ ADET (2026-10-27): seçilen her satır {id, qty}; sunucu satırı
       // böler (4× çaydan 2'si ödendi → 2 ödenmiş + 2 açık satır).
@@ -3957,7 +3992,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// Tek ödeme yöntemi düğmesi: çerçeveli, renkli simge kutusu + ad;
   /// seçili olan yöntem renginde. Boyu bulunduğu kutuya göre ayarlanır.
   Widget _yontemDugmesi((String, String, String, bool) y) {
-    final secili = _yontem == y.$1;
+    final secili = _seciliYontem(y.$1);
     final t = yontemTonu(y.$1);
     return Material(
       color: secili ? t.zemin : Renk.yuzey,
@@ -3965,7 +4000,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       child: InkWell(
         key: ValueKey('kasa-yontem-${y.$1}'),
         customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
-        onTap: () => setState(() => _yontem = y.$1),
+        onTap: () => _yontemBas(y.$1),
         child: LayoutBuilder(builder: (_, k) {
           // Uzun pencerede düğme büyür: simge ve yazı da büyür.
           final iri = k.maxHeight >= 84;
@@ -3997,7 +4032,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   /// Kısa pencere için dar yöntem düğmesi: simge üstte, ad altta.
   Widget _yontemDugmesiDikey((String, String, String, bool) y) {
-    final secili = _yontem == y.$1;
+    final secili = _seciliYontem(y.$1);
     final t = yontemTonu(y.$1);
     return Material(
       color: secili ? t.zemin : Renk.yuzey,
@@ -4005,7 +4040,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       child: InkWell(
         key: ValueKey('kasa-yontem-${y.$1}'),
         customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
-        onTap: () => setState(() => _yontem = y.$1),
+        onTap: () => _yontemBas(y.$1),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -4024,7 +4059,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// Masaüstü ödeme yöntemleri (1.2.32): tuş takımının ALTINDA yan yana;
   /// yalnız işletmede açık olanlar. 4'e kadar tek sıra, fazlası iki sıra.
   Widget _yontemSirasi() {
-    final l = kasadaGorunenYontemler;
+    final l = _yontemler;
     if (l.isEmpty) return const SizedBox.shrink();
     // Kısa pencerede (sık düzen) tek sıra: simge üstte, ad altta — tuş
     // takımına yer kalsın.
@@ -4330,10 +4365,10 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 6, crossAxisSpacing: 6, mainAxisExtent: 40),
-        itemCount: kasadaGorunenYontemler.length,
+        itemCount: _yontemler.length,
         itemBuilder: (_, i) {
-          final y = kasadaGorunenYontemler[i];
-          return _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _yontem == y.$1, () => setState(() => _yontem = y.$1), tekSatir: true);
+          final y = _yontemler[i];
+          return _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _seciliYontem(y.$1), () => _yontemBas(y.$1), tekSatir: true);
         },
       );
     }
@@ -4343,10 +4378,10 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 64),
-        itemCount: kasadaGorunenYontemler.length,
+        itemCount: _yontemler.length,
         itemBuilder: (_, i) {
-          final y = kasadaGorunenYontemler[i];
-          return _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _yontem == y.$1, () => setState(() => _yontem = y.$1));
+          final y = _yontemler[i];
+          return _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _seciliYontem(y.$1), () => _yontemBas(y.$1));
         },
       );
     }
@@ -4358,7 +4393,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       crossAxisSpacing: 8,
       childAspectRatio: g >= 1024 ? 2.1 : 2.3,
       children: [
-        for (final y in kasadaGorunenYontemler) _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _yontem == y.$1, () => setState(() => _yontem = y.$1)),
+        for (final y in _yontemler) _yontemKutusu(y.$1, y.$2, yontemSimgesi(y.$1, y.$3), _seciliYontem(y.$1), () => _yontemBas(y.$1)),
       ],
     );
   }
@@ -5350,6 +5385,82 @@ class _AracDugmesi extends StatelessWidget {
               ]),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// "Diğer" ödeme seçimi: Nakit / Kart — mali cihaza GÖNDERİLMEZ (2026-12-09).
+class _DigerPenceresi extends StatelessWidget {
+  const _DigerPenceresi();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget secenek(String kod, String ad, IconData ikon) {
+      final t = yontemTonu(kod);
+      return Expanded(
+        child: Material(
+          color: t.zemin,
+          shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: t.kenar, width: 2)),
+          child: InkWell(
+            key: ValueKey('diger-$kod'),
+            customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
+            onTap: () => Navigator.of(context).pop(kod),
+            child: SizedBox(
+              height: 96,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(ikon, size: 32, color: t.ikon),
+                const SizedBox(height: 6),
+                Text(ad, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: t.yazi)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Renk.yuzey,
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: koseYuvarlak),
+                child: Icon(Icons.more_horiz_rounded, color: Renk.uyari),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(child: Text('Diğer ödeme', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              IconButton(onPressed: () => Navigator.of(context).pop(), icon: Icon(Icons.close_rounded, color: Renk.ikinci)),
+            ]),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: koseYuvarlak, border: Border.all(color: Renk.uyariKenar)),
+              child: Text.rich(
+                TextSpan(style: TextStyle(fontSize: 13, height: 1.45, color: Renk.yazi), children: const [
+                  TextSpan(text: 'Ödeme '),
+                  TextSpan(text: 'mali cihaza gönderilmez', style: TextStyle(fontWeight: FontWeight.w800)),
+                  TextSpan(text: '; seçtiğiniz yöntemle anında kaydedilir ve raporda normal kart / nakit görünür. '
+                      'Mali cihaz ya da POS sorunluyken adisyonu kapatmak için kullanın.'),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(children: [
+              secenek('cash', 'Nakit', Icons.payments_outlined),
+              const SizedBox(width: 10),
+              secenek('credit_card', 'Kart', Icons.credit_card_rounded),
+            ]),
+          ]),
         ),
       ),
     );

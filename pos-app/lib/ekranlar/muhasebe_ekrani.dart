@@ -9,12 +9,12 @@ import 'kasa_kapanisi.dart' show syDugme;
 import 'mali_bekleme.dart';
 import 'ortak.dart';
 
-/// MUHASEBELEŞTİRME (2026-12-09 işletme kararı) — web Panel/Payments/Muhasebelestirme.vue ile birebir.
-/// Kasadaki "Mali fişi kesilmemiş satış" köşe kartı + penceresinin yerine Tümü › Muhasebeleştirme.
-///   • Yalnız tamamı NAKİT ödenmiş, mali fişi kesilmemiş kapalı adisyonlar (kartlı slip POS'ta kesilir).
-///   • "Mali fiş bas" → ortak bekleme penceresi (ödeme alınmaz, yalnız fiş kesilir).
-///   • Servis/yuvarlama farkı olan → cihazdan elle kesip fiş no ile "Elle kestim".
-///   • Altta dönemde muhasebeleştirilenler (otomatik / elle).
+/// MUHASEBELEŞTİRME v2 (2026-12-09 işletme kararı) — web Panel/Payments/Muhasebelestirme.vue ile birebir.
+/// Tümü › Muhasebeleştirme (Raporlar'ın üstünde). YALNIZ AÇIK İŞ GÜNÜ (dönem seçimi yok).
+///   • Üst şerit: başlık + açık iş günü + mali cihaz durumu.
+///   • Özet: fişi kesilmemiş, bekleyen tutar, sonradan fişlenen, bugün cihazda kesilen fiş.
+///   • Fişi kesilmemiş NAKİT satışlar (kartlı listelenmez): "Mali fiş bas" / "Elle kestim".
+///   • Bugün muhasebeleştirilenler (otomatik / elle) + "nasıl çalışır".
 class MuhasebeEkrani extends StatefulWidget {
   const MuhasebeEkrani({super.key});
 
@@ -27,39 +27,44 @@ String _tl(num m) {
   return '₺${s[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')},${s[1]}';
 }
 
-String _zaman(String? s) {
+String _saat(String? s) {
   final d = DateTime.tryParse(s ?? '')?.toLocal();
   if (d == null) return '—';
-  final n = DateTime.now();
-  final bugun = d.year == n.year && d.month == n.month && d.day == n.day;
   String iki(int v) => v.toString().padLeft(2, '0');
-  return '${bugun ? 'Bugün' : '${iki(d.day)}.${iki(d.month)}'} ${iki(d.hour)}:${iki(d.minute)}';
+  return '${iki(d.hour)}:${iki(d.minute)}';
+}
+
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+String _gun(String? s) {
+  final d = DateTime.tryParse(s ?? '')?.toLocal() ?? DateTime.now();
+  return '${d.day} ${_aylar[d.month - 1]} ${_gunler[d.weekday - 1]}';
 }
 
 class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
-  static const _donemler = [('gun', 'Açık iş günü'), ('7', 'Son 7 gün'), ('30', 'Son 30 gün')];
-  String _donem = 'gun';
   Map<String, dynamic>? _veri;
+  Map<String, dynamic> _durum = const {};
   String? _yukHata;
   bool _yukleniyor = false;
   bool _mesgul = false;
   final Map<int, String> _hata = {};
   final TextEditingController _no = TextEditingController();
   int? _elleAcik;
-  Timer? _saat;
+  Timer? _saatci;
 
   @override
   void initState() {
     super.initState();
     _yukle();
-    _saat = Timer.periodic(const Duration(seconds: 30), (_) {
+    _saatci = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!_mesgul) _yukle(sessiz: true);
     });
   }
 
   @override
   void dispose() {
-    _saat?.cancel();
+    _saatci?.cancel();
     _no.dispose();
     super.dispose();
   }
@@ -70,15 +75,23 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
   Map<String, dynamic> get _ozet => (_veri?['ozet'] is Map) ? (_veri!['ozet'] as Map).cast<String, dynamic>() : const {};
   int _sayi(Object? v) => (v as num?)?.toInt() ?? 0;
   int _id(Map a) => (a['order_id'] as num).toInt();
-  String get _donemAdi => _donemler.firstWhere((d) => d.$1 == _donem).$2;
+  bool get _cihazBagli => _durum['hazir'] == true;
+  Map<String, dynamic> get _bugun => (_durum['bugun'] is Map) ? (_durum['bugun'] as Map).cast<String, dynamic>() : const {};
 
   Future<void> _yukle({bool sessiz = false}) async {
     if (!sessiz && mounted) setState(() => _yukleniyor = true);
+    final api = context.api;
     try {
-      final r = await context.api.get('/api/v1/fiscal/fissiz?donem=$_donem');
+      final r = await api.get('/api/v1/fiscal/fissiz');
+      Map<String, dynamic>? d;
+      try {
+        final x = await api.get('/api/v1/fiscal/durum');
+        if (x is Map) d = x.cast<String, dynamic>();
+      } catch (_) {/* durum okunamadı: liste yine gösterilir */}
       if (mounted && r is Map) {
         setState(() {
           _veri = r.cast<String, dynamic>();
+          if (d != null) _durum = d;
           _yukHata = null;
         });
       }
@@ -148,42 +161,131 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
     });
   }
 
-  Widget _kutu(Widget c) => Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line)),
-        child: DefaultTextStyle.merge(style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), child: c),
-      );
+  /* ───────── parçalar ───────── */
 
-  Widget _kpi(double g, List<(String, String, String, bool)> ogeler) {
-    final sutun = g >= 900 ? 4 : 2;
+  BoxDecoration get _kartSus => BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(14), border: Border.all(color: Kabuk.line));
+
+  Widget _ust(bool dar, int otomatik) {
+    final kimlik = Row(children: [
+      Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(12)),
+        child: Icon(Icons.receipt_long_rounded, size: 24, color: Renk.marka),
+      ),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Muhasebeleştirme', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.3)),
+          const SizedBox(height: 3),
+          Text.rich(
+            TextSpan(children: [
+              WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.calendar_today_outlined, size: 13, color: Kabuk.soft)),
+              TextSpan(
+                  text: ' Açık iş günü · ${_gun(_veri?['is_gunu_basi']?.toString())}'
+                      '${_veri?['is_gunu_basi'] != null ? ' · ${_saat(_veri!['is_gunu_basi'].toString())}\'den beri' : ''}'),
+            ]),
+            style: TextStyle(fontSize: 12.5, color: Kabuk.soft, height: 1.4),
+          ),
+        ]),
+      ),
+    ]);
+    final cihaz = _durum['aktif'] == true
+        ? Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: _cihazBagli ? Renk.basariZemin : Renk.hataZemin, borderRadius: BorderRadius.circular(99)),
+            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: _cihazBagli ? Renk.basari : Renk.hata, shape: BoxShape.circle)),
+              const SizedBox(width: 7),
+              Text(_cihazBagli ? 'Mali cihaz bağlı' : 'Mali cihaz bağlı değil',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _cihazBagli ? Renk.basari : Renk.hata)),
+            ]),
+          )
+        : null;
+    final yenile = syDugme('Yenile', _yukleniyor || _mesgul ? null : () => _yukle(), ikon: dar ? null : Icons.refresh_rounded, yukseklik: 36);
+    final tumu = syDugme(_mesgul ? 'Basılıyor…' : 'Tümünü bas${otomatik > 0 ? ' ($otomatik)' : ''}',
+        _mesgul || otomatik == 0 || !_cihazBagli ? null : _tumunuBas,
+        birincil: true, ikon: dar ? null : Icons.print_outlined, yukseklik: 36);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: _kartSus,
+      child: dar
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              kimlik,
+              const SizedBox(height: 12),
+              if (cihaz != null) ...[cihaz, const SizedBox(height: 8)],
+              Row(children: [yenile, const SizedBox(width: 8), Expanded(child: tumu)]),
+            ])
+          : Row(children: [
+              Expanded(child: kimlik),
+              if (cihaz != null) ...[cihaz, const SizedBox(width: 8)],
+              yenile,
+              const SizedBox(width: 8),
+              tumu,
+            ]),
+    );
+  }
+
+  Widget _kpi(double g, bool dar) {
+    final bAdet = _sayi(_ozet['bekleyen_adet']);
+    final bTutar = _sayi(_ozet['bekleyen_tutar_minor']);
+    final ogeler = <(IconData, String, String, String, String, Color, Color, bool)>[
+      (Icons.warning_amber_rounded, 'Fişi kesilmemiş', '$bAdet', 'adisyon', 'Nakit ödenmiş, mali fişi yok',
+          bAdet > 0 ? Renk.uyari : Kabuk.soft, bAdet > 0 ? Renk.uyariZemin : Renk.ic, bAdet > 0),
+      (Icons.payments_outlined, 'Bekleyen tutar', _tl(bTutar), '', 'Fişlenmesi gereken nakit',
+          bTutar > 0 ? Renk.uyari : Kabuk.soft, bTutar > 0 ? Renk.uyariZemin : Renk.ic, bTutar > 0),
+      (Icons.check_circle_outline_rounded, 'Sonradan fişlenen', '${_sayi(_ozet['kesilen_adet'])}', 'adisyon',
+          '${_tl(_sayi(_ozet['kesilen_tutar_minor']))} · otomatik + elle', Renk.basari, Renk.basariZemin, false),
+      (Icons.print_outlined, 'Bugün cihazda kesilen', '${_sayi(_bugun['fis'])}', 'fiş', '${_tl(_sayi(_bugun['tutar_minor']))} mali fiş toplamı',
+          Renk.marka, Renk.markaAcik, false),
+    ];
+    Widget kutu((IconData, String, String, String, String, Color, Color, bool) o) => Container(
+          padding: EdgeInsets.all(dar ? 12 : 14),
+          decoration: BoxDecoration(
+            color: Renk.yuzey,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: o.$8 ? Renk.uyariKenar : Kabuk.line),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (!dar) ...[
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: o.$7, borderRadius: BorderRadius.circular(11)),
+                child: Icon(o.$1, size: 20, color: o.$6),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(o.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Kabuk.soft)),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: o.$3,
+                        style: TextStyle(
+                            fontSize: dar ? 19 : 22, fontWeight: FontWeight.w800, color: o.$8 ? Renk.uyari : Renk.yazi, letterSpacing: -.3)),
+                    if (o.$4.isNotEmpty) TextSpan(text: ' ${o.$4}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kabuk.soft)),
+                  ])),
+                ),
+                Text(o.$5, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Kabuk.soft)),
+              ]),
+            ),
+          ]),
+        );
+    final sutun = g >= 1000 ? 4 : 2;
     final satirlar = <Widget>[];
     for (var i = 0; i < ogeler.length; i += sutun) {
-      if (i > 0) satirlar.add(const SizedBox(height: 8));
+      if (i > 0) satirlar.add(const SizedBox(height: 10));
       satirlar.add(IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var j = i; j < i + sutun; j++) ...[
-            if (j > i) const SizedBox(width: 8),
-            Expanded(
-              child: j >= ogeler.length
-                  ? const SizedBox.shrink()
-                  : Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(color: Kabuk.sunken, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line)),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(ogeler[j].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 2),
-                        Text(ogeler[j].$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: ogeler[j].$4 ? FontWeight.w700 : FontWeight.w400,
-                                color: ogeler[j].$4 ? Renk.uyari : Kabuk.soft)),
-                        Text(ogeler[j].$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Kabuk.soft)),
-                      ]),
-                    ),
-            ),
+          for (var j = i; j < i + sutun && j < ogeler.length; j++) ...[
+            if (j > i) const SizedBox(width: 10),
+            Expanded(child: kutu(ogeler[j])),
           ],
         ]),
       ));
@@ -191,82 +293,107 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
     return Column(children: satirlar);
   }
 
-  Widget _tablo({required String baslik, required String ozet, required List<Widget> satirlar, required String bos, Widget? bosIkon}) => Container(
+  Widget _kart({required String baslik, required String alt, required String rakam, required Widget govde}) => Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: Kabuk.sunken, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line)),
+        decoration: _kartSus,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Kabuk.line))),
-            child: Row(children: [
-              Expanded(child: Text(baslik, style: const TextStyle(fontWeight: FontWeight.w600))),
-              Text(ozet, style: TextStyle(color: Kabuk.soft)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(baslik, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(alt, style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(99)),
+                child: Text(rakam, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Kabuk.soft)),
+              ),
             ]),
           ),
-          if (satirlar.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (bosIkon != null) ...[bosIkon, const SizedBox(width: 6)],
-                Flexible(child: Text(bos, textAlign: TextAlign.center, style: TextStyle(color: bosIkon != null ? Renk.basari : Kabuk.soft))),
-              ]),
-            )
-          else
-            for (var i = 0; i < satirlar.length; i++) ...[
-              if (i > 0) Divider(height: 1, color: Kabuk.line),
-              satirlar[i],
-            ],
+          govde,
         ]),
+      );
+
+  Widget _bos(IconData ikon, String? baslik, String metin, {bool yesil = true}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 16),
+        child: Column(children: [
+          Container(
+            width: 62,
+            height: 62,
+            decoration: BoxDecoration(color: yesil ? Renk.basariZemin : Renk.ic, shape: BoxShape.circle),
+            child: Icon(ikon, size: 32, color: yesil ? Renk.basari : Kabuk.soft),
+          ),
+          const SizedBox(height: 10),
+          if (baslik != null) Text(baslik, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(metin, textAlign: TextAlign.center, style: TextStyle(color: Kabuk.soft)),
+        ]),
+      );
+
+  Widget _avatar(IconData ikon, Color renk, Color zemin) => Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(10)),
+        child: Icon(ikon, size: 18, color: renk),
       );
 
   Widget _bekleyenSatir(Map<String, dynamic> a, bool dar) {
     final id = _id(a);
     final basilir = a['basilabilir'] == true;
-    final basDugme = syDugme('Mali fiş bas', _mesgul ? null : () => _calis(() async => _bas(a)), birincil: true, ikon: dar ? null : Icons.print_outlined, yukseklik: 34);
+    final basDugme = syDugme('Mali fiş bas', _mesgul || !_cihazBagli ? null : () => _calis(() async => _bas(a)),
+        birincil: true, ikon: dar ? null : Icons.print_outlined, yukseklik: 36);
     final elleDugme = syDugme(_elleAcik == id ? 'Vazgeç' : 'Elle kestim', _mesgul ? null : () => setState(() {
           _elleAcik = _elleAcik == id ? null : id;
           _no.clear();
-        }), yukseklik: 34);
-    final Widget dugmeler = dar
-        ? Row(children: [
-            if (basilir) ...[Expanded(child: basDugme), const SizedBox(width: 6)],
-            Expanded(child: elleDugme),
-          ])
-        : Row(mainAxisSize: MainAxisSize.min, children: [
-            if (basilir) ...[basDugme, const SizedBox(width: 6)],
-            elleDugme,
-          ]);
+        }), yukseklik: 36);
     final bilgi = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${a['baslik']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+      Text('${a['baslik']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
       const SizedBox(height: 2),
-      Text(_zaman(a['kapanis']?.toString()), style: TextStyle(fontSize: 12, color: Kabuk.soft)),
-      if (!basilir && a['neden'] != null) Text('${a['neden']}', style: TextStyle(fontSize: 11.5, color: Kabuk.soft, height: 1.4)),
+      Row(children: [
+        Icon(Icons.schedule_rounded, size: 12, color: Kabuk.soft),
+        const SizedBox(width: 4),
+        Text('${_saat(a['kapanis']?.toString())} · Nakit', style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+      ]),
+      if (!basilir && a['neden'] != null) Text('${a['neden']}', style: TextStyle(fontSize: 11.5, color: Renk.uyari, height: 1.4)),
       if (_hata[id] != null) Text(_hata[id]!, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.hata, height: 1.4)),
     ]);
-    final tutar = Text(_tl(_sayi(a['tutar_minor'])), style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]));
+    final tutar = Text(_tl(_sayi(a['tutar_minor'])), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()]));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          _avatar(Icons.payments_outlined, Renk.basari, Renk.basariZemin),
+          const SizedBox(width: 12),
+          Expanded(child: bilgi),
+          const SizedBox(width: 10),
+          tutar,
+          if (!dar) ...[
+            const SizedBox(width: 12),
+            if (basilir) ...[basDugme, const SizedBox(width: 6)],
+            elleDugme,
+          ],
+        ]),
         if (dar) ...[
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: bilgi), const SizedBox(width: 8), tutar]),
-          const SizedBox(height: 8),
-          dugmeler,
-        ] else
+          const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: bilgi),
-            const SizedBox(width: 12),
-            SizedBox(width: 110, child: Align(alignment: Alignment.centerRight, child: tutar)),
-            const SizedBox(width: 12),
-            dugmeler,
+            if (basilir) ...[Expanded(child: basDugme), const SizedBox(width: 6)],
+            Expanded(child: elleDugme),
           ]),
+        ],
         if (_elleAcik == id)
           Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line)),
+            margin: EdgeInsets.only(top: 10, left: dar ? 0 : 50),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(10), border: Border.all(color: Renk.uyariKenar)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Cihazdan ${_tl(_sayi(a['tutar_minor']))} tutarında fişi kesin, numarasını yazıp kaydedin.',
-                  style: TextStyle(fontSize: 12.5, color: Kabuk.soft, height: 1.45)),
+                  style: TextStyle(fontSize: 12.5, color: Renk.yazi, height: 1.45)),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
@@ -275,11 +402,11 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
                     autofocus: true,
                     maxLength: 30,
                     onSubmitted: (_) => _elleKaydet(a),
-                    decoration: const InputDecoration(hintText: 'Fiş numarası (ör. Z3-F15)', counterText: '', isDense: true),
+                    decoration: const InputDecoration(hintText: 'Fiş no (ör. Z3-F15)', counterText: '', isDense: true),
                   ),
                 ),
                 const SizedBox(width: 8),
-                syDugme('Kaydet', _mesgul ? null : () => _elleKaydet(a), birincil: true, yukseklik: 34),
+                syDugme('Kaydet', _mesgul ? null : () => _elleKaydet(a), birincil: true, yukseklik: 36),
               ]),
             ]),
           ),
@@ -290,26 +417,70 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
   Widget _kesilenSatir(Map<String, dynamic> k) {
     final elle = k['yol'] == 'elle';
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(children: [
+        elle ? _avatar(Icons.edit_outlined, Renk.marka, Renk.markaAcik) : _avatar(Icons.check_rounded, Renk.basari, Renk.basariZemin),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${k['baslik']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text('${k['baslik']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
-            Text('${_zaman(k['zaman']?.toString())} · Fiş ${k['fis'] ?? '—'}', style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+            Text('${_saat(k['zaman']?.toString())} · Fiş ${k['fis'] ?? '—'}', style: TextStyle(fontSize: 12, color: Kabuk.soft)),
           ]),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: Kabuk.line)),
-          child: Text(elle ? 'Elle' : 'Otomatik', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: elle ? Kabuk.brand : Renk.basari)),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+          decoration: BoxDecoration(color: elle ? Renk.markaAcik : Renk.basariZemin, borderRadius: BorderRadius.circular(99)),
+          child: Text(elle ? 'Elle' : 'Otomatik', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: elle ? Renk.marka : Renk.basari)),
         ),
         const SizedBox(width: 12),
-        SizedBox(
-          width: 100,
-          child: Text(_tl(_sayi(k['tutar_minor'])), textAlign: TextAlign.right, style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
-        ),
+        Text(_tl(_sayi(k['tutar_minor'])), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
       ]),
+    );
+  }
+
+  Widget _satirlar(List<Widget> l) => Column(children: [
+        for (var i = 0; i < l.length; i++) ...[if (i > 0) Divider(height: 1, color: Kabuk.line), l[i]],
+      ]);
+
+  Widget _bilgi(bool dar) {
+    Widget adim(int n, List<InlineSpan> metin) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Renk.markaAcik, shape: BoxShape.circle),
+            child: Text('$n', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Renk.marka)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text.rich(TextSpan(children: metin), style: TextStyle(fontSize: 12.5, color: Kabuk.soft, height: 1.5))),
+        ]);
+    const k = TextStyle(fontWeight: FontWeight.w700);
+    final adimlar = [
+      adim(1, const [
+        TextSpan(text: 'Yalnız nakit', style: k),
+        TextSpan(text: ' ödenmiş, fişi kesilmemiş adisyonlar listelenir. Kartlı satışların slibi POS cihazında kesildiği için burada görünmez.'),
+      ]),
+      adim(2, const [
+        TextSpan(text: 'Mali fiş bas', style: k),
+        TextSpan(text: ' fişi cihazdan çıkarır; müşteriden yeniden ödeme '),
+        TextSpan(text: 'alınmaz', style: k),
+        TextSpan(text: '. Mali cihaz bağlı olmalıdır.'),
+      ]),
+      adim(3, const [
+        TextSpan(text: 'Servis/yuvarlama farkı olanlar cihazdan elle kesilir; fiş numarası '),
+        TextSpan(text: 'Elle kestim', style: k),
+        TextSpan(text: ' ile kaydedilir.'),
+      ]),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: Kabuk.line)),
+      child: dar
+          ? Column(children: [for (var i = 0; i < adimlar.length; i++) ...[if (i > 0) const SizedBox(height: 10), adimlar[i]]])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var i = 0; i < adimlar.length; i++) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: adimlar[i])],
+            ]),
     );
   }
 
@@ -320,8 +491,25 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
     final bekleyen = _bekleyen;
     final kesilen = _kesilen;
     final otomatik = bekleyen.where((a) => a['basilabilir'] == true).length;
-    final bekleyenTutar = _sayi(_ozet['bekleyen_tutar_minor']);
-    final kesilenTutar = _sayi(_ozet['kesilen_tutar_minor']);
+
+    final bekleyenKart = _kart(
+      baslik: 'Fişi kesilmemiş nakit satışlar',
+      alt: 'Kapanmış, nakit ödenmiş ama mali fişi çıkmamış adisyonlar',
+      rakam: '${bekleyen.length} · ${_tl(_sayi(_ozet['bekleyen_tutar_minor']))}',
+      govde: _veri == null && _yukleniyor
+          ? const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+          : bekleyen.isEmpty
+              ? _bos(Icons.check_circle_outline_rounded, 'Her şey fişlendi', 'Bugün mali fişi eksik nakit satış yok.')
+              : _satirlar([for (final a in bekleyen) _bekleyenSatir(a, dar)]),
+    );
+    final kesilenKart = _kart(
+      baslik: 'Bugün muhasebeleştirilenler',
+      alt: 'Sonradan mali fişi kesilen adisyonlar',
+      rakam: '${kesilen.length} · ${_tl(_sayi(_ozet['kesilen_tutar_minor']))}',
+      govde: kesilen.isEmpty
+          ? _bos(Icons.receipt_long_outlined, null, 'Bugün sonradan fişlenen adisyon yok.', yesil: false)
+          : _satirlar([for (final k in kesilen) _kesilenSatir(k)]),
+    );
 
     return ColoredBox(
       color: Kabuk.sunken,
@@ -329,87 +517,36 @@ class _MuhasebeEkraniState extends State<MuhasebeEkrani> {
         onRefresh: () => _yukle(sessiz: true),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: g >= 1024 ? const EdgeInsets.fromLTRB(18, 12, 18, 22) : const EdgeInsets.fromLTRB(14, 10, 14, 20),
+          padding: g >= 1024 ? const EdgeInsets.fromLTRB(22, 18, 22, 28) : const EdgeInsets.fromLTRB(14, 12, 14, 22),
           child: DefaultTextStyle.merge(
-            style: TextStyle(fontSize: 13, color: Kabuk.ink),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Flex(direction: dar ? Axis.vertical : Axis.horizontal, crossAxisAlignment: dar ? CrossAxisAlignment.stretch : CrossAxisAlignment.center, children: [
-                  Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    const Text('Muhasebeleştirme', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                    _kutu(DropdownButton<String>(
-                      value: _donem,
-                      isDense: true,
-                      underline: const SizedBox(),
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 14),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kabuk.ink),
-                      items: [for (final (k, e) in _donemler) DropdownMenuItem(value: k, child: Text(e))],
-                      onChanged: (d) {
-                        if (d == null || d == _donem) return;
-                        setState(() => _donem = d);
-                        _yukle();
-                      },
-                    )),
-                  ]),
-                  if (dar) const SizedBox(height: 10) else const Spacer(),
-                  Row(mainAxisSize: dar ? MainAxisSize.max : MainAxisSize.min, children: [
-                    syDugme('Yenile', _yukleniyor || _mesgul ? null : () => _yukle(), ikon: Icons.refresh_rounded, yukseklik: 32),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      fit: dar ? FlexFit.tight : FlexFit.loose,
-                      child: syDugme(_mesgul ? 'Basılıyor…' : 'Tümünü bas ($otomatik)', _mesgul || otomatik == 0 ? null : _tumunuBas,
-                          birincil: true, ikon: dar ? null : Icons.print_outlined, yukseklik: 32),
-                    ),
-                  ]),
-                ]),
+            style: TextStyle(fontSize: 13.5, color: Kabuk.ink),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _ust(dar, otomatik),
+              const SizedBox(height: 14),
+              _kpi(g, dar),
+              if (_yukHata != null) ...[
                 const SizedBox(height: 12),
-                Divider(height: 1, color: Kabuk.line),
-                const SizedBox(height: 12),
-                _kpi(g, [
-                  ('Fişi kesilmemiş', '${_sayi(_ozet['bekleyen_adet'])} adisyon', 'Nakit ödenmiş, mali fişi yok', _sayi(_ozet['bekleyen_adet']) > 0),
-                  ('Bekleyen tutar', _tl(bekleyenTutar), _donemAdi, bekleyenTutar > 0),
-                  ('Muhasebeleştirilen', '${_sayi(_ozet['kesilen_adet'])} adisyon', 'Sonradan fişlenen', false),
-                  ('Fişlenen tutar', _tl(kesilenTutar), 'Otomatik + elle', false),
-                ]),
-                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Renk.hataZemin, borderRadius: BorderRadius.circular(10)),
+                  child: Text(_yukHata!, style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600)),
+                ),
+              ],
+              const SizedBox(height: 14),
+              if (g >= 1200)
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.info_outline_rounded, size: 15, color: Kabuk.soft)),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(style: TextStyle(fontSize: 12.5, color: Kabuk.soft, height: 1.45), children: const [
-                        TextSpan(text: 'Yalnız '),
-                        TextSpan(text: 'nakit', style: TextStyle(fontWeight: FontWeight.w700)),
-                        TextSpan(text: ' ödenmiş ve mali fişi kesilmemiş adisyonlar listelenir. Kartlı satışların slibi POS cihazında kesildiği için burada görünmez. '),
-                        TextSpan(text: 'Mali fiş bas', style: TextStyle(fontWeight: FontWeight.w700)),
-                        TextSpan(text: ' ödeme almaz; yalnız fişi cihazdan çıkarır.'),
-                      ]),
-                    ),
-                  ),
-                ]),
-                if (_yukHata != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_yukHata!, style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600)),
-                ],
-                const SizedBox(height: 12),
-                _tablo(
-                  baslik: 'Mali fişi kesilmemiş nakit satışlar',
-                  ozet: '${bekleyen.length} · ${_tl(bekleyenTutar)}',
-                  satirlar: [for (final a in bekleyen) _bekleyenSatir(a, dar)],
-                  bos: _veri == null && _yukleniyor ? 'Yükleniyor…' : 'Tüm nakit satışların mali fişi kesilmiş.',
-                  bosIkon: _veri == null ? null : Icon(Icons.check_circle_outline_rounded, size: 17, color: Renk.basari),
-                ),
-                const SizedBox(height: 12),
-                _tablo(
-                  baslik: 'Muhasebeleştirilenler',
-                  ozet: '${kesilen.length} · ${_tl(kesilenTutar)}',
-                  satirlar: [for (final k in kesilen) _kesilenSatir(k)],
-                  bos: '$_donemAdi içinde sonradan fişlenen adisyon yok.',
-                ),
-              ]),
-            ),
+                  Expanded(flex: 3, child: bekleyenKart),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 2, child: kesilenKart),
+                ])
+              else ...[
+                bekleyenKart,
+                const SizedBox(height: 14),
+                kesilenKart,
+              ],
+              const SizedBox(height: 14),
+              _bilgi(dar),
+            ]),
           ),
         ),
       ),
