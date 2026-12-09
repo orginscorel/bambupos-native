@@ -539,7 +539,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                     switch (_sonuc) {
                       null => widget.aciklama,
                       MaliSonuc.basarili => '${_fisKipi ? 'Adisyon fişlendi' : 'Mali fiş kesildi'}${_fis != null ? ' · $_fis' : ''}. Pencere kapanıyor…',
-                      MaliSonuc.red => '$_mesaj\n${_fisKipi ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.' : 'Satış iptal edildi, sepet duruyor.'}',
+                      MaliSonuc.red => '$_mesaj\n${_fisKipi ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.' : 'Ödeme alınmadı, sepet duruyor. Yeniden almak için kasadan tekrar gönderin — kartı POS cihazından ayrıca çekmeyin.'}',
                       MaliSonuc.gecikti => _mesaj ?? '',
                     },
                     textAlign: TextAlign.center,
