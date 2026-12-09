@@ -42,6 +42,15 @@ namespace BamBumPos.Connect
         const int OncekiBitisBeklemeSn = 40;
         /// <summary>Son ödeme ana menü beklenmeden (erken) onaylandı — yeni satış önceki fişin bitmesini bekler.</summary>
         DateTime _sonErkenOnay = DateTime.MinValue;
+        /// <summary>Kart iptali vb. geçici cihaz ekranında satış öncesi bekleme üst sınırı.</summary>
+        const int GeciciBeklemeSn = 8;
+        static string RetMetni(IsOdemesi o)
+        {
+            return "Ödeme alınamadı (" + OdemeTipi.Ad(o.Tip) + ": kart reddedildi / işlem iptal — ör. yetersiz bakiye). "
+                   + "Tekrar denemek için kasadan yeniden Kart'a basın; kartı POS cihazından ayrıca çekmeyin";
+        }
+        /// <summary>Satış başlamadan kasadan iptal: kasiyere net yönlendirme (Çamlık masa 27: kart POS'tan ayrıca çekilmişti).</summary>
+        const string IptalMetni = "Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı. Kartı POS cihazından ayrıca çekmeyin — ödemeyi kasadan yeniden gönderin.";
 
         // ---- KASADAN İPTAL (2026-12-08): sunucuda "Sonlandır / İptal et" basıldı mı?
         // GMP3 tek iş parçacığı: satış sürerken yeni iş alınamaz → satış döngüleri kendisi sorar.
@@ -53,7 +62,7 @@ namespace BamBumPos.Connect
         bool KasadanIptal()
         {
             if (_iptalIstendi) return true;
-            if (_iptalSorgu == null || (DateTime.UtcNow - _sonIptalSorgu).TotalSeconds < 3) return false;
+            if (_iptalSorgu == null || (DateTime.UtcNow - _sonIptalSorgu).TotalSeconds < 1) return false; // 2026-12-09: 3 sn → 1 sn (anında iptal)
             _sonIptalSorgu = DateTime.UtcNow;
             try { _iptalIstendi = _iptalSorgu(); } catch { _iptalIstendi = false; }
             if (_iptalIstendi) Gunluk.Yaz("kasadan iptal istendi");
@@ -176,7 +185,7 @@ namespace BamBumPos.Connect
         public IsSonucu SatisYap(MaliIs job, DefterKaydi kayit, Func<bool> iptalSorgu = null)
         {
             _iptalSorgu = iptalSorgu; _iptalIstendi = false; _iptalBildirildi = false; _sonIptalSorgu = DateTime.MinValue;
-            if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
+            if (KasadanIptal()) return IsSonucu.Basarisiz(IptalMetni);
             string hata;
             var plan = Planla(job, out hata);
             if (plan == null) return IsSonucu.Basarisiz(hata);
@@ -192,23 +201,37 @@ namespace BamBumPos.Connect
             int e = _c.EcrDurum(out ecr);
             if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
 
-            // ÖNCEKİ FİŞ BİTİYOR (2026-12-09): önceki ödeme fiş kanıtıyla ERKEN onaylandı; cihaz o fişi /
-            // slibi basıp ana menüye dönmeye devam ediyor olabilir. Satış BAŞLAMADAN beklenir (ödeme alınmaz,
-            // ödenmiş fişe dokunulmaz); ana menüye dönünce anında devam edilir.
-            if (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.Login && ecr != Ecr.ZReportRequired
-                && ecr != Ecr.PrintingMerchantSlip && (DateTime.UtcNow - _sonErkenOnay).TotalSeconds < OncekiBitisBeklemeSn + 60)
+            // CİHAZ HAZIR OLANA KADAR BEKLE (2026-12-09, Çamlık masa 27 düzeltmesi):
+            //  • Hemen önceki ödeme ERKEN onaylandıysa (fiş/slip hâlâ basılıyor olabilir) en çok 40 sn.
+            //    Bayrak TÜKETİLİR: yalnız hemen sonraki iş bekler (arada başka iş geçtiyse beklemez —
+            //    eskiden 100 sn boyunca her satış "Önceki fiş basılıyor" diyordu).
+            //  • Kart iptali / kart okuma / ödeme uygulaması gibi GEÇİCİ ekranlarda en çok 12 sn.
+            // Satış BAŞLAMADAN beklenir (ödeme alınmaz); ana menüye dönünce anında devam edilir.
+            bool oncekiErken = (DateTime.UtcNow - _sonErkenOnay).TotalSeconds < OncekiBitisBeklemeSn + 60;
+            _sonErkenOnay = DateTime.MinValue;
+            bool gecici = ecr == Ecr.SaleWithCardPaymentCanceled || ecr == Ecr.InsertedCardCheck || ecr == Ecr.PaymentApplicationActive
+                          || ecr == Ecr.MealcardApplicationSelection || ecr == Ecr.Initialization || ecr == Ecr.Reports;
+            bool bekle = oncekiErken
+                ? (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.Login && ecr != Ecr.ZReportRequired && ecr != Ecr.PrintingMerchantSlip)
+                : gecici;
+            if (bekle)
             {
-                Asama("Önceki fiş basılıyor — bitince satış başlayacak");
-                var sinir = DateTime.UtcNow.AddSeconds(OncekiBitisBeklemeSn);
+                bool bankaAcik = ecr == Ecr.PaymentApplicationActive || ecr == Ecr.InsertedCardCheck;
+                Asama(oncekiErken
+                    ? "Önceki fiş basılıyor — bitince bu satış başlayacak (bu ödeme henüz alınmadı)"
+                    : bankaAcik
+                        ? "Cihazda sisteme bağlı olmayan bir kart işlemi açık — o işlemi cihazda İPTAL edip ana menüye dönün (bu ödeme henüz alınmadı)"
+                        : "Cihaz önceki işlemi kapatıyor (" + Ecr.Tr(ecr) + ") — birkaç saniye bekleyin, bu ödeme henüz alınmadı");
+                var sinir = DateTime.UtcNow.AddSeconds(oncekiErken ? OncekiBitisBeklemeSn : GeciciBeklemeSn);
                 while (ecr != Ecr.MainMenu && ecr != Ecr.Idle && ecr != Ecr.PrintingMerchantSlip && DateTime.UtcNow < sinir)
                 {
-                    if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
+                    if (KasadanIptal()) return IsSonucu.Basarisiz(IptalMetni);
                     Thread.Sleep(250);
                     if (_c.EcrDurum(out ecr) != Hata.Yok) { ecr = -1; Thread.Sleep(500); }
                 }
                 e = _c.EcrDurum(out ecr);
                 if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
-                Gunluk.Yaz("önceki fiş beklemesi bitti: " + Ecr.Ad(ecr));
+                Gunluk.Yaz("cihaz hazır beklemesi bitti: " + Ecr.Ad(ecr) + (oncekiErken ? " (önceki erken onay)" : ""));
             }
 
             if (ecr == Ecr.Login)
@@ -234,7 +257,7 @@ namespace BamBumPos.Connect
                 var nushaSinir = DateTime.UtcNow.AddSeconds(NushaBeklemeSn);
                 while (ecr == Ecr.PrintingMerchantSlip && DateTime.UtcNow < nushaSinir)
                 {
-                    if (KasadanIptal()) return IsSonucu.Basarisiz("Kasadan iptal edildi; satış cihaza gönderilmedi, ödeme alınmadı.");
+                    if (KasadanIptal()) return IsSonucu.Basarisiz(IptalMetni);
                     Thread.Sleep(1000);
                     e = _c.EcrDurum(out ecr);
                     if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Yazarkasa durumu okunamadı", e));
@@ -254,7 +277,8 @@ namespace BamBumPos.Connect
             if (ecr == Ecr.SaleWithInvoice)
                 return IsSonucu.Basarisiz("Cihazda yarım kalmış faturalı satış var; cihazdan tamamlayın.");
             if (ecr != Ecr.MainMenu && ecr != Ecr.Idle)
-                return IsSonucu.Basarisiz("Yazarkasa satışa hazır değil: " + Ecr.Tr(ecr) + " (" + Ecr.Ad(ecr) + ").");
+                return IsSonucu.Basarisiz("Yazarkasa satışa hazır değil: " + Ecr.Tr(ecr) + " (" + Ecr.Ad(ecr) + "). "
+                    + "Cihaz ekranındaki uyarıyı onaylayıp (Giriş) ana menüye dönün, sonra ödemeyi kasadan yeniden gönderin. Ödeme alınmadı; kartı POS'tan ayrıca çekmeyin.");
 
             // ---- satış limiti (ExtTest: limit aşılırsa fatura gerekir)
             ulong limit;
@@ -387,10 +411,13 @@ namespace BamBumPos.Connect
             if (e3 != Hata.Yok) return IsSonucu.Belirsiz(_c.HataMetni("Ödeme sonrası cihaza ulaşılamadı", e3));
             if (ecr == Ecr.Sale && sale == Satis.WaitingForInput)
             {
+                // KART REDDİ (2026-12-09, işletme kararı): kasa meşgul edilmez — ret kararlı biçimde
+                // doğrulanınca (~2 sn) satış iptal edilir, pencere "alınamadı" der ve kapanır; kasiyer
+                // gerekirse kasadan yeniden Kart'a basar (yeni satış = yeni fiş, sisteme bağlı).
                 FisToplam t; IsSonucu b;
                 int d = OdemeYokMu(ref fis, 0, out t, out b);
                 if (d == 2) return b;
-                if (d == 0) return IptalEtVeSonuc(fis, "Ödeme alınamadı (" + OdemeTipi.Ad(o.Tip) + ": kart reddedildi / işlem iptal)");
+                if (d == 0) return IptalEtVeSonuc(fis, KasadanIptal() ? "Kasadan iptal edildi" : RetMetni(o));
             }
             return null; // Sonuclandir: ana menü + kanıt (kısmi ödeme orada BELİRSİZ olur)
         }
@@ -422,7 +449,7 @@ namespace BamBumPos.Connect
                 if (e != Hata.Yok) { belirsiz = IsSonucu.Belirsiz(_c.HataMetni("Ödeme durumu (fiş verisi) okunamadı", e)); return 2; }
                 if (son.Odenen != oncekiOdenen) return 1;
                 if (++kararli >= 4) return 0;
-                Thread.Sleep(600); // 2026-12-09: 1 sn → 0,6 sn (4 kararlı okuma yine şart)
+                Thread.Sleep(500); // 4 kararlı okuma (~2 sn): kart durumuna geçiş sayacı sıfırlar
             }
             belirsiz = IsSonucu.Belirsiz("Ödeme sonrası cihaz durumu netleşmedi.");
             return 2;
@@ -570,7 +597,7 @@ namespace BamBumPos.Connect
                 if (!kartta) return null;
                 if (ecr == Ecr.MealcardApplicationSelection) Asama("Cihazda yemek kartı uygulamasını seçin");
                 // Kart POS'ta sürerken GMP3 satışı dışarıdan kesilemez: kasiyer POS'tan iptal etmeli.
-                if (KasadanIptal() && !_iptalBildirildi) { _iptalBildirildi = true; Asama("Kasadan iptal istendi — POS cihazında kart işlemini iptal edin"); }
+                if (KasadanIptal() && !_iptalBildirildi) { _iptalBildirildi = true; Asama("İptal istendi — kart POS'ta okunuyor: POS cihazında da İPTAL tuşuna basın"); }
                 if (DateTime.UtcNow > bitis)
                     return IsSonucu.Belirsiz("Kart işlemi " + _a.KartBeklemeSn + " sn içinde tamamlanmadı; cihazda sonucu kontrol edin.");
                 Thread.Sleep(KartYoklamaMs);
@@ -824,7 +851,17 @@ namespace BamBumPos.Connect
             string m;
             bool ok = SatisiIptalEt(out m);
             Gunluk.Yaz("iptal " + fis + " (" + neden + "): " + (ok ? "tamam" : m));
-            var r = IsSonucu.Basarisiz(neden + (ok ? ". Satış iptal edildi; ödeme alınmadı." : ". Ödeme alınmadı; cihazdaki açık satış iptal edilemedi (" + m + ")."));
+            // Çamlık masa 27: ret sonrası banka uygulaması "tekrar dene" ekranında kalabiliyor; oradan
+            // çekilen para fişe/sisteme bağlanmaz → kasiyere açıkça söylenir.
+            string banka = "";
+            int ecr, sale;
+            if (_c.EcrSatisDurum(out ecr, out sale) == Hata.Yok
+                && (ecr == Ecr.PaymentApplicationActive || ecr == Ecr.InsertedCardCheck || ecr == Ecr.MealcardApplicationSelection))
+            {
+                banka = " DİKKAT: POS'ta banka ekranı açık kaldı — orada TEKRAR DENEMEYİN, İPTAL'e basıp ana menüye dönün.";
+                Gunluk.Yaz("iptal sonrası banka uygulaması açık: " + Ecr.Tr(ecr));
+            }
+            var r = IsSonucu.Basarisiz(neden + (ok ? ". Satış iptal edildi; ödeme alınmadı." : ". Ödeme alınmadı; cihazdaki açık satış iptal edilemedi (" + m + ").") + banka);
             r.Fis = fis;
             return r;
         }

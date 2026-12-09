@@ -230,6 +230,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
               if (mali['fis'] != null) _fis = '${mali['fis']}';
               _tutar ??= (mali['tutar_minor'] as num?)?.toInt();
               _karar = mali['karar_gerekli'] == true && '${p['status'] ?? ''}' == 'pending';
+              if (_karar) _mesgul = false;
               _isNo = (mali['is_id'] as num?)?.toInt() ?? _isNo;
               _fisTahmini = mali['fis_tahmini']?.toString();
             });
@@ -241,7 +242,12 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
             _kalan.remove(id);
           } else if (durum == 'failed' || durum == 'cancelled') {
             final pr = (m['provider_result'] is Map) ? m['provider_result'] as Map : const {};
-            _bitir(MaliSonuc.red, pr['message']?.toString() ?? 'Mali cihaz işlemi reddetti; ödeme alınmadı.');
+            _bitir(
+              MaliSonuc.red,
+              _iptalIstendi
+                  ? 'İşlem iptal edildi — ödeme alınmadı. Başka yöntemle ödeme alabilirsiniz.'
+                  : (pr['message']?.toString() ?? 'Mali cihaz işlemi reddetti; ödeme alınmadı.'),
+            );
             return;
           }
         } on ApiHata catch (_) {
@@ -261,12 +267,15 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     }
   }
 
+  bool _iptalIstendi = false;
+
   /// İşlemi iptal et / Sonlandır: ödeme alınmadı sayılır (sunucu Connect'e iptali bildirir).
   Future<void> _sonlandir() async {
     if (_mesgul) return;
     setState(() => _mesgul = true);
     try {
       String? son;
+      var bekleniyor = false;
       if (_fisKipi) {
         final r = await widget.api.post('/api/v1/fiscal/is/${widget.isId}/sonlandir', const {});
         son = r is Map ? r['hata']?.toString() : null;
@@ -274,7 +283,15 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
         for (final id in [..._kalan]) {
           final r = await widget.api.post('/api/v1/payments/$id/mali-sonlandir', const {});
           if (r is Map && r['mesaj'] != null) son = '${r['mesaj']}';
+          // 2026-12-09: iptal cihaza iletildi → Connect satışı kapatınca yoklama "alınmadı" görür.
+          if (r is Map && (r['iptal_istendi'] == true || (r['payment'] is Map && r['payment']['status'] == 'pending'))) bekleniyor = true;
         }
+      }
+      if (bekleniyor) {
+        _iptalIstendi = true;
+        if (mounted) setState(() => _talimat = son ?? 'İptal cihaza iletildi — satış kapatılıyor…');
+        _durtAt();
+        return; // _mesgul açık kalır: düğmeler kilitli, sonuç yoklamayla gelir
       }
       _kalan.clear();
       if (mounted) setState(() => _mesgul = false);
@@ -335,8 +352,22 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     setState(() {
       _sonuc = s;
       _mesaj = m;
-      if (s == MaliSonuc.red) _asama = 'red';
+      _mesgul = false;
+      if (s == MaliSonuc.red) {
+        _asama = 'red';
+        _karar = false;
+      }
     });
+    // 2026-12-09: başarısız / iptal → pencere kendiliğinden kapanır (kasa meşgul edilmez);
+    // deneme ödeme geçmişinde "Başarısız" kalır, kasiyer gerekirse yeniden Kart'a basar.
+    if (s == MaliSonuc.red) {
+      Future<void>.delayed(const Duration(milliseconds: 3500), () {
+        if (mounted && !_kapandi && _sonuc == MaliSonuc.red && Navigator.of(context).canPop()) {
+          _kapandi = true;
+          Navigator.of(context).pop((sonuc: MaliSonuc.red, mesaj: _mesaj));
+        }
+      });
+    }
   }
 
   String _tl(int k) {
@@ -539,7 +570,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                     switch (_sonuc) {
                       null => widget.aciklama,
                       MaliSonuc.basarili => '${_fisKipi ? 'Adisyon fişlendi' : 'Mali fiş kesildi'}${_fis != null ? ' · $_fis' : ''}. Pencere kapanıyor…',
-                      MaliSonuc.red => '$_mesaj\n${_fisKipi ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.' : 'Satış iptal edildi, sepet duruyor.'}',
+                      MaliSonuc.red => '$_mesaj\n${_fisKipi ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.' : 'Ödeme alınmadı, adisyon açık. Tekrar denemek için yeniden Kart\'a basın — kartı POS cihazından ayrıca çekmeyin.'}',
                       MaliSonuc.gecikti => _mesaj ?? '',
                     },
                     textAlign: TextAlign.center,
@@ -619,6 +650,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                   ],
                   // Bekliyor: her an iptal (iki adımlı onay).
                   if (_sonuc == null && !_karar) ...[
+                    if (_iptalOnay && !_fisKipi) ...[const SizedBox(height: 14), const _IptalBilgi(gecikti: false)],
                     const SizedBox(height: 18),
                     if (!_iptalOnay)
                       _Dugme(metin: 'İşlemi iptal et', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = true))
@@ -631,8 +663,9 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                   ],
                   // Süre doldu: sonlandır / beklemeye devam / kapat — yoklama sürer.
                   if (_sonuc == MaliSonuc.gecikti && !_karar) ...[
+                    if (!_fisKipi) ...[const SizedBox(height: 14), const _IptalBilgi(gecikti: true)],
                     const SizedBox(height: 18),
-                    _Dugme(metin: _mesgul ? 'Sonlandırılıyor…' : 'Sonlandır', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir),
+                    _Dugme(metin: _mesgul ? 'İptal ediliyor…' : (_fisKipi ? 'Sonlandır' : 'İşlemi iptal et'), tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir),
                     const SizedBox(height: 10),
                     Row(children: [
                       Expanded(child: _Dugme(metin: 'Beklemeye devam', tur: _DugmeTuru.ana, renk: renk, onTap: _mesgul ? null : _devam)),
@@ -713,4 +746,36 @@ class _Halka extends CustomPainter {
 
   @override
   bool shouldRepaint(_Halka o) => o.oran != oran || o.renk != renk;
+}
+
+
+/// "İşlemi iptal et" ne yapar — kasiyer bilerek bassın (2026-12-09).
+class _IptalBilgi extends StatelessWidget {
+  const _IptalBilgi({required this.gecikti});
+  final bool gecikti;
+
+  @override
+  Widget build(BuildContext context) {
+    const k = TextStyle(fontWeight: FontWeight.w800);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(14)),
+      child: Text.rich(
+        TextSpan(style: TextStyle(fontSize: 13.5, height: 1.45, color: Renk.yazi), children: gecikti
+            ? const [
+                TextSpan(text: 'İşlemi iptal et: ', style: k),
+                TextSpan(text: 'cihazdaki satış iptal edilir, ödeme alınmaz. '),
+                TextSpan(text: 'Beklemeye devam: ', style: k),
+                TextSpan(text: "POS'ta işlem sürüyorsa sonucu bekler."),
+              ]
+            : const [
+                TextSpan(text: 'İşlemi iptal et: ', style: k),
+                TextSpan(text: 'cihazdaki satış iptal edilir, bu ödeme '),
+                TextSpan(text: 'alınmaz', style: k),
+                TextSpan(text: " ve adisyon açık kalır. Müşteri başka yöntemle (ör. nakit) ödeyecekse kullanın. Kart POS'ta okunuyorsa POS cihazında da iptal edin."),
+              ]),
+      ),
+    );
+  }
 }
