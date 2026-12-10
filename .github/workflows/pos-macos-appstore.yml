@@ -9,6 +9,12 @@ name: POS macOS · Mac App Store
 
 on:
   workflow_dispatch:
+    inputs:
+      makine:
+        description: 'Derleme makinesi (arm64 kuyrukta kalırsa Intel)'
+        default: macos-15-intel
+        type: choice
+        options: [macos-15-intel, macos-latest, macos-15]
   push:
     tags: ['pos-v*']
 
@@ -28,7 +34,8 @@ defaults:
 jobs:
   macappstore:
     name: Mac App Store yükleme
-    runs-on: macos-latest
+    # arm64 Mac havuzu kapasite yüzünden işi alamayıp iptal ediyordu (2026-12): varsayılan Intel havuzu.
+    runs-on: ${{ inputs.makine || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
       - name: Xcode 26 seç
