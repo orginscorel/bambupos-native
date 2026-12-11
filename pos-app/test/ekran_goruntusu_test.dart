@@ -1145,8 +1145,8 @@ void main() {
   }
 
   // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.
-  testWidgets('tezgah-fire', (t) async {
-    await _boyut(t, const Size(1440, 900));
+  for (final (fad, fboyut) in [('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) testWidgets('tezgah-fire $fad', (t) async {
+    await _boyut(t, fboyut);
     final d = await _durum(oturumDegis: {
       'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
       'yetkiler': ['catalog.view', 'orders.create', 'orders.view', 'payments.take', 'stock.waste'],
@@ -1154,19 +1154,37 @@ void main() {
       '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42}),
       '/api/v1/tezgah/stok': jsonEncode({'acik': true, 'kalemler': []}),
       '/api/v1/fire/secenekler': jsonEncode({
-        'urunler': [{'id': 1, 'ad': 'Caffè Latte', 'receteli': true, 'barkod': null, 'tartili': false, 'boylar': [], 'gruplar': []}],
-        'malzemeler': [{'id': 1, 'ad': 'Karton bardak orta', 'birim': 'adet', 'alt_birim': null, 'alt_carpan': null}],
-        'sebepler': [{'value': 'hatali_uretim', 'label': 'Hatalı yapıldı'}, {'value': 'dokuldu', 'label': 'Döküldü / düştü'}],
+        'urunler': [
+          for (final (i, ad, kat) in [(1, 'Caffè Latte', 'Espresso Bar'), (2, 'Cappuccino', 'Espresso Bar'), (3, 'Iced Latte', 'Soğuk Kahveler'), (4, 'Brownie', 'Tatlılar'), (5, 'Americano', 'Espresso Bar'), (6, 'Mocha Frappe', 'Frappe & Frozen')])
+            {'id': i, 'ad': ad, 'receteli': true, 'barkod': null, 'tartili': false, 'kategori': kat, 'gorsel': null,
+             'boylar': i == 4 ? [] : [{'id': i * 10 + 1, 'ad': 'Küçük'}, {'id': i * 10 + 2, 'ad': 'Orta'}, {'id': i * 10 + 3, 'ad': 'Büyük'}],
+             'gruplar': i == 4 ? [] : [{'id': 9, 'ad': 'Servis · sıcak', 'coklu': false, 'secenekler': [{'id': 91, 'ad': 'Fincanda', 'stoklu': false, 'varsayilan': false}, {'id': 92, 'ad': 'Karton bardakta', 'stoklu': true, 'varsayilan': true}]}]},
+        ],
+        'malzemeler': [{'id': 1, 'ad': 'Karton bardak orta', 'birim': 'adet', 'alt_birim': null, 'alt_carpan': null, 'stok_milli': 497000, 'maliyet_minor': 350}],
+        'kategoriler': ['Espresso Bar', 'Soğuk Kahveler', 'Frappe & Frozen', 'Tatlılar'],
+        'sebepler': [for (final (k, l) in [('hatali_uretim', 'Hatalı yapıldı'), ('dokuldu', 'Döküldü / düştü'), ('kirildi', 'Kırıldı / hasar'), ('bozuldu', 'Bozuldu'), ('skt', 'Son kullanma tarihi geçti'), ('musteri_iade', 'Müşteri beğenmedi / iade')]) {'value': k, 'label': l}],
+      }),
+      '/api/v1/fire/onizle': jsonEncode({
+        'satirlar': [
+          {'ad': 'Espresso çekirdeği', 'miktar_milli': 18, 'birim': 'kg', 'maliyet_minor': 1980},
+          {'ad': 'Süt', 'miktar_milli': 280, 'birim': 'lt', 'maliyet_minor': 1260},
+          {'ad': 'Karton bardak orta', 'miktar_milli': 1000, 'birim': 'adet', 'maliyet_minor': 350},
+          {'ad': 'Bardak kapağı', 'miktar_milli': 1000, 'birim': 'adet', 'maliyet_minor': 120},
+        ],
+        'maliyet_minor': 3710, 'recetesiz': false,
       }),
     });
     await t.runAsync(d.oturumuYenile);
     await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
     await _bekle(t);
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
-    await _yaz(t, '14-tezgah-fire-dugme');
-    await t.tap(find.byIcon(Icons.delete_outline_rounded));
+    await _yaz(t, '14-tezgah-fire-dugme-$fad');
+    await t.tap(find.byIcon(Icons.delete_outline_rounded), warnIfMissed: false);
     await _bekle(t);
-    await _yaz(t, '14-tezgah-fire-cekmece');
+    await _yaz(t, '14-tezgah-fire-cekmece-$fad');
+    await t.tap(find.text('Caffè Latte').first);
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-fire-urun-$fad');
     await t.pumpWidget(const SizedBox());
     d.ajan?.dispose();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
