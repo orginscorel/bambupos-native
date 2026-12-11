@@ -85,6 +85,10 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
   final _aciklama = TextEditingController();
   String _tutar = '';
   int? _personelId;
+  // Gider v2 (2026-12-11): kalem (kategori), geçmiş tarih, KDV.
+  int? _kategoriId;
+  DateTime? _tarih;
+  String _kdv = '';
   List<Map<String, dynamic>>? _personel;
 
   @override
@@ -385,6 +389,7 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
   Future<void> _pencereAc() async {
     final v = _veri ?? const {};
     final turler = _liste(v['turler_secenek']);
+    final kategoriler = _liste(v['kategoriler']);
     final odemeler = _liste(v['odeme_sekilleri']);
     final kasaPos = tamSayi((v['gelir'] as Map?)?['kasa_pos_minor']);
     final kalan = tamSayi(v['kalan_minor']);
@@ -417,6 +422,9 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
           try {
             await _api.post('/api/v1/giderler', {
               'tur': _tur,
+              'kategori_id': _kategoriId,
+              'tarih': _tarih == null ? null : '${_tarih!.year}-${'${_tarih!.month}'.padLeft(2, '0')}-${'${_tarih!.day}'.padLeft(2, '0')}',
+              'kdv_orani': _kdv.isEmpty ? null : int.parse(_kdv),
               'aciklama': _aciklama.text.trim().isEmpty ? null : _aciklama.text.trim(),
               'personel_id': personelli ? _personelId : null,
               'tutar_minor': tutar,
@@ -427,6 +435,8 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
             _aciklama.clear();
             _tutar = '';
             _personelId = null;
+            _tarih = null;
+            _kdv = '';
             if (ctx.mounted) Navigator.pop(ctx);
             _yukle();
           } on ApiHata catch (e) {
@@ -449,7 +459,29 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
             });
 
         final sol = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const _Et('Gider türü'),
+          _Et(kategoriler.isNotEmpty ? 'Gider kalemi' : 'Gider türü'),
+          if (kategoriler.isNotEmpty)
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final k in kategoriler)
+                IntrinsicWidth(child: _Secim(
+                  secili: tamSayi(k['id']) == _kategoriId,
+                  yukseklik: 40,
+                  bas: () {
+                    yenile(() {
+                      _kategoriId = tamSayi(k['id']);
+                      _tur = '${k['tur']}';
+                      _aciklama.clear();
+                      _personelId = null;
+                    });
+                    if (k['personel'] == true) _personelYukle(yenile);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('${k['ad']}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  ),
+                )),
+            ])
+          else
           LayoutBuilder(builder: (context, k) {
             final sutun = (k.maxWidth / 110).floor().clamp(1, 6);
             final w = (k.maxWidth - 6 * (sutun - 1)) / sutun;
@@ -555,6 +587,40 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
             const SizedBox(height: 6),
             _Numpad(bas: tus),
           ],
+          const _Et('Ödeme tarihi · KDV'),
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            IntrinsicWidth(
+              child: _Secim(
+              secili: _tarih != null,
+              yukseklik: 40,
+              bas: () async {
+                final simdi = DateTime.now();
+                final g = await showDatePicker(context: ctx, initialDate: _tarih ?? simdi, firstDate: simdi.subtract(const Duration(days: 400)), lastDate: simdi);
+                if (g != null) yenile(() => _tarih = DateUtils.isSameDay(g, simdi) ? null : g);
+              },
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.event_rounded, size: 16),
+                const SizedBox(width: 6),
+                Text(_tarih == null ? 'Bugün' : '${_tarih!.day}.${_tarih!.month}.${_tarih!.year}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+              ]),
+              ),
+            ),
+            for (final (d, ad) in const [('', 'KDV yok'), ('1', '%1'), ('10', '%10'), ('20', '%20')])
+              IntrinsicWidth(
+                child: _Secim(
+                  secili: _kdv == d,
+                  yukseklik: 40,
+                  bas: () => yenile(() => _kdv = d),
+                  child: Text(ad, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ]),
+          if (_tarih != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Geçmiş tarihli gider kasa çekmecesine dokunmaz; o günün gider ve kâr-zarar hesabına girer.',
+                  style: TextStyle(fontSize: 11.5, color: Kabuk.soft)),
+            ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

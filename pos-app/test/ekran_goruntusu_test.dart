@@ -14,6 +14,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/giderler_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
@@ -369,6 +370,41 @@ void main() {
         await _bekle(t);
         await _yaz(t, '12-muhasebe-elle-$ad');
       }
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
+  // GİDER v2 (2026-12-11): kalem (Maaş/SGK/Kira…), geçmiş tarih, KDV.
+  for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
+    testWidgets('gider-v2 $ad', (t) async {
+      await _boyut(t, boyut);
+      final kat = [
+        for (final (i, a, tr) in [(1, 'Personel maaşı', 'personel'), (2, 'SGK primi', 'vergi'), (3, 'Kira', 'kira'), (4, 'Elektrik', 'fatura'), (5, 'Su', 'fatura'),
+          (6, 'İnternet / telefon', 'fatura'), (7, 'Temizlik / sarf', 'alisveris'), (8, 'Hammadde / market alışverişi', 'alisveris'), (9, 'Tedarikçi ödemesi', 'borc_odeme'), (10, 'Diğer', 'diger')])
+          {'id': i, 'ad': a, 'tur': tr, 'kar_zarar': 'gider', 'personel': tr == 'personel'},
+      ];
+      final d = await _durum(ek: {
+        '/api/v1/giderler': jsonEncode({
+          'gelir': {'toplam_minor': 1873500, 'nakit_minor': 900000, 'kart_minor': 973500, 'eft_minor': 0, 'diger_minor': 0, 'kasa_pos_minor': 1873500},
+          'gider_toplam_minor': 32000, 'gider_adet': 1, 'kalan_minor': 1841500,
+          'turler': [{'label': 'Elektrik', 'amount_minor': 32000, 'count': 1}],
+          'satirlar': [{'id': 1, 'kaynak': 'gider', 'tur': 'fatura', 'tur_label': 'Elektrik', 'aciklama': 'Kasım elektrik', 'tutar_minor': 32000, 'odeme_sekli': 'transfer', 'odeme_label': 'Havale/EFT', 'olusturan': 'Semih', 'tarih_at': DateTime.now().toIso8601String(), 'iptal_edilebilir': true}],
+          'range': {'from': '2026-12-11', 'to': '2026-12-11', 'acik_gun': '2026-12-11'},
+          'turler_secenek': [{'value': 'diger', 'label': 'Diğer', 'personel': false, 'oneriler': []}],
+          'kategoriler': kat,
+          'odeme_sekilleri': [{'value': 'cash', 'label': 'Nakit (kasadan)'}, {'value': 'credit_card', 'label': 'Kart'}, {'value': 'transfer', 'label': 'Havale/EFT'}, {'value': 'other', 'label': 'Diğer'}],
+          'yazabilir': true,
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: GiderlerEkrani()))));
+      await _bekle(t);
+      await t.tap(find.textContaining('Gider ekle').first);
+      await _bekle(t);
+      await t.tap(find.text('Kira').last);
+      await _bekle(t);
+      await t.tap(find.text('%20').last);
+      await _bekle(t);
+      await _yaz(t, '13-gider-v2-$ad');
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
   }
