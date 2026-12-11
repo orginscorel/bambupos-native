@@ -395,6 +395,28 @@ class _FireEkraniState extends State<FireEkrani> {
 }
 
 /// Fire giriş çekmecesi: Ürün (boy + stoklu seçenekler + adet) ya da Malzeme (miktar + birim) + sebep + not.
+/// Fire girişi — tezgâhtan da açılır (2026-12-11, web Tezgah › "Fire" düğmesi).
+/// Kaydedilirse true döner.
+Future<bool> fireGirisiAc(BuildContext context, {String ilkTur = 'urun'}) async {
+  Map<String, dynamic> veri;
+  try {
+    final r = await context.api.get('/api/v1/fire/secenekler');
+    if (r is! Map) return false;
+    veri = r.cast<String, dynamic>();
+  } on ApiHata catch (e) {
+    if (context.mounted) context.bildir2('Liste yüklenemedi', e.mesaj, hata: true);
+    return false;
+  }
+  if (!context.mounted) return false;
+  final sebepler = (veri['sebepler'] is List ? veri['sebepler'] as List : const [])
+      .whereType<Map>()
+      .map((m) => m.cast<String, dynamic>())
+      .toList();
+  final k = await cekmeceAc<bool>(context,
+      baslik: 'Fire gir', genislik: 560, icerik: (ctx) => _FireGiris(veri: veri, ilkTur: ilkTur, sebepler: sebepler));
+  return k == true;
+}
+
 class _FireGiris extends StatefulWidget {
   const _FireGiris({required this.veri, required this.ilkTur, required this.sebepler});
   final Map<String, dynamic> veri;

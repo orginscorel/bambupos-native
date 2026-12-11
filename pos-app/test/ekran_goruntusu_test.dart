@@ -1144,6 +1144,35 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.
+  testWidgets('tezgah-fire', (t) async {
+    await _boyut(t, const Size(1440, 900));
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      'yetkiler': ['catalog.view', 'orders.create', 'orders.view', 'payments.take', 'stock.waste'],
+    }, ek: {
+      '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42}),
+      '/api/v1/tezgah/stok': jsonEncode({'acik': true, 'kalemler': []}),
+      '/api/v1/fire/secenekler': jsonEncode({
+        'urunler': [{'id': 1, 'ad': 'Caffè Latte', 'receteli': true, 'barkod': null, 'tartili': false, 'boylar': [], 'gruplar': []}],
+        'malzemeler': [{'id': 1, 'ad': 'Karton bardak orta', 'birim': 'adet', 'alt_birim': null, 'alt_carpan': null}],
+        'sebepler': [{'value': 'hatali_uretim', 'label': 'Hatalı yapıldı'}, {'value': 'dokuldu', 'label': 'Döküldü / düştü'}],
+      }),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    await _yaz(t, '14-tezgah-fire-dugme');
+    await t.tap(find.byIcon(Icons.delete_outline_rounded));
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-fire-cekmece');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
+
   // TEZGAH + EKRAN YÖNETİMİ: küçük ekranda 3 sütun / büyük kart / görselsiz.
   testWidgets('tezgah-ekran-duzeni', (t) async {
     await _boyut(t, posbank);
