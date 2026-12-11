@@ -134,10 +134,19 @@ const raporlar = <RaporTanim>[
   RaporTanim('receivables-aging', 'Borç yaşlandırma', RaporGrup.borc, 'rows', {'label': 'Yaş', 'count': 'Borç kaydı', 'amount_minor': 'Tutar'},
       grafik: GrafikTur.sutun),
 
-  // ── Stok (sunucuda ayrı stok raporu yok: patron özetinin stok bölümü)
+  // ── Stok (kritik stok: patron özetinin stok bölümü; fire: /api/v1/reports/waste-*)
   RaporTanim('stok-uyari', 'Kritik ve düşük stok', RaporGrup.stok, 'rows',
       {'name': 'Kalem', 'severity': 'Seviye', 'on_hand': 'Eldeki', 'threshold': 'Eşik', 'unit': 'Birim'},
       aciklama: 'Eşiğin altına düşen kalemler (anlık)', grafik: GrafikTur.yok, kaynak: 'ozet-stok'),
+  // Fire / zayi (2026-12-11): hatalı yapılan ürün (reçete + karton bardak/kapak/tutamaç), düşen bardak.
+  RaporTanim('waste-reasons', 'Fire — sebeplere göre', RaporGrup.stok, 'rows', {'label': 'Sebep', 'count': 'Kayıt', 'cost_minor': 'Maliyet'},
+      aciklama: 'Hatalı yapıldı, döküldü, bozuldu… alış maliyetiyle', grafikEtiket: 'label', grafikDeger: 'cost_minor'),
+  RaporTanim('waste-items', 'En çok fire verilenler', RaporGrup.stok, 'rows',
+      {'name': 'Ürün / malzeme', 'tur': 'Tür', 'count': 'Kayıt', 'miktar': 'Miktar', 'cost_minor': 'Maliyet'},
+      aciklama: 'Ürün firesi reçete + ambalaj maliyetiyle', grafikEtiket: 'name', grafikDeger: 'cost_minor'),
+  RaporTanim('waste-records', 'Fire kayıtları', RaporGrup.stok, 'rows', {
+    'time': 'Zaman', 'name': 'Ürün / malzeme', 'reason': 'Sebep', 'miktar': 'Miktar', 'cost_minor': 'Maliyet', 'staff': 'Giren', 'note': 'Not',
+  }, aciklama: 'Kim, neyi, neden fireye yazdı', grafik: GrafikTur.yok),
 ];
 
 /* ───────────────────────── Sütun türleri ───────────────────────── */
