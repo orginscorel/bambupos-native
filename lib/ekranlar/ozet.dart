@@ -735,6 +735,57 @@ class _OzetEkraniState extends State<OzetEkrani> {
         ),
       );
     }
+    // KÂR-ZARAR (2026-12-11): net satış − maliyet − fire − gider.
+    final kz = v.m('kar_zarar');
+    if (kz.isNotEmpty) {
+      final net = kz.i('net_kar_minor');
+      final zarar = kz.s('durum') == 'zarar';
+      final marj = kz.d('net_marj');
+      out.add(
+        b(
+          PaKart(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const BolumBasligi('Kâr-zarar', ikon: Icons.trending_up_rounded),
+                Text(zarar ? 'NET ZARAR' : 'NET KÂR',
+                    style: TextStyle(color: zarar ? r.eksi : r.arti, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .8)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SayacMetin(
+                    deger: net,
+                    yaz: (n) => Bicim.para(n, tam: true),
+                    stil: gosterim(28, renk: zarar ? r.eksi : r.metin),
+                  ),
+                ),
+                if (marj != null)
+                  Text('Net kâr marjı %${marj.toStringAsFixed(1).replaceAll('.', ',')}', style: TextStyle(color: r.silik, fontSize: 12)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: _MiniDeger(ad: 'Net satış', deger: kz.i('net_satis_minor'))),
+                    Expanded(child: _MiniDeger(ad: 'Maliyet', deger: kz.i('smm_minor'), renk: r.eksi)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: _MiniDeger(ad: 'Fire', deger: kz.i('fire_minor'), renk: r.eksi)),
+                    Expanded(child: _MiniDeger(ad: 'Giderler', deger: kz.i('gider_minor'), renk: r.eksi)),
+                  ],
+                ),
+                if (kz.i('maliyetsiz_urun') > 0) ...[
+                  const SizedBox(height: 10),
+                  Text('${kz.i('maliyetsiz_urun')} satılan ürünün maliyeti girilmemiş; kâr olduğundan yüksek görünebilir.',
+                      style: TextStyle(color: r.silik, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final debts = v.m('debts');
     final td = v.m('top_debtors');
     final rec = v.m('open').m('receivables');

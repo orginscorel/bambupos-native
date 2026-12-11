@@ -83,6 +83,12 @@ const raporlar = <RaporTanim>[
   }, aciklama: 'Reçete maliyetine göre brüt kâr', grafikDeger: 'profit_minor'),
 
   // ── Finans
+  // Kâr-zarar (2026-12-11): ciro − satılan malın maliyeti − fire − giderler = net kâr / net zarar.
+  RaporTanim('profit-loss', 'Kâr-zarar', RaporGrup.finans, 'rows', {'kalem': 'Kalem', 'tutar_minor': 'Tutar'},
+      aciklama: 'Net satış − maliyet (reçeteden) − fire − giderler', grafik: GrafikTur.yok),
+  RaporTanim('profit-loss-daily', 'Günlük kâr-zarar', RaporGrup.finans, 'rows',
+      {'gun': 'Gün', 'net_satis_minor': 'Net satış', 'maliyet_minor': 'Maliyet + fire', 'gider_minor': 'Gider', 'net_minor': 'Net'},
+      aciklama: 'Gün gün net kâr / zarar', grafik: GrafikTur.sutun, grafikEtiket: 'gun', grafikDeger: 'net_minor'),
   RaporTanim('finance-collected', 'Tahsil edilen', RaporGrup.finans, 'rows',
       {'label': 'Yöntem', 'count': 'İşlem', 'share': 'Pay', 'amount_minor': 'Tutar'}, aciklama: 'Adisyon + borç tahsilatı'),
   RaporTanim('finance-payment-methods', 'Ödeme yöntemleri', RaporGrup.finans, 'rows',
