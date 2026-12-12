@@ -266,13 +266,14 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
       if (canli && _a != null) {
         final y = await context.api.getEtagli('/api/v1/orders/$id', _etag);
         if (y == null || !mounted) return; // 304: değişmedi
+        // Yoklama yanıtı gelirken kendi işlemimiz/penceremiz açıldıysa veri yazılmaz;
+        // ETag de SAKLANMAZ (yoksa sonraki turlar 304 alıp ekran eski veride takılırdı).
+        if (_mesgul || _kuyrukCalisiyor || _modal > 0) return; // sonraki tur taze alır
         _etag = y.etag;
         final ham = y.veri is Map ? (y.veri as Map)['order'] : null;
         // ETag'siz sunucu: gövde aynıysa yeniden çizilmez.
         final imza = ham is Map ? jsonEncode(ham) : null;
         if (imza != null && imza == _imza) return;
-        // Yoklama yanıtı gelirken kendi işlemimiz başladıysa eski veri yazılmaz.
-        if (_mesgul || _kuyrukCalisiyor || _modal > 0) return;
         _isle(y.veri);
         return;
       }
@@ -991,18 +992,34 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     }
   }
 
+  /// Onay penceresi açıkken yoklama DURUR ve sürüm pencere açılmadan alınır:
+  /// başka cihaz o arada partiyi kapattıysa sunucu 409 verir, ekran yenilenir —
+  /// kimsenin onaylamadığı bir sonraki parti yanlışlıkla kapatılmaz.
   Future<void> _partiKapat() async {
     final a = _a;
     if (a == null) return;
-    final evet = await partiKapatSor(context, a);
-    if (evet && mounted) await _islem(() => context.api.post('$_yol/parti-kapat', {'expected_version': _surum}), ok: 'Yeni parti başladı');
+    final surum = _surum;
+    final n = tamSayi(a.ham['aktif_parti'], 1);
+    final kalemVar = a.aktifKalemler.any((k) => (k.ham['parti_no'] == null ? n : tamSayi(k.ham['parti_no'])) == n);
+    if (!kalemVar) {
+      context.bildir2('$n. parti boş', 'Bu partide henüz ürün yok; kapatılacak bir şey bulunmuyor.');
+      return;
+    }
+    final evet = await _penceredeyken(() => partiKapatSor(context, a));
+    if (evet != true || !mounted) return;
+    if (tamSayi(_a?.ham['aktif_parti'], 1) != n) {
+      context.bildir2('Parti zaten kapatıldı', '$n. parti başka bir cihazdan kapatılmış. Ekran güncellendi.');
+      return;
+    }
+    await _islem(() => context.api.post('$_yol/parti-kapat', {'expected_version': surum}), ok: 'Yeni parti başladı');
   }
 
   Future<void> _partiAdi(int no, String? mevcut) async {
-    final ad = await partiAdiSor(context, no, mevcut);
+    final surum = _surum;
+    final ad = await _penceredeyken(() => partiAdiSor(context, no, mevcut));
     if (ad == null || !mounted) return;
     await _islem(
-      () => context.api.post('$_yol/parti-adi', {'parti_no': no, 'ad': ad.isEmpty ? null : ad, 'expected_version': _surum}),
+      () => context.api.post('$_yol/parti-adi', {'parti_no': no, 'ad': ad.isEmpty ? null : ad, 'expected_version': surum}),
       ok: ad.isEmpty ? 'Parti adı kaldırıldı' : 'Parti adı kaydedildi',
     );
   }
@@ -1839,9 +1856,11 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
         color: acik ? Renk.markaAcik.carp(.6) : Renk.ic,
         border: Border(bottom: BorderSide(color: acik ? Renk.marka.withValues(alpha: .3) : Renk.cizgi)),
       ),
+      // Dar panelde (Win7 1024px) taşmasın: başlık/isim/rozet sarılır, düğme+tutar sağda.
       child: Row(children: [
+        Expanded(
+          child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text('$no. parti', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: acik ? Renk.marka : Renk.yazi)),
-        const SizedBox(width: 8),
         if (_can('orders.update'))
           InkWell(
             borderRadius: BorderRadius.circular(999),
@@ -1861,12 +1880,12 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           )
         else if (ad != null)
           Text(ad, style: const TextStyle(fontSize: 12)),
-        const SizedBox(width: 6),
         if (acik)
           Rozet('SÜRÜYOR', renk: Renk.marka, dolu: true)
         else if (tamOdendi)
           Rozet('ÖDENDİ', renk: Renk.basari, dolu: true),
-        const Spacer(),
+          ]),
+        ),
         if (!tamOdendi && _can('orders.update'))
           Padding(
             padding: const EdgeInsets.only(right: 8),

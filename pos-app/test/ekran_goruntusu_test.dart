@@ -14,6 +14,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/giderler_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
@@ -369,6 +370,41 @@ void main() {
         await _bekle(t);
         await _yaz(t, '12-muhasebe-elle-$ad');
       }
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
+  // GİDER v2 (2026-12-11): kalem (Maaş/SGK/Kira…), geçmiş tarih, KDV.
+  for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
+    testWidgets('gider-v2 $ad', (t) async {
+      await _boyut(t, boyut);
+      final kat = [
+        for (final (i, a, tr) in [(1, 'Personel maaşı', 'personel'), (2, 'SGK primi', 'vergi'), (3, 'Kira', 'kira'), (4, 'Elektrik', 'fatura'), (5, 'Su', 'fatura'),
+          (6, 'İnternet / telefon', 'fatura'), (7, 'Temizlik / sarf', 'alisveris'), (8, 'Hammadde / market alışverişi', 'alisveris'), (9, 'Tedarikçi ödemesi', 'borc_odeme'), (10, 'Diğer', 'diger')])
+          {'id': i, 'ad': a, 'tur': tr, 'kar_zarar': 'gider', 'personel': tr == 'personel'},
+      ];
+      final d = await _durum(ek: {
+        '/api/v1/giderler': jsonEncode({
+          'gelir': {'toplam_minor': 1873500, 'nakit_minor': 900000, 'kart_minor': 973500, 'eft_minor': 0, 'diger_minor': 0, 'kasa_pos_minor': 1873500},
+          'gider_toplam_minor': 32000, 'gider_adet': 1, 'kalan_minor': 1841500,
+          'turler': [{'label': 'Elektrik', 'amount_minor': 32000, 'count': 1}],
+          'satirlar': [{'id': 1, 'kaynak': 'gider', 'tur': 'fatura', 'tur_label': 'Elektrik', 'aciklama': 'Kasım elektrik', 'tutar_minor': 32000, 'odeme_sekli': 'transfer', 'odeme_label': 'Havale/EFT', 'olusturan': 'Semih', 'tarih_at': DateTime.now().toIso8601String(), 'iptal_edilebilir': true}],
+          'range': {'from': '2026-12-11', 'to': '2026-12-11', 'acik_gun': '2026-12-11'},
+          'turler_secenek': [{'value': 'diger', 'label': 'Diğer', 'personel': false, 'oneriler': []}],
+          'kategoriler': kat,
+          'odeme_sekilleri': [{'value': 'cash', 'label': 'Nakit (kasadan)'}, {'value': 'credit_card', 'label': 'Kart'}, {'value': 'transfer', 'label': 'Havale/EFT'}, {'value': 'other', 'label': 'Diğer'}],
+          'yazabilir': true,
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: GiderlerEkrani()))));
+      await _bekle(t);
+      await t.tap(find.textContaining('Gider ekle').first);
+      await _bekle(t);
+      await t.tap(find.text('Kira').last);
+      await _bekle(t);
+      await t.tap(find.text('%20').last);
+      await _bekle(t);
+      await _yaz(t, '13-gider-v2-$ad');
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
   }
@@ -1106,6 +1142,55 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
+  }
+
+  // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.
+  for (final (fad, fboyut) in [('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) {
+  testWidgets('tezgah-fire $fad', (t) async {
+    await _boyut(t, fboyut);
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      'yetkiler': ['catalog.view', 'orders.create', 'orders.view', 'payments.take', 'stock.waste'],
+    }, ek: {
+      '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42}),
+      '/api/v1/tezgah/stok': jsonEncode({'acik': true, 'kalemler': []}),
+      '/api/v1/fire/secenekler': jsonEncode({
+        'urunler': [
+          for (final (i, ad, kat) in [(1, 'Caffè Latte', 'Espresso Bar'), (2, 'Cappuccino', 'Espresso Bar'), (3, 'Iced Latte', 'Soğuk Kahveler'), (4, 'Brownie', 'Tatlılar'), (5, 'Americano', 'Espresso Bar'), (6, 'Mocha Frappe', 'Frappe & Frozen')])
+            {'id': i, 'ad': ad, 'receteli': true, 'barkod': null, 'tartili': false, 'kategori': kat, 'gorsel': null,
+             'boylar': i == 4 ? [] : [{'id': i * 10 + 1, 'ad': 'Küçük'}, {'id': i * 10 + 2, 'ad': 'Orta'}, {'id': i * 10 + 3, 'ad': 'Büyük'}],
+             'gruplar': i == 4 ? [] : [{'id': 9, 'ad': 'Servis · sıcak', 'coklu': false, 'secenekler': [{'id': 91, 'ad': 'Fincanda', 'stoklu': false, 'varsayilan': false}, {'id': 92, 'ad': 'Karton bardakta', 'stoklu': true, 'varsayilan': true}]}]},
+        ],
+        'malzemeler': [{'id': 1, 'ad': 'Karton bardak orta', 'birim': 'adet', 'alt_birim': null, 'alt_carpan': null, 'stok_milli': 497000, 'maliyet_minor': 350}],
+        'kategoriler': ['Espresso Bar', 'Soğuk Kahveler', 'Frappe & Frozen', 'Tatlılar'],
+        'sebepler': [for (final (k, l) in [('hatali_uretim', 'Hatalı yapıldı'), ('dokuldu', 'Döküldü / düştü'), ('kirildi', 'Kırıldı / hasar'), ('bozuldu', 'Bozuldu'), ('skt', 'Son kullanma tarihi geçti'), ('musteri_iade', 'Müşteri beğenmedi / iade')]) {'value': k, 'label': l}],
+      }),
+      '/api/v1/fire/onizle': jsonEncode({
+        'satirlar': [
+          {'ad': 'Espresso çekirdeği', 'miktar_milli': 18, 'birim': 'kg', 'maliyet_minor': 1980},
+          {'ad': 'Süt', 'miktar_milli': 280, 'birim': 'lt', 'maliyet_minor': 1260},
+          {'ad': 'Karton bardak orta', 'miktar_milli': 1000, 'birim': 'adet', 'maliyet_minor': 350},
+          {'ad': 'Bardak kapağı', 'miktar_milli': 1000, 'birim': 'adet', 'maliyet_minor': 120},
+        ],
+        'maliyet_minor': 3710, 'recetesiz': false,
+      }),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    await _yaz(t, '14-tezgah-fire-dugme-$fad');
+    await t.tap(find.byIcon(Icons.delete_outline_rounded), warnIfMissed: false);
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-fire-cekmece-$fad');
+    await t.tap(find.text('Caffè Latte').first);
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-fire-urun-$fad');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
   }
 
   // TEZGAH + EKRAN YÖNETİMİ: küçük ekranda 3 sütun / büyük kart / görselsiz.

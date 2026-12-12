@@ -14,6 +14,7 @@ import 'cerceve.dart';
 import 'borclar_ekrani.dart';
 import 'gecmis_ekrani.dart';
 import 'gorevler_ekrani.dart';
+import 'fire_ekrani.dart';
 import 'giderler_ekrani.dart';
 import 'guncelleme.dart';
 import 'gun_sonu_ekrani.dart';
@@ -76,6 +77,9 @@ enum PosEkrani {
   mesaiQr('mesai-qr', 'Mesai / mola QR', 'Mesai QR', Icons.schedule_rounded, '/panel/mesai-qr', izin: null, ozellik: 'shifts'),
   borclar('receivables', 'Borçlar / Şahıslar', 'Borçlar / Şahıslar', Icons.inbox_outlined, '/panel/borclar', izin: 'receivables.view', ozellik: 'receivables', para: true),
   giderler('expenses', 'Giderler', 'Giderler', Icons.receipt_outlined, '/panel/gelir-gider', izin: 'cash.close', para: true),
+  /// FİRE / ZAYİ (2026-12-11): hatalı yapılan ürün (reçete + karton bardak/kapak/tutamaç),
+  /// düşen bardak. Barista/kasiyer girer (stock.waste); yalnız stok eklentisi açıkken.
+  fire('fire', 'Fire / zayi', 'Fire', Icons.delete_sweep_outlined, '/panel/stok/fire', izin: 'stock.waste', ozellik: 'inventory'),
   gunSonu('eod', 'Gün Sonu', 'Gün sonu', Icons.assignment_outlined, '/panel/gun-sonu', izin: 'reports.view', para: true),
   /// MUHASEBELEŞTİRME (2026-12-09): mali fişi kesilmemiş nakit satışlar — yalnız mali cihaz kurulu
   /// işletmede (eklenti `muhasebelestirme`), kasa ve yöneticiler (payments.take).
@@ -188,7 +192,7 @@ bool ekranGorunur(Oturum o, PosEkrani e) {
   final ist = o.istasyonlar;
   if (e.istasyonlar.isNotEmpty && ist.isNotEmpty && !e.istasyonlar.any(ist.contains)) return false;
   // Ücretli Self Satış eklentisi yalnız açıkça açıksa görünür (bilinmeyen = kapalı).
-  if (e.ozellik != null && !o.eklenti(e.ozellik!, varsayilan: !const {'self_satis', 'muhasebelestirme'}.contains(e.ozellik))) return false;
+  if (e.ozellik != null && !o.eklenti(e.ozellik!, varsayilan: !const {'self_satis', 'muhasebelestirme', 'inventory'}.contains(e.ozellik))) return false;
   if (e.para && !o.paraGorur) return false;
   return true;
 }
@@ -648,6 +652,7 @@ class _KabukState extends State<Kabuk> {
         PosEkrani.self => const SelfEkrani(),
         PosEkrani.borclar => const BorclarEkrani(),
         PosEkrani.giderler => const GiderlerEkrani(),
+        PosEkrani.fire => const FireEkrani(),
         PosEkrani.muhasebe => const MuhasebeEkrani(),
         PosEkrani.gunSonu => const GunSonuEkrani(),
         PosEkrani.raporlar => const RaporlarEkrani(),

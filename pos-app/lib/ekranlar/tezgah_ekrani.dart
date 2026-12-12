@@ -20,6 +20,7 @@ import '../core/ses.dart';
 import '../core/durum.dart';
 import '../core/katalog_deposu.dart';
 import '../core/modeller.dart';
+import 'fire_ekrani.dart' show fireGirisiAc;
 import 'mali_bekleme.dart';
 import 'ortak.dart';
 
@@ -765,6 +766,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   // ürün düzenleme formu açılır (ad/fiyat/satışta/kategori/hızlı).
   bool _duzenleModu = false;
   bool get _duzenYetkisi => context.durum.oturum?.yetki('catalog.update') ?? false;
+  // Fire (web fireYetkisi): stok eklentisi açık + stock.waste ya da stock.adjust.
+  bool get _fireYetkisi =>
+      _stokAcik && ((context.durum.oturum?.yetki('stock.waste') ?? false) || (context.durum.oturum?.yetki('stock.adjust') ?? false));
   bool get _fiyatYetkisi => context.durum.oturum?.yetki('catalog.change_price') ?? false;
   // web duzenleYetki = fiyatYetkisi || duzenYetkisi
   bool get _duzenleYetki => _duzenYetkisi || _fiyatYetkisi;
@@ -1171,6 +1175,15 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           bas: () async {
             await _stokAc();
             unawaited(_stokYukle());
+          },
+        ),
+      if (_fireYetkisi)
+        _ub(
+          ikon: Icons.delete_outline_rounded,
+          ipucu: 'Fire — hatalı yapılan ürün, düşen bardak',
+          etiket: yazili ? 'Fire' : null,
+          bas: () async {
+            if (await fireGirisiAc(context)) unawaited(_stokYukle());
           },
         ),
       if (_duzenleYetki)

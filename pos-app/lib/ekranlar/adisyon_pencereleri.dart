@@ -179,10 +179,12 @@ class _TasimaState extends State<_Tasima> {
     final Widget icerik;
     if (_onayGoster) {
       // Parti onay özeti (§4.4 adım 2)
-      final kalemler = toplu?.map((x) => x.k).toList() ?? a.aktifKalemler;
-      final partiler = <int, List<Kalem>>{};
-      for (final x in kalemler) {
-        (partiler[tamSayi(x.ham['parti_no'], tamSayi(a.ham['aktif_parti'], 1))] ??= []).add(x);
+      // Kısmi adet seçiminde tutar SEÇİLEN adet kadardır (satırın tamamı değil).
+      final secimler = toplu?.map((x) => (k: x.k, adet: x.adet)).toList() ?? a.aktifKalemler.map((x) => (k: x, adet: x.adet)).toList();
+      int secTutar(({Kalem k, int adet}) x) => x.k.payTutari(x.adet);
+      final partiler = <int, List<({Kalem k, int adet})>>{};
+      for (final x in secimler) {
+        (partiler[tamSayi(x.k.ham['parti_no'], tamSayi(a.ham['aktif_parti'], 1))] ??= []).add(x);
       }
       final adlar = a.ham['parti_adlari'] is Map ? a.ham['parti_adlari'] as Map : const {};
       final hepsi = a.aktifKalemler;
@@ -203,18 +205,18 @@ class _TasimaState extends State<_Tasima> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${e.key}. parti${adlar['${e.key}'] != null ? ' · ${adlar['${e.key}']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text(
-                      '${e.value.length} kalem · ${e.value.length == hepsi.where((x) => tamSayi(x.ham['parti_no'], tamSayi(a.ham['aktif_parti'], 1)) == e.key).length ? 'partinin tamamı' : 'partinin bir kısmı'}',
+                      '${e.value.length} kalem · ${e.value.length == hepsi.where((x) => tamSayi(x.ham['parti_no'], tamSayi(a.ham['aktif_parti'], 1)) == e.key).length && e.value.every((x) => x.adet >= x.k.adet) ? 'partinin tamamı' : 'partinin bir kısmı'}',
                       style: TextStyle(fontSize: 12, color: Renk.ikinci),
                     ),
                   ]),
                 ),
-                Text(para(e.value.fold(0, (t, x) => t + x.tutar)), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(para(e.value.fold(0, (t, x) => t + secTutar(x))), style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
             ),
           const Divider(),
           Row(children: [
             const Expanded(child: Text('Taşınacak toplam', style: TextStyle(fontWeight: FontWeight.w600))),
-            Text(para(kalemler.fold(0, (t, x) => t + x.tutar)), style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(para(secimler.fold(0, (t, x) => t + secTutar(x))), style: const TextStyle(fontWeight: FontWeight.w700)),
           ]),
         ]),
       );
@@ -237,7 +239,7 @@ class _TasimaState extends State<_Tasima> {
           if (kismiVar)
             Padding(
               padding: EdgeInsets.only(top: 4),
-              child: Text('Kısmi taşıma: seçmediğiniz partiler bu adisyonda kalır.', style: TextStyle(fontSize: 12, color: Renk.uyari)),
+              child: Text('Kısmi taşıma: seçilmeyen adetler bu adisyonda kalır.', style: TextStyle(fontSize: 12, color: Renk.uyari)),
             ),
           const SizedBox(height: 12),
         ] else if (k != null) ...[
