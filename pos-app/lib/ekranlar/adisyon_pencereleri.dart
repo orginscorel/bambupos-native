@@ -181,7 +181,7 @@ class _TasimaState extends State<_Tasima> {
       // Parti onay özeti (§4.4 adım 2)
       // Kısmi adet seçiminde tutar SEÇİLEN adet kadardır (satırın tamamı değil).
       final secimler = toplu?.map((x) => (k: x.k, adet: x.adet)).toList() ?? a.aktifKalemler.map((x) => (k: x, adet: x.adet)).toList();
-      final secTutar = (({Kalem k, int adet}) x) => x.adet >= x.k.adet ? x.k.tutar : x.k.payTutari(x.adet);
+      int secTutar(({Kalem k, int adet}) x) => x.k.payTutari(x.adet);
       final partiler = <int, List<({Kalem k, int adet})>>{};
       for (final x in secimler) {
         (partiler[tamSayi(x.k.ham['parti_no'], tamSayi(a.ham['aktif_parti'], 1))] ??= []).add(x);

@@ -1145,7 +1145,8 @@ void main() {
   }
 
   // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.
-  for (final (fad, fboyut) in [('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) testWidgets('tezgah-fire $fad', (t) async {
+  for (final (fad, fboyut) in [('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) {
+  testWidgets('tezgah-fire $fad', (t) async {
     await _boyut(t, fboyut);
     final d = await _durum(oturumDegis: {
       'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
@@ -1190,6 +1191,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await t.pump(const Duration(seconds: 30));
   }, skip: _dizin == null);
+  }
 
   // TEZGAH + EKRAN YÖNETİMİ: küçük ekranda 3 sütun / büyük kart / görselsiz.
   testWidgets('tezgah-ekran-duzeni', (t) async {
