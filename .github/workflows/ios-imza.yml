@@ -12,7 +12,7 @@ permissions:
   contents: write
 jobs:
   imza:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
