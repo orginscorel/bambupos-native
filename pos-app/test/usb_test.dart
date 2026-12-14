@@ -161,10 +161,85 @@ void main() {
       ]);
       expect(l.single.tur, 'bilinmiyor');
       expect(l.single.osAd, 'COM3');
+      // 2026-12-14: COM'lu cihaz seri porttan basılabilir.
+      expect(l.single.yazdirilabilir, isTrue);
+      expect(l.single.yerel, 'COM3');
+      expect(l.single.seriPort, isTrue);
+    });
+
+    test('CH340 USB-COM etiket yazıcısı yazıcı olarak tanınır ve basılabilir', () {
+      final l = windowsCihazlari(yazicilar: const [], portlar: const {}, aygitlar: [
+        (id: r'USB\VID_1A86&PID_7523\5&2B&0&3', sinif: 'Ports', ad: 'USB-SERIAL CH340 (COM5)', uretici: 'wch.cn', uyumlu: const []),
+        (id: r'USB\VID_0483&PID_5743\XP470B', sinif: 'Ports', ad: 'XP-470B Label (COM6)', uretici: null, uyumlu: const []),
+      ]);
+      final k = {for (final c in l) c.osAd: c};
+      expect(k['COM5']!.yazdirilabilir, isTrue);
+      expect(k['COM5']!.yerel, 'COM5');
+      expect(k['COM6']!.tur, 'yazici');
+      expect(k['COM6']!.yazdirilabilir, isTrue);
+    });
+
+    test('USB aygıtı görünmeyen seri portlar kayıttan eklenir; Bluetooth atlanır; tekrar yok', () {
+      final l = windowsCihazlari(
+        yazicilar: const [],
+        portlar: const {},
+        aygitlar: [(id: r'USB\VID_2341&PID_0043\7543', sinif: 'Ports', ad: 'USB Serial Device (COM3)', uretici: 'Microsoft', uyumlu: const [])],
+        seriPortlar: const [
+          (com: 'COM1', aygit: r'\Device\Serial0'),
+          (com: 'COM3', aygit: r'\Device\USBSER000'),
+          (com: 'COM7', aygit: r'\Device\VCP0'),
+          (com: 'COM9', aygit: r'\Device\BthModem0'),
+        ],
+      );
+      expect(l.map((c) => c.osAd), ['COM3', 'COM1', 'COM7']);
+      final com1 = l.firstWhere((c) => c.osAd == 'COM1');
+      expect(com1.anahtar, 'com:COM1');
+      expect(com1.yazdirilabilir, isTrue);
+      expect(com1.ad, 'Seri port (COM1)');
+      expect(l.firstWhere((c) => c.osAd == 'COM7').ad, 'USB seri cihaz (COM7)');
+    });
+
+    test('kart POS COM üzerinden yazdırılamaz (dokunulmaz)', () {
+      final l = windowsCihazlari(yazicilar: const [], portlar: const {}, aygitlar: [
+        (id: r'USB\VID_0B00&PID_0084\1', sinif: 'Ports', ad: 'Ingenico iCT250 (COM4)', uretici: 'Ingenico', uyumlu: const []),
+      ]);
+      expect(l.single.tur, 'pos');
+      expect(l.single.yazdirilabilir, isFalse);
+    });
+
+    test('windowsComMu', () {
+      expect(windowsComMu('COM3'), isTrue);
+      expect(windowsComMu('com12'), isTrue);
+      expect(windowsComMu('USB001'), isFalse);
+      expect(windowsComMu('XP-80C'), isFalse);
+    });
+  });
+
+  group('etiket yazıcısı adları', () {
+    test('XP-470B, TSC, Gprinter yazıcı sayılır', () {
+      for (final ad in ['XP-470B', 'Xprinter XP-365B', 'TSC TTP-244 Pro', 'Gprinter GP-1324D', 'Zebra ZD220', 'Label Printer']) {
+        expect(usbTurBelirle(vid: '9999', pid: '0001', ad: ad, uretici: null), 'yazici', reason: ad);
+      }
+    });
+    test('deneme etiketi TSPL', () {
+      final s = String.fromCharCodes(usbTestEtiketi('Bardak Etiketi Şişli', zaman: DateTime(2026, 12, 14, 9, 5)));
+      expect(s, startsWith('SIZE 50 mm,30 mm\r\n'));
+      expect(s, contains('"Bardak Etiketi Sisli"'));
+      expect(s, contains('"SELF #1"'));
+      expect(s, contains('"Latte"'));
+      expect(s, contains('1/1  09:05'));
+      expect(s.trimRight(), endsWith('PRINT 1,1'));
     });
   });
 
   group('macOS', () {
+    test('seri portlar: USB-seri listelenir, Bluetooth atlanır', () {
+      final l = macSeriPortlar(['cu.Bluetooth-Incoming-Port', 'tty.usbserial-1410', 'cu.usbserial-1410', 'cu.wchusbserial1420', 'cu.debug-console', 'disk2']);
+      expect(l.map((c) => c.yerel), ['/dev/cu.usbserial-1410', '/dev/cu.wchusbserial1420']);
+      expect(l.last.uretici, 'WCH (CH340/CH341)');
+      expect(l.first.anahtar, 'mac-seri:cu.usbserial-1410');
+      expect(l.every((c) => c.yazdirilabilir && c.seriPort), isTrue);
+    });
     test('lpstat -v', () {
       final l = macKuyruklari('device for EPSON_TM_T20: usb://EPSON/TM-T20?serial=123\ndevice for Ofis: ipp://10.0.0.4/ipp/print\n');
       expect(l.single.anahtar, 'mac:EPSON_TM_T20');

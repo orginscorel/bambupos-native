@@ -32,13 +32,23 @@ class MacUsb extends UsbKaynak {
       }
       _profilOnbellek = l;
     }
-    return [...kuyruklar, ..._profilOnbellek];
+    return [...kuyruklar, ..._profilOnbellek, ...macSeriPortlar(_devListesi())];
+  }
+
+  /// /dev altındaki cu.* aygıtları (seri port tarama; ucuz, her taramada).
+  List<String> _devListesi() {
+    try {
+      return [for (final e in Directory('/dev').listSync(followLinks: false)) e.path.split('/').last];
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
-  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1}) async {
+  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1, int? baud}) async {
     final kuyruk = c.yerel;
     if (kuyruk == null || !c.yazdirilabilir) throw UsbHata(c.ipucu ?? 'Bu USB cihazına doğrudan yazdırılamıyor');
+    if (kuyruk.startsWith('/dev/cu.')) return macSeriYaz(kuyruk, bayt, kopya, baud ?? 9600);
     final Process p;
     try {
       p = await Process.start('/usr/bin/lp', ['-d', kuyruk, '-o', 'raw', '-n', '${kopya.clamp(1, 5)}'],
@@ -149,4 +159,57 @@ List<UsbCihaz> macProfilCihazlari(String json) {
     ));
   }
   return sonuc;
+}
+
+/* ───────── Seri port (USB-COM / RS232) — 2026-12-14 ───────── */
+
+/// /dev listesinden USB-seri portları. Bluetooth / hata ayıklama portları hariç.
+List<UsbCihaz> macSeriPortlar(List<String> dev) {
+  final sonuc = <UsbCihaz>[];
+  for (final ad in dev..sort()) {
+    if (!ad.startsWith('cu.')) continue;
+    final l = ad.toLowerCase();
+    if (l.contains('bluetooth') || l.contains('debug-console') || l.contains('wlan') || l.contains('airpods')) continue;
+    final usb = RegExp(r'usbserial|wchusbserial|slab_usbtouart|usbmodem|pl2303|ftdi|ch34').hasMatch(l);
+    if (!usb) continue;
+    final uretici = l.contains('wch') || l.contains('ch34')
+        ? 'WCH (CH340/CH341)'
+        : l.contains('slab')
+            ? 'Silicon Labs (CP210x)'
+            : l.contains('pl2303')
+                ? 'Prolific (PL2303)'
+                : null;
+    sonuc.add(UsbCihaz(
+      anahtar: 'mac-seri:$ad',
+      tur: 'bilinmiyor',
+      ad: 'USB seri cihaz (${ad.substring(3)})',
+      platform: 'macos',
+      uretici: uretici,
+      osAd: '/dev/$ad',
+      yerel: '/dev/$ad',
+      yazdirilabilir: true,
+      ipucu: 'Seri port — hız yazıcı ayarından',
+    ));
+  }
+  return sonuc;
+}
+
+/// Seri porta ham bayt: stty ile 8N1 + hız (raw), sonra doğrudan yazma.
+Future<void> macSeriYaz(String yol, Uint8List bayt, int kopya, int baud) async {
+  // Hız ayarı başarısız olsa da (USB-CDC sanal portlar hızı yok sayar) yazmayı dener.
+  await surecCalistir('/bin/stty', ['-f', yol, '$baud', 'cs8', '-cstopb', '-parenb', 'raw', '-echo', 'clocal'], sure: const Duration(seconds: 5));
+  RandomAccessFile? f;
+  try {
+    f = await File(yol).open(mode: FileMode.writeOnlyAppend).timeout(const Duration(seconds: 5));
+    for (var k = 0; k < kopya.clamp(1, 5); k++) {
+      await f.writeFrom(bayt).timeout(Duration(seconds: 15 + bayt.length * 10 ~/ baud));
+    }
+    await f.flush();
+  } on UsbHata {
+    rethrow;
+  } catch (e) {
+    throw UsbHata('Seri porta gönderilemedi (${yol.split('/').last}): ${e is FileSystemException ? (e.osError?.message ?? e.message) : 'zaman aşımı'}');
+  } finally {
+    await f?.close();
+  }
 }

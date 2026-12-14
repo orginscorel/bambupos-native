@@ -11,6 +11,8 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import com.hoho.android.usbserial.driver.UsbSerialPort
+import com.hoho.android.usbserial.driver.UsbSerialProber
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -103,13 +105,14 @@ class UsbKopru(private val ctx: Context, messenger: BinaryMessenger) :
                 val ad = call.argument<String>("ad")
                 val veri = call.argument<ByteArray>("veri")
                 val kopya = (call.argument<Int>("kopya") ?: 1).coerceIn(1, 5)
+                val baud = (call.argument<Int>("baud") ?: 9600).coerceIn(1200, 921600)
                 if (ad == null || veri == null) {
                     result.error("ARGUMAN", "aygıt / veri yok", null)
                     return
                 }
                 isci.execute {
                     try {
-                        yaz(ad, veri, kopya)
+                        yaz(ad, veri, kopya, baud)
                         ana.post { result.success(null) }
                     } catch (e: UsbHatasi) {
                         ana.post { result.error(e.kod, e.message, null) }
@@ -149,6 +152,8 @@ class UsbKopru(private val ctx: Context, messenger: BinaryMessenger) :
             "siniflar" to siniflar,
             "izin" to izin,
             "bulkOut" to (yaziciUcu(d) != null),
+            // 2026-12-14: USB-seri yonga (sanal COM) — sürücüsü varsa seri porttan basılabilir.
+            "seriSurucu" to (yaziciArayuzuVar(d).not() && guvenli { UsbSerialProber.getDefaultProber().probeDevice(d) } != null),
         )
     }
 
@@ -197,9 +202,48 @@ class UsbKopru(private val ctx: Context, messenger: BinaryMessenger) :
 
     private class UsbHatasi(val kod: String, mesaj: String) : Exception(mesaj)
 
-    private fun yaz(ad: String, veri: ByteArray, kopya: Int) {
+    private fun yaziciArayuzuVar(d: UsbDevice): Boolean =
+        (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_PRINTER }
+
+    /**
+     * USB-seri yonga üzerinden (CH340, PL2303, CP210x, FTDI, CDC-ACM): 8N1 + hız,
+     * DTR/RTS açık, parça parça yazma. Yalnız yazıcı arayüzü (sınıf 7) olmayan
+     * cihazlarda kullanılır; gerçek USB yazıcılar eski yoldan basar.
+     */
+    private fun seriYaz(d: UsbDevice, veri: ByteArray, kopya: Int, baud: Int): Boolean {
+        val surucu = UsbSerialProber.getDefaultProber().probeDevice(d) ?: return false
+        val port = surucu.ports.firstOrNull() ?: return false
+        val baglanti = usb.openDevice(d) ?: throw UsbHatasi("ACILAMADI", "openDevice başarısız")
+        try {
+            port.open(baglanti)
+            port.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+            try { port.setDTR(true); port.setRTS(true) } catch (_: Exception) { }
+            // 10 bit/bayt + pay: yavaş hızda uzun etiket görseli zaman aşımına düşmesin.
+            val parca = 2048
+            val sure = (parca * 10_000L / baud + 3000).toInt()
+            repeat(kopya) {
+                var ofset = 0
+                while (ofset < veri.size) {
+                    val n = minOf(parca, veri.size - ofset)
+                    port.write(veri.copyOfRange(ofset, ofset + n), sure)
+                    ofset += n
+                }
+            }
+        } catch (e: UsbHatasi) {
+            throw e
+        } catch (e: Exception) {
+            throw UsbHatasi("YAZMA", "seri porta gönderilemedi (hız $baud doğru mu?): ${e.message ?: e.javaClass.simpleName}")
+        } finally {
+            try { port.close() } catch (_: Exception) { }
+            try { baglanti.close() } catch (_: Exception) { }
+        }
+        return true
+    }
+
+    private fun yaz(ad: String, veri: ByteArray, kopya: Int, baud: Int = 9600) {
         val d = usb.deviceList[ad] ?: throw UsbHatasi("YOK", "USB yazıcı bağlı değil")
         if (!usb.hasPermission(d)) throw UsbHatasi("IZIN", "USB izni yok")
+        if (!yaziciArayuzuVar(d) && seriYaz(d, veri, kopya, baud)) return
         val (arayuz, uc) = yaziciUcu(d) ?: throw UsbHatasi("ARAYUZ", "bulk OUT ucu yok")
         val baglanti = usb.openDevice(d) ?: throw UsbHatasi("ACILAMADI", "openDevice başarısız")
         try {

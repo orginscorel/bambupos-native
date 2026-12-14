@@ -30,14 +30,23 @@ class WindowsUsb extends UsbKaynak {
   Future<List<UsbCihaz>> listele({bool zorla = false}) async {
     final t = await Isolate.run(_winTara).timeout(const Duration(seconds: 20));
     _sistemYazicilari = [for (final y in t.yazicilar) '${y.ad} · ${y.port.isEmpty ? 'port yok' : y.port}'];
-    return windowsCihazlari(yazicilar: t.yazicilar, aygitlar: t.aygitlar, portlar: t.portlar);
+    return windowsCihazlari(yazicilar: t.yazicilar, aygitlar: t.aygitlar, portlar: t.portlar, seriPortlar: t.seriPortlar);
   }
 
   @override
-  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1}) async {
+  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1, int? baud}) async {
     final ad = c.yerel;
     if (ad == null || !c.yazdirilabilir) {
       throw UsbHata(c.ipucu ?? 'Bu USB cihazına doğrudan yazdırılamıyor');
+    }
+    /* USB-COM / RS232 (2026-12-14): seri porta doğrudan (hız + akış denetimi). */
+    if (windowsComMu(ad)) {
+      final hiz = baud ?? 9600;
+      // Süre: 10 bit/bayt + pay (9600 bps'de 12 KB etiket ≈ 13 sn).
+      final sure = Duration(seconds: 15 + (bayt.length * 10 * kopya.clamp(1, 5)) ~/ hiz);
+      final hata = await Isolate.run(() => _winComYaz(ad, bayt, kopya, hiz)).timeout(sure + const Duration(seconds: 5));
+      if (hata != null) throw UsbHata(hata);
+      return;
     }
     final hata = await Isolate.run(() => _winYaz(ad, bayt, kopya)).timeout(const Duration(seconds: 30));
     if (hata != null) throw UsbHata(hata);
@@ -45,6 +54,12 @@ class WindowsUsb extends UsbKaynak {
 }
 
 typedef WinYazici = ({String ad, String port, String? surucu});
+
+/// HKLM\HARDWARE\DEVICEMAP\SERIALCOMM kaydı: COM adı + çekirdek aygıtı (\Device\Serial0, \Device\VCP0 …).
+typedef WinSeriPort = ({String com, String aygit});
+
+/// "COM3", "COM12" …
+bool windowsComMu(String s) => RegExp(r'^COM\d{1,3}$', caseSensitive: false).hasMatch(s);
 typedef WinAygit = ({String id, String? sinif, String? ad, String? uretici, List<String> uyumlu});
 
 /// Yazdırma kuyruğundaki yazıcının portu USB mi? (USB001, TMUSB001, ESDPRT001 …)
@@ -86,6 +101,7 @@ List<UsbCihaz> windowsCihazlari({
   required List<WinYazici> yazicilar,
   required List<WinAygit> aygitlar,
   required Map<String, String> portlar,
+  List<WinSeriPort> seriPortlar = const [],
 }) {
   final sonuc = <UsbCihaz>[];
   final usbYazicilar = yazicilar.where((y) => windowsUsbPortMu(y.port)).toList();
@@ -194,17 +210,44 @@ List<UsbCihaz> windowsCihazlari({
   final anahtarlar = usbAnahtarlari([for (final a in adaylar) (vid: a.vid, pid: a.pid, seri: a.seri, sira: a.sira)]);
   for (var i = 0; i < adaylar.length; i++) {
     final a = adaylar[i];
+    /* 2026-12-14: COM portu olan yazıcı / tanınmayan seri cihaz (USB-seri kablo,
+       yazıcının sanal COM'u) seri porttan basılabilir. Kart POS'a dokunulmaz. */
+    final comYazdir = a.com != null && a.tur != 'pos';
     sonuc.add(UsbCihaz(
       anahtar: anahtarlar[i],
       tur: a.tur,
       ad: a.com != null ? '${a.ad} (${a.com})' : a.ad,
       platform: 'windows',
-      uretici: a.uretici,
+      uretici: a.uretici ?? usbSeriCeviriciler[a.vid],
       vid: a.vid,
       pid: a.pid,
       seri: a.seri,
       osAd: a.com,
-      ipucu: a.ipucu,
+      yerel: comYazdir ? a.com : null,
+      yazdirilabilir: comYazdir,
+      ipucu: comYazdir ? 'Seri port (${a.com}) — hız yazıcı ayarından' : a.ipucu,
+    ));
+  }
+
+  /* USB aygıtına bağlanamayan seri portlar (anakart RS232, sürücüsü farklı veri
+     yolunda sanal COM): kayıttan. Bluetooth ve modem portları listelenmez. */
+  final bilinenCom = {for (final c in sonuc) if (c.osAd != null) c.osAd!.toUpperCase()};
+  for (final p in seriPortlar) {
+    final com = p.com.toUpperCase();
+    final aygit = p.aygit.toLowerCase();
+    if (!windowsComMu(com) || bilinenCom.contains(com)) continue;
+    if (aygit.contains('bth') || aygit.contains('modem') || aygit.contains('bluetooth')) continue;
+    bilinenCom.add(com);
+    final usb = aygit.contains('vcp') || aygit.contains('usbser') || aygit.contains('ch34') || aygit.contains('prolific') || aygit.contains('slab') || aygit.contains('silabser');
+    sonuc.add(UsbCihaz(
+      anahtar: 'com:$com',
+      tur: 'bilinmiyor',
+      ad: usb ? 'USB seri cihaz ($com)' : 'Seri port ($com)',
+      platform: 'windows',
+      osAd: com,
+      yerel: com,
+      yazdirilabilir: true,
+      ipucu: usb ? 'Sanal COM portu — hız yazıcı ayarından' : 'Bilgisayarın seri portu (RS232)',
     ));
   }
   return sonuc;
@@ -263,10 +306,14 @@ final class _SpDevinfoData extends Struct {
 
 String? _metin(Pointer<Utf16> p) => p == nullptr ? null : p.toDartString();
 
-({List<WinYazici> yazicilar, List<WinAygit> aygitlar, Map<String, String> portlar}) _winTara() {
+({List<WinYazici> yazicilar, List<WinAygit> aygitlar, Map<String, String> portlar, List<WinSeriPort> seriPortlar}) _winTara() {
   var yazicilar = <WinYazici>[];
   var aygitlar = <WinAygit>[];
   var portlar = <String, String>{};
+  var seriPortlar = <WinSeriPort>[];
+  try {
+    seriPortlar = _seriPortlar();
+  } catch (_) {}
   try {
     yazicilar = _kuyruk();
   } catch (_) {}
@@ -276,7 +323,185 @@ String? _metin(Pointer<Utf16> p) => p == nullptr ? null : p.toDartString();
   try {
     portlar = _usbprintPortlari();
   } catch (_) {}
-  return (yazicilar: yazicilar, aygitlar: aygitlar, portlar: portlar);
+  return (yazicilar: yazicilar, aygitlar: aygitlar, portlar: portlar, seriPortlar: seriPortlar);
+}
+
+/// HKLM\HARDWARE\DEVICEMAP\SERIALCOMM: o an var olan bütün COM portları.
+List<WinSeriPort> _seriPortlar() {
+  final adv = DynamicLibrary.open('advapi32.dll');
+  final ac = adv.lookupFunction<Int32 Function(IntPtr, Pointer<Utf16>, Uint32, Uint32, Pointer<IntPtr>),
+      int Function(int, Pointer<Utf16>, int, int, Pointer<IntPtr>)>('RegOpenKeyExW');
+  final degerSay = adv.lookupFunction<
+      Int32 Function(IntPtr, Uint32, Pointer<Utf16>, Pointer<Uint32>, Pointer<Void>, Pointer<Uint32>, Pointer<Uint8>, Pointer<Uint32>),
+      int Function(int, int, Pointer<Utf16>, Pointer<Uint32>, Pointer<Void>, Pointer<Uint32>, Pointer<Uint8>, Pointer<Uint32>)>('RegEnumValueW');
+  final kapat = adv.lookupFunction<Int32 Function(IntPtr), int Function(int)>('RegCloseKey');
+  const hklm = 0x80000002 - 0x100000000;
+  final yol = r'HARDWARE\DEVICEMAP\SERIALCOMM'.toNativeUtf16();
+  final anahtar = calloc<IntPtr>();
+  final ad = calloc<Uint16>(256);
+  final adBoyu = calloc<Uint32>();
+  final tur = calloc<Uint32>();
+  final veri = calloc<Uint8>(512);
+  final veriBoyu = calloc<Uint32>();
+  final sonuc = <WinSeriPort>[];
+  try {
+    if (ac(hklm, yol, 0, 0x20019, anahtar) != 0) return sonuc;
+    final h = anahtar.value;
+    try {
+      for (var i = 0; i < 128; i++) {
+        adBoyu.value = 256;
+        veriBoyu.value = 510;
+        for (var k = 0; k < 512; k++) {
+          veri[k] = 0;
+        }
+        if (degerSay(h, i, ad.cast(), adBoyu, nullptr, tur, veri, veriBoyu) != 0) break;
+        if (tur.value != 1 /* REG_SZ */) continue;
+        sonuc.add((com: veri.cast<Utf16>().toDartString().trim(), aygit: ad.cast<Utf16>().toDartString()));
+      }
+    } finally {
+      kapat(h);
+    }
+  } finally {
+    for (final p in [yol, anahtar, ad, adBoyu, tur, veri, veriBoyu]) {
+      calloc.free(p);
+    }
+  }
+  return sonuc;
+}
+
+/// Windows DCB (28 bayt).
+final class _Dcb extends Struct {
+  @Uint32()
+  external int dcbLength;
+  @Uint32()
+  external int baudRate;
+  @Uint32()
+  external int bayraklar;
+  @Uint16()
+  external int wReserved;
+  @Uint16()
+  external int xonLim;
+  @Uint16()
+  external int xoffLim;
+  @Uint8()
+  external int byteSize;
+  @Uint8()
+  external int parity;
+  @Uint8()
+  external int stopBits;
+  @Int8()
+  external int xonChar;
+  @Int8()
+  external int xoffChar;
+  @Int8()
+  external int errorChar;
+  @Int8()
+  external int eofChar;
+  @Int8()
+  external int evtChar;
+  @Uint16()
+  external int wReserved1;
+}
+
+final class _CommTimeouts extends Struct {
+  @Uint32()
+  external int readInterval;
+  @Uint32()
+  external int readMultiplier;
+  @Uint32()
+  external int readConstant;
+  @Uint32()
+  external int writeMultiplier;
+  @Uint32()
+  external int writeConstant;
+}
+
+/// Ham baytı seri porta (COMx) yazar: 8N1, verilen hız. Yazıcı CTS hattını
+/// sürüyorsa donanım akış denetimi (RTS/CTS) açılır — uzun etiket görselinde
+/// yazıcı tamponu taşmaz; kablo CTS taşımıyorsa akış denetimi kapalı kalır.
+/// Hata metni ya da null.
+String? _winComYaz(String com, Uint8List bayt, int kopya, int baud) {
+  final k = DynamicLibrary.open('kernel32.dll');
+  final createFile = k.lookupFunction<IntPtr Function(Pointer<Utf16>, Uint32, Uint32, Pointer<Void>, Uint32, Uint32, IntPtr),
+      int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int)>('CreateFileW');
+  final getState = k.lookupFunction<Int32 Function(IntPtr, Pointer<_Dcb>), int Function(int, Pointer<_Dcb>)>('GetCommState');
+  final setState = k.lookupFunction<Int32 Function(IntPtr, Pointer<_Dcb>), int Function(int, Pointer<_Dcb>)>('SetCommState');
+  final setTimeouts = k.lookupFunction<Int32 Function(IntPtr, Pointer<_CommTimeouts>), int Function(int, Pointer<_CommTimeouts>)>('SetCommTimeouts');
+  final modem = k.lookupFunction<Int32 Function(IntPtr, Pointer<Uint32>), int Function(int, Pointer<Uint32>)>('GetCommModemStatus');
+  final writeFile = k.lookupFunction<Int32 Function(IntPtr, Pointer<Uint8>, Uint32, Pointer<Uint32>, Pointer<Void>),
+      int Function(int, Pointer<Uint8>, int, Pointer<Uint32>, Pointer<Void>)>('WriteFile');
+  final flush = k.lookupFunction<Int32 Function(IntPtr), int Function(int)>('FlushFileBuffers');
+  final closeHandle = k.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  final hataKodu = k.lookupFunction<Uint32 Function(), int Function()>('GetLastError');
+
+  // COM10 ve üstü yalnız \\.\ önekiyle açılır (hepsinde güvenli).
+  final yol = '\\\\.\\${com.toUpperCase()}'.toNativeUtf16();
+  final dcb = calloc<_Dcb>();
+  final zaman = calloc<_CommTimeouts>();
+  final durum = calloc<Uint32>();
+  final veri = calloc<Uint8>(bayt.isEmpty ? 1 : bayt.length);
+  final yazilan = calloc<Uint32>();
+  try {
+    const genericWrite = 0x40000000, openExisting = 3;
+    final h = createFile(yol, genericWrite, 0, nullptr, openExisting, 0, 0);
+    if (h == -1 || h == 0) {
+      final e = hataKodu();
+      return e == 5
+          ? '$com başka bir program tarafından kullanılıyor (yazıcı sürücüsü / başka uygulama)'
+          : e == 2
+              ? '$com bulunamadı — kablo çıkmış ya da port numarası değişmiş olabilir'
+              : '$com açılamadı (hata $e)';
+    }
+    try {
+      dcb.ref.dcbLength = sizeOf<_Dcb>();
+      if (getState(h, dcb) == 0) return '$com ayarları okunamadı';
+      var cts = false;
+      if (modem(h, durum) != 0) cts = (durum.value & 0x10) != 0; // MS_CTS_ON
+      var b = dcb.ref.bayraklar;
+      b |= 0x1; // fBinary
+      b &= ~0x2; // fParity
+      b = cts ? (b | 0x4) : (b & ~0x4); // fOutxCtsFlow
+      b &= ~0x8; // fOutxDsrFlow
+      b = (b & ~0x30) | 0x10; // fDtrControl = ENABLE
+      b &= ~0x40; // fDsrSensitivity
+      b &= ~0x300; // fOutX / fInX (XON/XOFF ikili veride bozar)
+      b = (b & ~0x3000) | (cts ? 0x2000 : 0x1000); // fRtsControl = HANDSHAKE | ENABLE
+      b &= ~0x4000; // fAbortOnError
+      dcb.ref
+        ..baudRate = baud
+        ..bayraklar = b
+        ..byteSize = 8
+        ..parity = 0
+        ..stopBits = 0;
+      if (setState(h, dcb) == 0) return '$com hızı ($baud) ayarlanamadı';
+      zaman.ref
+        ..readInterval = 0
+        ..readMultiplier = 0
+        ..readConstant = 0
+        ..writeMultiplier = 2
+        ..writeConstant = 10000;
+      setTimeouts(h, zaman);
+      veri.asTypedList(bayt.length).setAll(0, bayt);
+      for (var kk = 0; kk < kopya.clamp(1, 5); kk++) {
+        var ofset = 0;
+        while (ofset < bayt.length) {
+          final n = (bayt.length - ofset).clamp(1, 4096);
+          if (writeFile(h, veri + ofset, n, yazilan, nullptr) == 0 || yazilan.value == 0) {
+            return '$com yazıcıya gönderilemedi (yazıcı açık mı, hız $baud doğru mu?)';
+          }
+          ofset += yazilan.value;
+        }
+      }
+      flush(h);
+    } finally {
+      closeHandle(h);
+    }
+    return null;
+  } finally {
+    for (final p in [yol, dcb, zaman, durum, veri, yazilan]) {
+      calloc.free(p);
+    }
+  }
 }
 
 List<WinYazici> _kuyruk() {

@@ -32,9 +32,9 @@ class AndroidUsb extends UsbKaynak {
   }
 
   @override
-  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1}) async {
+  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1, int? baud}) async {
     try {
-      await _kanal.invokeMethod<void>('yaz', {'ad': c.yerel, 'veri': bayt, 'kopya': kopya});
+      await _kanal.invokeMethod<void>('yaz', {'ad': c.yerel, 'veri': bayt, 'kopya': kopya, 'baud': ?baud});
     } on PlatformException catch (e) {
       throw UsbHata(switch (e.code) {
         'YOK' => 'USB yazıcı bağlı değil',
@@ -78,14 +78,16 @@ List<UsbCihaz> androidCihazlari(List<Map> ham) {
       tur: tur,
       ad: ad,
       platform: 'android',
-      uretici: (uretici?.isNotEmpty ?? false) ? uretici : (usbYaziciUreticileri[k.vid] ?? usbPosUreticileri[k.vid]),
+      uretici: (uretici?.isNotEmpty ?? false) ? uretici : (usbYaziciUreticileri[k.vid] ?? usbPosUreticileri[k.vid] ?? usbSeriCeviriciler[k.vid]),
       vid: k.vid,
       pid: k.pid,
       seri: (k.seri?.isNotEmpty ?? false) ? k.seri : null,
       osAd: k.sira,
       yerel: k.sira,
       izinGerekli: m['izin'] != true,
-      yazdirilabilir: tur == 'yazici' && m['bulkOut'] == true,
+      /* 2026-12-14: USB-seri yongalı (sanal COM) yazıcı / tanınmayan seri cihaz da basılabilir. */
+      yazdirilabilir: (tur == 'yazici' && m['bulkOut'] == true) || (tur != 'pos' && m['seriSurucu'] == true),
+      ipucu: tur != 'pos' && m['seriSurucu'] == true ? 'USB-seri (sanal COM) — hız yazıcı ayarından' : null,
     ));
   }
   return sonuc;
