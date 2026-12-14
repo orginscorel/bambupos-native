@@ -2244,17 +2244,20 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                 if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0) ...[
                   const SizedBox(width: 6),
                   Tooltip(
-                    message: 'Seçenekleri düzenle (boy, süt, şurup…)',
-                    child: OutlinedButton.icon(
-                      onPressed: () => _pencere(u, duzenle: x),
-                      icon: Icon(Icons.edit_outlined, size: 14, color: Renk.soluk),
-                      label: Text('Düzenle', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.ikinci)),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 9),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        side: BorderSide(color: Renk.cizgi),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    message: 'Düzenle (boy, süt, şurup…)',
+                    child: SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: OutlinedButton(
+                        onPressed: () => _pencere(u, duzenle: x),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(32, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          side: BorderSide(color: Renk.cizgi),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                        child: Icon(Icons.edit_outlined, size: 16, color: Renk.ikinci, semanticLabel: 'Düzenle'),
                       ),
                     ),
                   ),
