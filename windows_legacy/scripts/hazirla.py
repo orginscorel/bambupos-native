@@ -517,8 +517,8 @@ YAMALAR: list[tuple[str, str, str]] = [
      "TargetPlatform.windows => eskiWindows ? 'windows7' : 'windows',",
      "TargetPlatform.windows => BbLegacy.platform,"),
     ('lib/ekranlar/guncelleme.dart',
-     "if (dahaYeni(yeni, context.durum.surum)) {",
-     "if (BbLegacy.dahaYeni(yeni)) {"),
+     "if (dahaYeni(yeni, context.durum.surum)) {\n        setState(() => _bulunan",
+     "if (BbLegacy.dahaYeni(yeni)) {\n        setState(() => _bulunan"),
     ('lib/ekranlar/guncelleme.dart',
      "      await yaz.close();\n      istemci.close();\n",
      "      await yaz.close();\n      istemci.close();\n"
