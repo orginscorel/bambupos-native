@@ -2595,6 +2595,8 @@ class _SiparisListesiState extends State<_SiparisListesi> {
   Future<String?> _bas(int id, String tur) async {
     final r = (await e._api.post('/api/v1/tezgah/$id/$tur', const <String, dynamic>{}) as Map).cast<String, dynamic>();
     final n = (r['basilan'] as num?)?.toInt() ?? 0;
+    // Fiş yazıcısı yoksa sunucu hata değil bilgi döner (2026-12-14).
+    if (n == 0 && r['bilgi'] != null) return '${r['bilgi']}';
     return switch (tur) {
       'etiket' => '$n etiket yazıcıya gönderildi',
       'hazirlik' => 'Barista fişi yazıcıya gönderildi',
@@ -2682,9 +2684,16 @@ class _SiparisListesiState extends State<_SiparisListesi> {
           ),
           OutlinedButton.icon(
             onPressed: mesgul ? null : () => _yap(id, () => _bas(id, 'etiket')),
-            icon: const Icon(Icons.print_outlined, size: 16),
+            icon: const Icon(Icons.local_offer_outlined, size: 16),
             label: const Text('Etiket bas'),
           ),
+          // Fişi tekrar bas: yalnız fiş yazıcısı tanımlıysa (yoksa düğme yok, hata yok).
+          if (e._yazicilar.any((y) => y['fis'] == true))
+            OutlinedButton.icon(
+              onPressed: mesgul ? null : () => _yap(id, () => _bas(id, 'fis')),
+              icon: const Icon(Icons.print_outlined, size: 16),
+              label: const Text('Fiş bas'),
+            ),
         ]),
       ]),
     );
