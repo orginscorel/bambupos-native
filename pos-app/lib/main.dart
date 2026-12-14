@@ -3,6 +3,8 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'ekranlar/ekran_klavyesi.dart';
 import 'ekranlar/mali_bekleme.dart' show maliBeklemeAc, maliBeklemeAcik;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -47,6 +49,7 @@ Future<void> main([List<String> args = const []]) async {
   final durum = await UygulamaDurumu.kur();
   await tema;
   runApp(BamBumPosUygulamasi(durum: durum));
+  EkranKlavyesi.kurGenel(); // dokunmatik kasada her yazı alanında ekran klavyesi
   durum.baslat();
 }
 

@@ -1134,7 +1134,9 @@ void main() {
         await t.tap(sec.last, warnIfMissed: false);
         await _bekle(t);
       }
-      await t.tap(find.byIcon(Icons.assignment_outlined).first);
+      // Siparişler: geniş ekranda sepet sekmelerinin 4. bölmesi, telefonda üst çubuk.
+      final sip4 = find.byKey(const ValueKey('sepet-siparisler'));
+      await t.tap(sip4.evaluate().isNotEmpty ? sip4.first : find.byIcon(Icons.assignment_outlined).first);
       await _bekle(t);
       await _yaz(t, '14-tezgah-siparisler-$ad');
       await t.pumpWidget(const SizedBox());
@@ -1351,7 +1353,7 @@ void main() {
     await t.tap(find.byIcon(Icons.close_rounded).last);
     await _bekle(t);
 
-    await t.tap(find.byIcon(Icons.assignment_outlined).first);
+    await t.tap(find.byKey(const ValueKey('sepet-siparisler')).first);
     await _bekle(t);
     await t.tap(find.text('Fiş · etiket').first);
     await _bekle(t);
@@ -1377,12 +1379,22 @@ void main() {
     ('bos', {'durum': 'bos', 'marka': 'Demo Kafe'}),
     ('markasiz', {'durum': 'bos'}),
     ('tesekkur', {'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 58000}),
+    // 2026-12-14: boşta reklam (alt bilgi şeridiyle) — görsel ağdan gelmez, yerleşim denetlenir.
+    ('reklam-serit', {
+      'durum': 'bos', 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},
+      'ek': {
+        'reklam': {'acik': true, 'gecikme_sn': 0, 'yerlesim': 'serit', 'medya': [{'tur': 'gorsel', 'url': 'https://ornek.invalid/a.png', 'sure_ms': 8000}]},
+        'gorseller': <String, String>{},
+      },
+    }),
   ]) {
     testWidgets('musteri-ekrani $ad', (t) async {
       await _boyut(t, const Size(1280, 720));
       await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
       await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 300));
       await _yaz(t, '16-musteri-ekrani-$ad');
+      await t.pumpWidget(const SizedBox()); // reklam zamanlayıcıları kapanır
     }, skip: _dizin == null);
   }
 

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.124+127
+version: 1.2.125+128
 
 environment:
   sdk: ^3.13.7
@@ -56,6 +56,8 @@ dependencies:
   flutter_svg: ^2.5.1
   image_picker: ^1.2.4
   crypto: ^3.0.6
+  video_player: ^2.14.1
+  video_player_win: ^3.3.2
 
 dev_dependencies:
   flutter_test:
@@ -81,6 +83,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/simge/logo.png
+    # Özel gün simgeleri (core/uygulama_simgesi.dart; Windows .ico, macOS/önizleme .png).
+    - assets/simge/tema/
     # Windows 7 / 8.1: güncel olmayabilecek sistem deposu yerine (core/eski_windows.dart).
     - assets/kok-sertifikalar.pem
   # Web paneliyle aynı yazı tipi (OFL lisanslı, assets/fonts/OFL.txt).

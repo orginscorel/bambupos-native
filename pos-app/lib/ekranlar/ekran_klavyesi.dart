@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -41,6 +42,42 @@ abstract final class EkranKlavyesi {
     acik.value = true;
   }
 
+  /* ───── GENEL BAĞLAMA (2026-12-14) ─────
+     Web'deki gibi: dokunmatik kasada (Windows/macOS/Linux — sistem klavyesi
+     çıkmaz) HERHANGİ bir yazı alanına parmakla dokununca klavye açılır;
+     tek tek KlavyeliAlan'a çevrilmemiş alanlar da (müşteri adı, arama, not,
+     pencereler) kapsanır. Fareyle tıklanınca açılmaz. */
+  static PointerDeviceKind? _sonIsaretci;
+  static bool _kurulu = false;
+
+  static void kurGenel() {
+    if (_kurulu || kIsWeb) return;
+    if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) return;
+    _kurulu = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      if (e is PointerDownEvent) _sonIsaretci = e.kind;
+    });
+    FocusManager.instance.addListener(_odakDegisti);
+  }
+
+  static void _odakDegisti() {
+    final f = FocusManager.instance.primaryFocus;
+    final b = _bag;
+    // Genel bağlı alan odağı kaybettiyse kapat (KlavyeliAlan kendi kapatır).
+    if (b != null && b.sahip is FocusNode && !(b.sahip as FocusNode).hasFocus) {
+      // Odak başka bir yazı alanına geçtiyse aşağıda yeniden bağlanır.
+      kapat(b.sahip);
+    }
+    final ctx = f?.context;
+    if (ctx == null || !ctx.mounted) return;
+    final dokunma = _sonIsaretci == PointerDeviceKind.touch || _sonIsaretci == PointerDeviceKind.stylus;
+    if (!dokunma) return;
+    final e = ctx.widget is EditableText ? ctx.widget as EditableText : ctx.findAncestorWidgetOfExactType<EditableText>();
+    if (e == null || e.readOnly) return;
+    if (_bag != null && identical(_bag!.denetim, e.controller)) return; // zaten bağlı (KlavyeliAlan)
+    _ac(ctx, _Baglanti(f!, e.controller, e.onChanged, null, gonder: e.onSubmitted));
+  }
+
   /// [sahip] verilirse yalnız o alana bağlıysa kapatır.
   static void kapat([Object? sahip]) {
     if (sahip != null && _bag?.sahip != sahip) return;
@@ -52,11 +89,13 @@ abstract final class EkranKlavyesi {
 }
 
 class _Baglanti {
-  _Baglanti(this.sahip, this.denetim, this.degisti, this.enCok);
+  _Baglanti(this.sahip, this.denetim, this.degisti, this.enCok, {this.gonder});
   final Object sahip;
   final TextEditingController denetim;
   final ValueChanged<String>? degisti;
   final int? enCok;
+  /// Tamam'a basınca alanın onSubmitted'i çalışır (web enterGonder).
+  final ValueChanged<String>? gonder;
 
   void degistir(TextEditingValue Function(TextEditingValue v, TextSelection s) f) {
     final v = denetim.value;
@@ -107,6 +146,7 @@ class KlavyeliAlan extends StatefulWidget {
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
     this.multiline = false,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
@@ -120,6 +160,7 @@ class KlavyeliAlan extends StatefulWidget {
   final TextInputAction? textInputAction;
   final TextCapitalization textCapitalization;
   final bool multiline;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<KlavyeliAlan> createState() => _KlavyeliAlanState();
@@ -145,7 +186,7 @@ class _KlavyeliAlanState extends State<KlavyeliAlan> {
 
   void _dokunuldu() {
     if (!EkranKlavyesi.kullan(context)) return;
-    EkranKlavyesi._ac(context, _Baglanti(this, widget.controller, widget.onChanged, widget.maxLength));
+    EkranKlavyesi._ac(context, _Baglanti(this, widget.controller, widget.onChanged, widget.maxLength, gonder: widget.onSubmitted));
   }
 
   @override
@@ -161,6 +202,7 @@ class _KlavyeliAlanState extends State<KlavyeliAlan> {
       maxLines: widget.maxLines,
       maxLength: widget.maxLength,
       onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
       // Ekran klavyesi varken cihazın kendi klavyesi açılmasın (fiziksel
@@ -281,7 +323,11 @@ class _PanelState extends State<_Panel> {
                           _tus(const Text('boşluk', style: TextStyle(fontSize: 16)), () => _b?.yaz(' '), esnek: 6),
                           _tus(const Text('temizle', style: TextStyle(fontSize: 16)), () => _b?.temizle(), esnek: 2),
                           _tus(const Icon(Icons.backspace_outlined), () => _b?.sil(), esnek: 2),
-                          _tus(const Text('Tamam', style: TextStyle(fontSize: 16)), () => EkranKlavyesi.kapat(), esnek: 2, ana: true),
+                          _tus(const Text('Tamam', style: TextStyle(fontSize: 16)), () {
+                            final b = _b;
+                            EkranKlavyesi.kapat();
+                            b?.gonder?.call(b.denetim.text);
+                          }, esnek: 2, ana: true),
                         ],
                       ),
                     ],

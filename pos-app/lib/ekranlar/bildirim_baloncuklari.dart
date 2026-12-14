@@ -43,54 +43,82 @@ class BildirimBaloncuklari extends StatelessWidget {
     );
   }
 
+  /* TIKLAMA GEÇİRGEN (2026-12-14, web ToastHost ile aynı): "bildirimler bazen
+     tıklamayı engelliyor, self kafede siparişlerin üstüne denk geliyor". Kartın
+     gövdesi dokunuşu ALTINDAKİ öğeye geçirir; yalnız Görüntüle ve kapat tıklanır. */
   Widget _kart(Baloncuk b) {
     final (renk, ikon) = _ton(b.tur);
+    void ac() {
+      merkez.kapat(b);
+      if (b.id > 0) merkez.okundu(b.id);
+      final a = b.adres;
+      if (a != null) merkez.adresAc?.call(a);
+    }
+
     return Padding(
       key: ValueKey(b.id),
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: Kabuk.surface,
-        elevation: 10,
-        shadowColor: const Color(0x330F172A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Kabuk.line)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            merkez.kapat(b);
-            if (b.id > 0) merkez.okundu(b.id);
-            final a = b.adres;
-            if (a != null) merkez.adresAc?.call(a);
-          },
-          child: Container(
-            decoration: BoxDecoration(border: Border(left: BorderSide(color: renk, width: 4))),
-            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(ikon, color: renk, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(b.baslik, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Kabuk.ink)),
-                      if (b.govde != null && b.govde!.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(b.govde!, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Kabuk.soft)),
+      child: Stack(children: [
+        IgnorePointer(
+          child: Material(
+            color: Kabuk.surface,
+            elevation: 10,
+            shadowColor: const Color(0x330F172A),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Kabuk.line)),
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: renk, width: 4))),
+              padding: const EdgeInsets.fromLTRB(12, 10, 44, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(ikon, color: renk, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(b.baslik, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Kabuk.ink)),
+                        if (b.govde != null && b.govde!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(b.govde!, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Kabuk.soft)),
+                        ],
+                        if (b.adres != null) const SizedBox(height: 30),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => merkez.kapat(b),
-                  icon: Icon(Icons.close_rounded, size: 16, color: Kabuk.soft),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: IconButton(
+            tooltip: 'Bildirimi kapat',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => merkez.kapat(b),
+            icon: Icon(Icons.close_rounded, size: 16, color: Kabuk.soft),
+          ),
+        ),
+        if (b.adres != null)
+          Positioned(
+            left: 42,
+            bottom: 8,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: renk,
+              ),
+              onPressed: ac,
+              child: const Text('Görüntüle →', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ),
+          ),
+      ]),
     );
   }
 }
