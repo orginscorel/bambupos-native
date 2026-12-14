@@ -60,7 +60,7 @@ class _RaporOzetiState extends State<RaporOzeti> {
       try {
         final r = await Uyg.api.get('/api/v1/reports/$k', sorgu: d.raporSorgu, zamanAsimi: const Duration(seconds: 60));
         return r is Map ? r.m('data') : null;
-      } on ApiHata catch (e) {
+      } catch (e) {
         ilkHata ??= e;
         return null;
       }
@@ -71,7 +71,7 @@ class _RaporOzetiState extends State<RaporOzeti> {
       try {
         final r = await Uyg.api.get('/api/v1/reports/borca-yazilanlar', sorgu: {'from': Bicim.iso(d.bas), 'to': Bicim.iso(d.son)});
         return r is Map ? Map<String, dynamic>.from(r) : null;
-      } on ApiHata {
+      } catch (_) {
         return null;
       }
     }
@@ -134,7 +134,7 @@ class _RaporOzetiState extends State<RaporOzeti> {
       kutular.insert(6, ('Tezgâh İptal Adedi', _adet(tz.m('summary').i('qty'))));
       kutular.insert(7, ('Tezgâh İptal Tutarı', Bicim.para(tz.m('summary').i('value_minor'))));
     }
-    final tezgahSebep = _oranla([for (final x in (tz?.l('by_reason') ?? const [])) (x.s('label'), x.i('qty'), x.i('value_minor'))]);
+    final tezgahSebep = _oranla([for (final x in (tz?.l('by_reason') ?? const <Map<String, dynamic>>[])) (x.s('label'), x.i('qty'), x.i('value_minor'))]);
     final kategori = _oranla([for (final x in kat.l('rows')) (x.s('name'), x.i('qty'), x.i('revenue_minor'))]);
     final odeme = _oranla([for (final x in tah.l('rows')) (x.s('label'), x.i('count'), x.i('amount_minor'))]);
 

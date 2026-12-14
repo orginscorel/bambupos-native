@@ -40,7 +40,7 @@ class _BorclarEkraniState extends State<BorclarEkrani> {
       final r = await Uyg.api.get('/api/v1/reports/borca-yazilanlar', sorgu: _donem.raporSorgu);
       if (!mounted || no != _istek) return;
       setState(() => _veri = r is Map ? Map<String, dynamic>.from(r) : {});
-    } on ApiHata catch (e) {
+    } catch (e) {
       if (!mounted || no != _istek) return;
       setState(() => _hata = e);
     }

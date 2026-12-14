@@ -152,6 +152,13 @@ class _OzetEkraniState extends State<OzetEkrani> {
         _hata = e;
         _yukleniyor = false;
       });
+    } catch (e) {
+      // Beklenmeyen veri biçimi: ekran soluk/iskelette takılı kalmasın.
+      if (!mounted || no != _istek) return;
+      setState(() {
+        _hata = e;
+        _yukleniyor = false;
+      });
     }
   }
 
