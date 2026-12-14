@@ -1,4 +1,4 @@
-# BamBumPOS Patron — Android + iPhone EŞZAMANLI derleme + TestFlight.
+# BamBumPOS Patron — Android + iPhone (+ macOS, patron-macos.yml) EŞZAMANLI derleme + TestFlight.
 #  - Android: kalıcı anahtarla imzalı APK (POS ile aynı anahtar, depo gizlisi).
 #  - iPhone : imzasız derlenir; testflight.yml App Store profiliyle imzalayıp yükler.
 # Çıktı: "patron-<çalışma no>" sürümü (APK + imzasız IPA). APK sunucuda
@@ -92,4 +92,8 @@ jobs:
   testflight:
     needs: yayinla
     uses: ./.github/workflows/testflight.yml
+    secrets: inherit
+  # macOS (Mac App Store) — iOS'tan bağımsız; düşerse telefon derlemesini etkilemez.
+  macos:
+    uses: ./.github/workflows/patron-macos.yml
     secrets: inherit
