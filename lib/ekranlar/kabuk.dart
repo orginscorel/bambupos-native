@@ -88,6 +88,8 @@ class _KabukState extends State<Kabuk>
 
   void _sekmeDegisti() {
     if (!mounted) return;
+    // Başka sekmeye geçince açık klavye (ör. Asistan kutusu) arkada açık kalmasın.
+    FocusManager.instance.primaryFocus?.unfocus();
     if (Hareket.kapali(context)) {
       _gecis.value = 1;
     } else {

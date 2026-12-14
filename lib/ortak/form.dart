@@ -192,7 +192,7 @@ class AltSayfa extends StatelessWidget {
               ),
             ),
             Flexible(
-              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), children: children),
+              child: ListView(shrinkWrap: true, keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), children: children),
             ),
             if (dugmeler != null)
               Container(

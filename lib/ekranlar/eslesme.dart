@@ -257,6 +257,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
                       child: ListView(
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: EdgeInsets.fromLTRB(20, ust + 22, 20, alt + 18),
                         children: [
                           Belirme(
@@ -733,7 +734,7 @@ class _ParolaGirisEkraniState extends State<ParolaGirisEkrani> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: AutofillGroup(
-                child: ListView(padding: EdgeInsets.fromLTRB(20, ust + 10, 20, 30), children: [
+                child: ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: EdgeInsets.fromLTRB(20, ust + 10, 20, 30), children: [
                   Align(
                     alignment: Alignment.centerLeft,
                     child: IconButton(

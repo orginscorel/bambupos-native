@@ -88,7 +88,11 @@ class _AsistanEkraniState extends State<AsistanEkrani> {
 
   Future<void> _sor(String soru) async {
     soru = soru.trim();
-    if (soru.isEmpty || _soruluyor) return;
+    if (soru.isEmpty || _soruluyor) {
+      // Boş gönderimde de klavye kapanır (önceden açık kalıyordu).
+      _odak.unfocus();
+      return;
+    }
     _kutu.clear();
     _odak.unfocus();
     setState(() {
@@ -164,6 +168,8 @@ class _AsistanEkraniState extends State<AsistanEkrani> {
                     onRefresh: _brifingYukle,
                     child: ListView(
                       controller: _kaydirma,
+                      // Klavye: listeyi kaydırınca kapanır (iOS'ta çok satırlı kutuda kapatma tuşu yok).
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       children: [
@@ -283,7 +289,17 @@ class _AsistanEkraniState extends State<AsistanEkrani> {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          // Klavye açıkken görünür "klavyeyi kapat" (iOS çok satırlı kutuda tuş yok).
+          ListenableBuilder(
+            listenable: _odak,
+            builder: (_, _) => _odak.hasFocus
+                ? IconButton(
+                    tooltip: 'Klavyeyi kapat',
+                    onPressed: _odak.unfocus,
+                    icon: Icon(Icons.keyboard_hide_rounded, color: r.soluk),
+                  )
+                : const SizedBox(width: 8),
+          ),
           Material(
             color: r.birincil,
             borderRadius: Marka.yaricap,

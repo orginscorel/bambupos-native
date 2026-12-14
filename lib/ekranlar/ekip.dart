@@ -79,7 +79,12 @@ class _EkipEkraniState extends State<EkipEkrani> {
           alt: '${ms.length} kişi mesaide · ${_bugun?.length ?? '–'} vardiya bugün',
           yenile: _yukle,
           altBosluk: 90,
-          sag: UstEylemler(profil: () => Kabuk.sekme.value = 3),
+          // Daha fazla'dan açılan sayfa: geri düğmesi; profil = sayfayı kapatıp Daha fazla'ya dön.
+          geri: Navigator.of(context).canPop(),
+          sag: UstEylemler(profil: () {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+            Kabuk.sekme.value = 3;
+          }),
           children: [
             b(_sayaclar(ms.length, _bugun?.length, bekleyen, Canli.gecikenGorev)),
             b(_baglantilar(bekleyen, acikGorev)),

@@ -548,6 +548,7 @@ class PaSayfa extends StatelessWidget {
     final r = context.pa;
     final ust = MediaQuery.paddingOf(context).top;
     final liste = ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(0, ust + 8, 0, altBosluk),
       children: [

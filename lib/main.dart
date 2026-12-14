@@ -67,7 +67,17 @@ class PatronUygulamasi extends StatelessWidget {
             data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.3)),
             child: child!,
           );
-          return demoKipi && kIsWeb ? TelefonCercevesi(child: icerik) : icerik;
+          // KLAVYE (2026-12-15): telefonlarda boş bir yere dokununca klavye kapanır.
+          // Flutter bunu dokunmatik iOS/Android'de kendiliğinden yapmıyor; çok
+          // satırlı kutularda (Asistan, görev açıklaması) ve sayı klavyesinde iOS'ta
+          // kapatma tuşu da yok → kullanıcı ekrandan çıkamıyordu. Düğme/metin
+          // kutusu dokunuşları kendi hareketini kazanır (bu yalnız boş alanda çalışır).
+          final dokun = GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: icerik,
+          );
+          return demoKipi && kIsWeb ? TelefonCercevesi(child: dokun) : dokun;
         },
         home: ana,
       ),
