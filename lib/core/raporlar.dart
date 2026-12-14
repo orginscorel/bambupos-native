@@ -32,7 +32,10 @@ enum GrafikTur { yok, cizgi, sutun, siraliSutun }
 
 class RaporTanim {
   const RaporTanim(this.anahtar, this.baslik, this.grup, this.satirlar, this.sutunlar,
-      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak});
+      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak, this.yalnizTezgah = false});
+
+  /// Yalnız tezgâh türü işletmede (self kafe) listelenir (2026-12-14).
+  final bool yalnizTezgah;
 
   final String anahtar;
   final String baslik;
@@ -51,6 +54,18 @@ class RaporTanim {
   /// Özel kaynak: null = /api/v1/reports/{anahtar}. 'ozet-stok' = patron özetinin stok bölümü.
   final String? kaynak;
 }
+
+/// İŞLETME TÜRÜ (2026-12-14): /boss/overview yanıtındaki `isletme` alanından.
+/// Türe özel raporlar (tezgâh iptalleri) yalnız ilgili işletmede listelenir.
+final isletmeTezgah = ValueNotifier<bool>(false);
+
+void isletmeOgren(Map<String, dynamic>? ozet) {
+  final i = ozet?['isletme'];
+  if (i is Map) isletmeTezgah.value = i['tezgah'] == true;
+}
+
+/// Bu işletmede gösterilecek raporlar.
+List<RaporTanim> get gorunenRaporlar => raporlar.where((t) => !t.yalnizTezgah || isletmeTezgah.value).toList();
 
 const raporlar = <RaporTanim>[
   // ── Satış
@@ -124,6 +139,13 @@ const raporlar = <RaporTanim>[
       grafikEtiket: 'table', grafikDeger: 'age_minutes'),
   RaporTanim('ops-cancellations', 'İptal / ikram nedenleri', RaporGrup.operasyon, 'order_cancels',
       {'reason': 'Neden', 'count': 'Adet', 'value_minor': 'Değer'}),
+  // Self kafe tezgâhı (2026-12-14): ödeme alınmadan sepetten iptal edilenler — ciroya girmez.
+  RaporTanim('ops-tezgah-iptal-sebep', 'Tezgâh iptalleri — sebepler', RaporGrup.operasyon, 'by_reason',
+      {'label': 'Sebep', 'qty': 'Adet', 'value_minor': 'Tutar', 'share': 'Pay'},
+      aciklama: 'Sepetten iptal edilen ürünler sebebe göre (ciroya yansımaz)', grafikEtiket: 'label', grafikDeger: 'qty', yalnizTezgah: true),
+  RaporTanim('ops-tezgah-iptal', 'Tezgâh iptal kayıtları', RaporGrup.operasyon, 'rows', {
+    'at': 'Zaman', 'name': 'Ürün', 'detail': 'Detay', 'qty': 'Adet', 'amount_minor': 'Tutar', 'reason': 'Sebep', 'by': 'Personel',
+  }, aciklama: 'Hangi ürün, hangi sebeple, kim iptal etti', grafik: GrafikTur.yok, yalnizTezgah: true),
   RaporTanim('ops-station-prep', 'İstasyon hazırlama süreleri', RaporGrup.operasyon, 'rows',
       {'station': 'İstasyon', 'items': 'Kalem', 'avg_minutes': 'Ortalama (dk)', 'max_minutes': 'En uzun (dk)'}, grafikDeger: 'avg_minutes'),
   RaporTanim('ops-service-requests', 'Servis talepleri', RaporGrup.operasyon, 'rows',

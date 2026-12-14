@@ -74,6 +74,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
   void _onbellektenCiz(Donem donem) {
     final r = Api.sonYanit('/api/v1/boss/overview', sorgu: donem.ozetSorgu);
     _veri = r is Map ? r.m('data') : null;
+    isletmeOgren(_veri);
     if (donem.tur != DonemTur.bugun) return;
     final g = Api.sonYanit('/api/v1/tasks');
     if (g is Map) _gorevler = g.l('tasks');
@@ -121,6 +122,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
           : Future.value(null);
       final r = await Uyg.api.get('/api/v1/boss/overview', sorgu: donem.ozetSorgu);
       final veri = (r is Map ? r.m('data') : <String, dynamic>{});
+      isletmeOgren(veri);
       if (bugun) {
         final f = veri.m('range').s('from');
         if (f.isNotEmpty) await Uyg.isGunuKaydet(f);

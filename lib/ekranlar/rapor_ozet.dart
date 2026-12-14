@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/durum.dart';
+import '../core/raporlar.dart';
 import '../core/tema.dart';
 import '../app/hareket.dart';
 import '../ortak/donem.dart';
@@ -75,9 +76,13 @@ class _RaporOzetiState extends State<RaporOzeti> {
       }
     }
 
+    // Self kafe (tezgâh): sepetten iptal edilenler (ciroya girmez) — yalnız bu işletme türünde.
+    final tezgahF = isletmeTezgah.value ? cek('ops-tezgah-iptal-sebep') : Future<Map<String, dynamic>?>.value(null);
     final sonuc = await Future.wait([..._uclar.map(cek), borc()]);
+    final tezgah = await tezgahF;
     if (!mounted || no != _istek) return;
     setState(() {
+      _v['tezgah'] = tezgah;
       for (var i = 0; i < _uclar.length; i++) {
         _v[_uclar[i]] = sonuc[i];
       }
@@ -122,6 +127,14 @@ class _RaporOzetiState extends State<RaporOzeti> {
       ('Ödeme Tutarı', Bicim.para(fs.i('collected_minor'))),
       ('Borca Yazılan', '${Bicim.para(borca?.i('total_minor') ?? 0)} · ${Bicim.sayi(borca?.i('count') ?? 0)} adisyon'),
     ];
+    final tz = _v['tezgah'];
+    if (tz != null) {
+      // Self kafe: masa ve borç yok → o kutular yerine tezgâh iptalleri.
+      kutular.removeWhere((k) => k.$1 == 'Açık Masa Tutarı' || k.$1 == 'Borca Yazılan');
+      kutular.insert(6, ('Tezgâh İptal Adedi', _adet(tz.m('summary').i('qty'))));
+      kutular.insert(7, ('Tezgâh İptal Tutarı', Bicim.para(tz.m('summary').i('value_minor'))));
+    }
+    final tezgahSebep = _oranla([for (final x in (tz?.l('by_reason') ?? const [])) (x.s('label'), x.i('qty'), x.i('value_minor'))]);
     final kategori = _oranla([for (final x in kat.l('rows')) (x.s('name'), x.i('qty'), x.i('revenue_minor'))]);
     final odeme = _oranla([for (final x in tah.l('rows')) (x.s('label'), x.i('count'), x.i('amount_minor'))]);
 
@@ -186,6 +199,18 @@ class _RaporOzetiState extends State<RaporOzeti> {
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [kt, Divider(height: 1, thickness: 1, color: r.kenar), od]);
           }),
         )),
+        // ═══ TEZGÂH İPTAL SEBEPLERİ (self kafe, yalnız dönemde varsa) ═══
+        if (tezgahSebep.isNotEmpty)
+          b(_Kap(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: r.kenar))),
+                child: Semantics(header: true, child: Text('Tezgâh İptal Sebepleri', style: TextStyle(color: r.metin, fontWeight: FontWeight.w600, fontSize: 13.5))),
+              ),
+              _Tablo(basliklar: const ['Oran', 'Sebep', 'Adet', 'Fiyat'], satirlar: [for (final x in tezgahSebep) [_oran(x.$4), x.$1, _adet(x.$2), Bicim.para(x.$3)]]),
+            ]),
+          )),
         // ═══ BORCA YAZDIRANLAR (yalnız dönemde varsa) ═══
         if (borcVar)
           b(_Kap(

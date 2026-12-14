@@ -265,7 +265,7 @@ class _RaporListesiState extends State<_RaporListesi> {
   Widget build(BuildContext context) {
     final r = context.pa;
     final q = _ara.trim().toLowerCase();
-    final liste = raporlar.where((t) => q.isEmpty || t.baslik.toLowerCase().contains(q) || (t.aciklama ?? '').toLowerCase().contains(q)).toList();
+    final liste = gorunenRaporlar.where((t) => q.isEmpty || t.baslik.toLowerCase().contains(q) || (t.aciklama ?? '').toLowerCase().contains(q)).toList();
     Widget isaret(bool secili) => secili ? Icon(Icons.check_rounded, color: r.birincil) : Icon(Icons.chevron_right_rounded, color: r.silik);
     return AltSayfa(
       baslik: 'Rapor seçin',
