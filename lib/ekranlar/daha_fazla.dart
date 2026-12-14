@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -184,10 +184,10 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
                 onTap: _temaSec,
               ),
             ),
-            if (!Guncelleme.magazaKurulumu)
+            if (!kIsWeb)
               Satir(
                 baslik: 'Uygulama güncellemesi',
-                alt: (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ? 'iPhone\'da App Store / TestFlight üzerinden' : 'Sürüm $_surum',
+                alt: Guncelleme.magazaKurulumu ? 'Sürüm $_surum · App Store' : 'Sürüm $_surum',
                 ikon: Icons.system_update_rounded,
                 onTap: guncellemeDenetle,
                 sag: const GuncellemeSatiriDurum(),

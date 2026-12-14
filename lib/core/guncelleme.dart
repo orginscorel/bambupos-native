@@ -58,16 +58,54 @@ class Guncelleme {
     }
   }
 
-  /// App Store / TestFlight kurulumu (iPhone, embedded.mobileprovision yok): güncellemeyi
-  /// Apple yapar; uygulama içi kart/bağlantı Apple kuralı (2.4.5/2.5.2) gereği HİÇ gösterilmez.
+  /// App Store / TestFlight kurulumu (iPhone, embedded.mobileprovision yok): mağaza dışı
+  /// indirme YOK (Apple 2.4.5/2.5.2). Bunun yerine /indir/patron/magaza.json (sunucu, App Store
+  /// Connect'te SATIŞTAKİ sürüm) okunur; yüklüden yenisi satıştaysa kart "App Store'da
+  /// güncelle" der ve App Store sayfasını açar (2026-12-14). TestFlight'ta kart çıkmaz.
   static final bool magazaKurulumu = !kIsWeb && Platform.isIOS && !_iosSitedenKurulu;
+
+  /// TestFlight kurulumu: makbuz adı sandboxReceipt.
+  static bool get _testFlight {
+    try {
+      return File('${File(Platform.resolvedExecutable).parent.path}/StoreKit/sandboxReceipt').existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Bulunan sürüm App Store'dan mı (kart mağaza sayfasını açar)?
+  static final magazadan = ValueNotifier<bool>(false);
+
+  static Future<bool> _magazaBak() async {
+    if (_testFlight) return false;
+    try {
+      final r = await Uyg.api.get('https://bambumpos.com/indir/patron/magaza.json?t=${DateTime.now().millisecondsSinceEpoch ~/ 60000}');
+      if (r is! Map) return false;
+      final yeni = r['ios']?.toString() ?? '';
+      final adres = r['ios_adres']?.toString() ?? '';
+      final bu = (await PackageInfo.fromPlatform()).version;
+      if (yeni.isEmpty || adres.isEmpty || !dahaYeni(yeni, bu)) {
+        bulunan.value = null;
+        return false;
+      }
+      if (bulunan.value?.surum != yeni) kartGizli.value = false;
+      magazadan.value = true;
+      bulunan.value = GuncellemeBilgi(yeni, adres, null);
+      return true;
+    } on ApiHata {
+      return bulunan.value != null;
+    }
+  }
 
   /// Yeni sürüm varsa true. [zorla] = 5 dk sınırını yok say (Daha fazla'daki düğme).
   static Future<bool> bak({bool zorla = false}) async {
     if (kIsWeb || demoKipi) return false;
+    if (!zorla && magazaKurulumu && _sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) {
+      return bulunan.value != null;
+    }
     if (magazaKurulumu) {
-      bulunan.value = null;
-      return false;
+      _sonBakis = DateTime.now();
+      return _magazaBak();
     }
     if (!zorla && _sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 5)) {
       return bulunan.value != null;
@@ -99,7 +137,15 @@ class Guncelleme {
 
   static Future<void> baslat() async {
     final b = bulunan.value;
-    if (magazaKurulumu || b == null || ilerleme.value != null) return;
+    if (b == null || ilerleme.value != null) return;
+    if (magazadan.value) {
+      // App Store sayfası; indirme yok.
+      mesaj.value = null;
+      final ok = await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+      if (!ok) mesaj.value = 'App Store açılamadı. Tekrar deneyin.';
+      return;
+    }
+    if (magazaKurulumu) return;
     if (!Platform.isAndroid) {
       mesaj.value = null;
       final ok = await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
@@ -147,7 +193,6 @@ class GuncellemeKarti extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Guncelleme.magazaKurulumu) return const SizedBox.shrink();
     return ValueListenableBuilder<GuncellemeBilgi?>(
       valueListenable: Guncelleme.bulunan,
       builder: (_, b, _) => ValueListenableBuilder<bool>(
@@ -200,13 +245,15 @@ class _Kart extends StatelessWidget {
                 const SizedBox(width: 11),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text('Yeni sürüm: ${b.surum}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: r.metin)),
+                    Text(Guncelleme.magazadan.value ? 'App Store\'da yeni sürüm: ${b.surum}' : 'Yeni sürüm: ${b.surum}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: r.metin)),
                     const SizedBox(height: 2),
                     Text(
                       mesaj ??
                           (b.notlar?.isNotEmpty == true
                               ? b.notlar!
-                              : Platform.isIOS
+                              : Guncelleme.magazadan.value
+                                  ? 'Güncellemek için App Store\'u açın'
+                                  : Platform.isIOS
                                   ? 'App Store / TestFlight üzerinden kurulur'
                                   : 'İyileştirmeler ve düzeltmeler'),
                       maxLines: 2,
