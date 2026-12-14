@@ -1111,6 +1111,10 @@ class _OnizlemeState extends State<_Onizleme> {
     try {
       final r = (await widget.api.post('/api/v1/tezgah/${widget.id}/$tur', const <String, dynamic>{}) as Map).cast<String, dynamic>();
       final n = (r['basilan'] as num?)?.toInt() ?? 0;
+      if (n == 0 && r['bilgi'] != null) {
+        if (mounted) context.bildir2('${r['bilgi']}', '');
+        return;
+      }
       if (mounted) {
         context.bildir2(
             switch (tur) {
