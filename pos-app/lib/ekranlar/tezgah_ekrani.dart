@@ -2221,44 +2221,44 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Düzenle adet düğmelerinin HEMEN altında (açıklama uzunluğundan bağımsız).
-              Column(mainAxisSize: MainAxisSize.min, children: [
+              // İptal + Düzenle yan yana (2026-12-14): adet yok, her satır tek ürün.
+              Row(mainAxisSize: MainAxisSize.min, children: [
                 Tooltip(
-                  message: 'Ürünü çıkar (sebep sorulur)',
+                  message: 'Ürünü iptal et (sebep sorulur)',
                   child: OutlinedButton.icon(
                     onPressed: () async {
                       if (await _iptalEt(s, [x])) tazele(() {});
                     },
-                    icon: Icon(Icons.delete_outline_rounded, size: 16, color: Renk.hata),
-                    label: Text('Sil', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Renk.hata)),
+                    icon: Icon(Icons.delete_outline_rounded, size: 15, color: Renk.hata),
+                    label: Text('İptal', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.hata)),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       backgroundColor: Renk.hataZemin,
                       side: BorderSide(color: Renk.hataKenar),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                     ),
                   ),
                 ),
-                if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Tooltip(
-                      message: 'Seçenekleri düzenle (boy, süt, şurup…)',
-                      child: OutlinedButton.icon(
-                        onPressed: () => _pencere(u, duzenle: x),
-                        icon: Icon(Icons.edit_outlined, size: 13, color: Renk.soluk),
-                        label: Text('Düzenle', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.soluk)),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 26),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          side: BorderSide(color: Renk.cizgi),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-                        ),
+                if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: 'Seçenekleri düzenle (boy, süt, şurup…)',
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pencere(u, duzenle: x),
+                      icon: Icon(Icons.edit_outlined, size: 14, color: Renk.soluk),
+                      label: Text('Düzenle', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.ikinci)),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        side: BorderSide(color: Renk.cizgi),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                       ),
                     ),
                   ),
+                ],
               ]),
               const SizedBox(width: 8),
               SizedBox(width: 78, child: _satirFiyati(i, x)),
