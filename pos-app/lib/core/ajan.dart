@@ -206,7 +206,7 @@ class YazdirmaAjani extends ChangeNotifier {
               : 'Bu cihazda USB yazıcı desteklenmez';
         case IsYonu.usb:
           final c = usbCihazlar.firstWhere((c) => c.anahtar == yon.anahtar);
-          await _usb.yaz(c, base64Decode(is_['payload_base64']?.toString() ?? ''), kopya: kopya);
+          await _usb.yaz(c, base64Decode(is_['payload_base64']?.toString() ?? ''), kopya: kopya, baud: (yazici?['baud'] as num?)?.toInt());
         case IsYonu.ag:
           var port = (yazici!['port'] as num?)?.toInt() ?? 9100;
           var hedef = yazici['ip'].toString();
@@ -634,16 +634,22 @@ class YazdirmaAjani extends ChangeNotifier {
     return ok;
   }
 
-  /// Yerel deneme fişi (sunucuya gitmez).
-  Future<void> usbTestYazdir(UsbCihaz c) async {
+  /// Yerel deneme fişi (sunucuya gitmez). [etiket]: TSPL etiket yazıcısı denemesi
+  /// (XP-470B gibi); [baud]: seri port hızı (USB-COM / RS232).
+  Future<void> usbTestYazdir(UsbCihaz c, {bool etiket = false, int? baud}) async {
     if (c.izinGerekli && !await usbIzinIste(c)) throw const UsbHata('USB izni verilmedi');
     final guncel = usbCihazlar.firstWhere((x) => x.anahtar == c.anahtar, orElse: () => c);
     if (!guncel.yazdirilabilir) throw UsbHata(guncel.ipucu ?? 'Bu cihaza doğrudan yazdırılamıyor');
-    await _usb.yaz(guncel, usbTestFisi(guncel.ad));
+    await _usb.yaz(guncel, etiket ? usbTestEtiketi(guncel.ad) : usbTestFisi(guncel.ad), baud: baud);
+    usbDenemeSecimi[c.anahtar] = (etiket: etiket, baud: baud);
   }
 
   /// Cihazı sunucuda yazıcı / POS olarak tanımlar. Hata metni ya da null.
   /// [tur]: 'yazici' | 'pos' (tanınmayan cihaz için personelin seçimi).
+  /// Bu oturumda cihazda denenen baskı türü ve hız (anahtar → (etiket, baud)):
+  /// "Ekle" denince sunucuya yazıcı türü (TSPL) ve seri hızı olarak gider.
+  final Map<String, ({bool etiket, int? baud})> usbDenemeSecimi = {};
+
   Future<String?> usbBenimse(UsbCihaz c, {String? ad, String? istasyon, String? tur}) async {
     if (_jeton == null) return 'Yazdırma ajanı bağlı değil';
     // Android: yazıcı olarak eklemeden önce izin (yoksa ilk fiş basılamaz).
@@ -656,6 +662,11 @@ class YazdirmaAjani extends ChangeNotifier {
         if (ad != null && ad.trim().isNotEmpty) 'ad': ad.trim(),
         'istasyon': ?istasyon,
         'tur': tur ?? c.tur,
+        // 2026-12-14: denemede etiket (TSPL) / seri hız seçildiyse yazıcı kaydına yazılır.
+        if (usbDenemeSecimi[c.anahtar] case final d?) ...{
+          if (d.etiket) 'dil': 'tspl',
+          'baud': ?d.baud,
+        },
       }, _baslik);
       _tanimlilariOku(r);
       usbTanimli = {...usbTanimli, c.anahtar};

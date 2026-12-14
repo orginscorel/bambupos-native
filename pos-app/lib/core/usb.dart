@@ -64,6 +64,12 @@ class UsbCihaz {
 
   String? get vidPid => vid == null || pid == null ? null : '$vid:$pid';
 
+  /// Seri port üzerinden mi basılıyor (USB-COM / RS232 / USB-seri yonga)? Hız seçimi gerekir.
+  bool get seriPort {
+    final y = yerel ?? '';
+    return RegExp(r'^COM\d', caseSensitive: false).hasMatch(y) || y.startsWith('/dev/cu.') || (ipucu ?? '').contains('sanal COM');
+  }
+
   /// Kimlikler (1.2.22): anahtar + `vp:<vid>:<pid>`. Eklenen / gizlenen cihaz
   /// bunlarla hatırlanır; anahtar metni değişse de (Windows kuyruğu ↔ ham
   /// aygıt, yeniden takma) aynı cihaz yeniden önerilmez.
@@ -127,6 +133,15 @@ const usbBilinenYazicilar = {
   '0fe6:811e', // ICS yongalı USB fiş yazıcıları
 };
 
+/// USB-seri (sanal COM) dönüştürücü yongaları (2026-12-14). Bunlara takılı cihaz
+/// yazıcı da olabilir (RS232 etiket/fiş yazıcısı), başka bir seri cihaz da.
+const usbSeriCeviriciler = {
+  '1a86': 'WCH (CH340/CH341)',
+  '067b': 'Prolific (PL2303)',
+  '10c4': 'Silicon Labs (CP210x)',
+  '0403': 'FTDI',
+};
+
 /// Kart POS / ÖKC üreticileri (USB-IF vendor id).
 const usbPosUreticileri = {
   '0b00': 'Ingenico',
@@ -136,7 +151,9 @@ const usbPosUreticileri = {
 
 final _posKelime = RegExp(r'\b(ingenico|verifone|pax|castles|hugin|profilo|beko|inpos|pavo|yazarkasa|ökc|okc|eft-?pos)\b');
 final _yaziciKelime = RegExp(
-    r'(printer|yazıcı|yazici|receipt|thermal|termal|pos-?58|pos-?80|xp-?58|xp-?80|xp-?[nq]\d|tm-[tmlpu]\d|rp-?\d{2}|srp-|tsp\d|ct-s\d|gp-\d|text only)');
+    r'(printer|yazıcı|yazici|receipt|thermal|termal|pos-?58|pos-?80|xp-?58|xp-?80|xp-?[nq]\d|xp-?\d{3}[a-z]?\b|tm-[tmlpu]\d|rp-?\d{2}|srp-|tsp\d|ct-s\d|gp-\d|text only'
+    // Etiket / barkod yazıcıları (XP-470B, XP-365B, TSC, Godex, Zebra, Gprinter …).
+    r'|label|etiket|barcode|barkod|tspl|\btsc\b|ttp-|godex|zebra|gprinter|\bzd\d{3})');
 
 /// USB cihazının türünü tahmin eder: `yazici`, `pos` ya da `bilinmiyor`.
 ///
@@ -255,6 +272,33 @@ Uint8List usbTestFisi(String ad, {DateTime? zaman}) {
   return b.toBytes();
 }
 
+/// Etiket (TSPL) yazıcısı deneme etiketi — XP-470B / XP-365B, TSC, Gprinter (2026-12-14).
+/// 50×30 mm; yazıcının kendi etiket boyu farklıysa da sol üstte okunur basılır.
+Uint8List usbTestEtiketi(String ad, {DateTime? zaman, int enMm = 50, int boyMm = 30}) {
+  final t = zaman ?? DateTime.now();
+  String iki(int n) => n.toString().padLeft(2, '0');
+  String ascii(String s) {
+    const tr = {'ç': 'c', 'Ç': 'C', 'ğ': 'g', 'Ğ': 'G', 'ı': 'i', 'İ': 'I', 'ö': 'o', 'Ö': 'O', 'ş': 's', 'Ş': 'S', 'ü': 'u', 'Ü': 'U', '"': "'"};
+    final d = s.split('').map((c) => tr[c] ?? c).where((c) => c.codeUnitAt(0) >= 32 && c.codeUnitAt(0) < 127).join();
+    return d.length > 28 ? d.substring(0, 28) : d;
+  }
+
+  final komut = [
+    'SIZE $enMm mm,$boyMm mm',
+    'GAP 2 mm,0 mm',
+    'DIRECTION 1,0',
+    'REFERENCE 0,0',
+    'CLS',
+    'TEXT 16,16,"3",0,1,1,"BamBumPOS"',
+    'TEXT 16,60,"2",0,1,1,"Etiket yazici testi"',
+    'TEXT 16,96,"1",0,1,1,"${ascii(ad)}"',
+    'TEXT 16,124,"1",0,1,1,"${iki(t.day)}.${iki(t.month)}.${t.year} ${iki(t.hour)}:${iki(t.minute)}"',
+    'BAR 16,160,${enMm * 8 - 32},3',
+    'PRINT 1,1',
+  ];
+  return Uint8List.fromList('${komut.join('\r\n')}\r\n'.codeUnits);
+}
+
 /* ───────── Platform kaynağı ───────── */
 
 /// Platforma özgü USB erişimi. Bütün ağır işler arka planda (Android'de ayrı
@@ -267,7 +311,8 @@ abstract class UsbKaynak {
   Future<List<UsbCihaz>> listele({bool zorla = false});
 
   /// Ham baytı cihaza gönderir; başarısızsa [UsbHata].
-  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1});
+  /// [baud]: seri port (USB-COM / RS232) hızı; null = 9600. Diğer bağlantılarda yok sayılır.
+  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1, int? baud});
 
   /// Android: izin penceresi. Diğerlerinde her zaman true.
   Future<bool> izinIste(UsbCihaz c) async => true;
@@ -290,7 +335,7 @@ class _Desteksiz extends UsbKaynak {
   @override
   Future<List<UsbCihaz>> listele({bool zorla = false}) async => const [];
   @override
-  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1}) async =>
+  Future<void> yaz(UsbCihaz c, Uint8List bayt, {int kopya = 1, int? baud}) async =>
       throw const UsbHata('Bu cihazda USB yazıcı desteklenmez');
 }
 

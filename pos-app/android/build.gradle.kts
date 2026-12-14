@@ -2,6 +2,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // usb-serial-for-android (USB-COM yazıcılar, 2026-12-14) yalnız JitPack'te.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

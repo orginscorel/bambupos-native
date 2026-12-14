@@ -125,9 +125,15 @@ class _UsbListesiState extends State<_UsbListesi> {
               if (!ok && context.mounted) context.bildir2('İzin verilmedi', 'USB cihazına erişmek için izin gerekir.', hata: true);
             }),
             test: () => _is(c.anahtar, () async {
+              // Fiş mi etiket (TSPL, XP-470B gibi) mi; seri portta hız.
+              final secim = await _testSor(context, c, a.usbDenemeSecimi[c.anahtar]);
+              if (secim == null) return;
               try {
-                await a.usbTestYazdir(c);
-                if (context.mounted) context.bildir2('Deneme fişi gönderildi', c.ad);
+                await a.usbTestYazdir(c, etiket: secim.etiket, baud: secim.baud);
+                if (context.mounted) {
+                  context.bildir2(secim.etiket ? 'Deneme etiketi gönderildi' : 'Deneme fişi gönderildi',
+                      '${c.ad}${secim.baud != null ? ' · ${secim.baud} baud' : ''}${secim.etiket ? ' · Eklerseniz etiket yazıcısı olarak kaydedilir' : ''}');
+                }
               } catch (e) {
                 if (context.mounted) context.bildir2('Deneme fişi basılamadı', '$e', hata: true);
               }
@@ -137,6 +143,52 @@ class _UsbListesiState extends State<_UsbListesi> {
           const SizedBox(height: 10),
         ],
       ],
+    );
+  }
+
+  /// Deneme türü (fiş / etiket) ve seri port hızı sorusu.
+  static Future<({bool etiket, int? baud})?> _testSor(BuildContext context, UsbCihaz c, ({bool etiket, int? baud})? onceki) {
+    var etiket = onceki?.etiket ?? RegExp(r'label|etiket|barcode|barkod|xp-?\d{3}|tsc|godex|zebra', caseSensitive: false).hasMatch(c.ad);
+    int? baud = c.seriPort ? (onceki?.baud ?? 9600) : null;
+    Widget sec<T>(T deger, T secili, String ad, void Function() bas) => ChoiceChip(label: Text(ad), selected: deger == secili, onSelected: (_) => bas());
+    return showDialog<({bool etiket, int? baud})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, yenile) => AlertDialog(
+          title: const Text('Deneme baskısı'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Yazıcı türü', style: TextStyle(fontSize: 13, color: Renk.ikinci)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              sec(false, etiket, 'Fiş yazıcısı', () => yenile(() => etiket = false)),
+              sec(true, etiket, 'Etiket / barkod (TSPL)', () => yenile(() => etiket = true)),
+            ]),
+            if (etiket)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('XPrinter XP-470B / XP-365B, TSC, Gprinter gibi bardak ve paket etiketi yazıcıları.',
+                    style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+              ),
+            if (baud != null) ...[
+              const SizedBox(height: 14),
+              Text('Seri port hızı (baud)', style: TextStyle(fontSize: 13, color: Renk.ikinci)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final b in const [9600, 19200, 38400, 57600, 115200]) sec(b, baud, '$b', () => yenile(() => baud = b)),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Yazıcının kendi ayar fişindeki "Baud rate" ile aynı olmalı (çoğunda 9600).',
+                    style: TextStyle(fontSize: 12, color: Renk.ikinci)),
+              ),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, (etiket: etiket, baud: baud)), child: const Text('Yazdır')),
+          ],
+        ),
+      ),
     );
   }
 
