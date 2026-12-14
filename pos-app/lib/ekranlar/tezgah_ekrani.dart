@@ -103,7 +103,7 @@ class _Sepet {
   factory _Sepet.jsondan(Map<String, dynamic> j) => _Sepet((j['id'] as num).toInt())
     ..musteri = '${j['musteri'] ?? ''}'
     ..nerede = j['nerede'] == 'burada' ? 'burada' : 'paket'
-    ..satirlar.addAll([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())])
+    ..satirlar.addAll(_ayriSatirlar([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())], (j['odenen'] as List?)?.isNotEmpty == true))
     ..indirim = (j['indirim'] as Map?)?.cast<String, dynamic>()
     ..uye = (j['uye'] as Map?)?.cast<String, dynamic>()
     ..odulId = (j['odulId'] as num?)?.toInt()
@@ -158,6 +158,34 @@ class _Sepet {
         'odenen': odenen,
       };
 }
+
+/* SELF KAFE (2026-12-14): her adet AYRI satır (ayrı etiket, ayrı iptal; web birebir).
+   Anahtarın 6. parçası satırı tekil kılar; aynı ürün tekrar eklenince birleşmez. */
+int _tekilSayac = 0;
+String _tekil() => DateTime.now().microsecondsSinceEpoch.toRadixString(36) + (++_tekilSayac).toRadixString(36);
+
+/// Eski (adetli) kayıtlı sepeti tek adetlik satırlara ayırır; ödemesi alınmış sepete dokunmaz.
+List<_Satir> _ayriSatirlar(List<_Satir> l, bool odenmis) {
+  if (odenmis) return l;
+  return [
+    for (final x in l)
+      for (var i = 0; i < x.adet.clamp(1, 30); i++)
+        _Satir(
+            anahtar: [...x.anahtar.split('|').take(5), _tekil()].join('|'),
+            urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler,
+            detay: x.detay, adet: 1, not: x.not, birim: x.birim, kisi: x.kisi),
+  ];
+}
+
+const _iptalSebepleriVarsayilan = [
+  'Müşteri vazgeçti',
+  'Yanlış ürün girildi',
+  'Fazla girildi',
+  'Müşteri ürünü değiştirdi',
+  'Ürün tükendi / hazırlanamadı',
+  'Ödeme yapılamadı',
+  'Deneme / eğitim',
+];
 
 String _kisaBoy(String ad) {
   final a = ad.toLowerCase();
@@ -529,7 +557,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         _manuelIndirim = r['manuel_indirim'] == true;
         _indirimler = [for (final p in (r['indirimler'] as List? ?? const []).whereType<Map>()) p.cast<String, dynamic>()];
         _onayEsigi = (r['onay_esigi'] as num?)?.toDouble() ?? 10;
+        final ips = [for (final x in (r['iptal_sebepleri'] as List? ?? const [])) '$x'];
+        if (ips.isNotEmpty) _iptalSebepleri = ips;
       });
+      unawaited(_iptalGonder());
       _hesapIste();
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
@@ -681,7 +712,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   }
 
   Future<void> _sepetiKapat(_Sepet s, {bool sor = true}) async {
-    if (sor && s.satirlar.isNotEmpty && !await onayla(context, '${_etiket(s)} silinsin mi?', 'Sepetteki ürünler silinir. ${_odemeUyarisi(s)}'.trim(), onay: 'Sil', tehlikeli: true)) return;
+    // Dolu sepet kapatılırken ürünler iptal sebebiyle kaydedilir.
+    if (sor && s.satirlar.isNotEmpty) {
+      if (s.alinan > 0) {
+        if (!await onayla(context, '${_etiket(s)} kapatılsın mı?', _odemeUyarisi(s), onay: 'Devam', tehlikeli: true)) return;
+        _degis(s.odenen.clear);
+      }
+      if (!mounted || !await _iptalEt(s, [...s.satirlar], sepet: true)) return;
+    }
     _degis(() {
       _sepetler.remove(s);
       if (_sepetler.isEmpty) _sepetler.add(_Sepet(1));
@@ -747,14 +785,13 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _bip(true);
     final v = u.varyantlar.where((x) => x.id == varyantId).firstOrNull;
     final sirali = [...ids]..sort();
-    final anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not, kisi ?? ''].join('|'); // 5. parça = kişi (web)
     final sec = [for (final g in u.gruplar) ...g.secenekler.where((s) => ids.contains(s.id) && !s.varsayilan).map((s) => s.ad)];
+    var anahtar = '';
     _degis(() {
       final s = _aktif;
-      final var_ = s.satirlar.where((x) => x.anahtar == anahtar).firstOrNull;
-      if (var_ != null) {
-        var_.adet = math.min(99, var_.adet + adet);
-      } else {
+      // Her adet ayrı satır: birleşme / adet artırma yok (5. parça kişi, 6. parça tekil).
+      for (var i = 0; i < adet.clamp(1, 30); i++) {
+        anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not, kisi ?? '', _tekil()].join('|');
         s.satirlar.add(_Satir(
           anahtar: anahtar,
           urunId: u.id,
@@ -763,7 +800,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           varyantId: v?.id,
           secenekler: sirali,
           detay: [?v?.ad, ...sec].join(' · '),
-          adet: adet,
+          adet: 1,
           not: not,
           birim: birim ?? _birim(u, v?.id, ids),
           kisi: kisi,
@@ -868,15 +905,65 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: duzenle?.kisi);
   }
 
-  void _adet(_Satir x, int d) {
-    if (d < 0 && x.adet + d < _aktif.odenenAdet(x.anahtar)) {
+  /* ───────── İPTAL PENCERESİ (2026-12-14): sepetten çıkarma sebebiyle ─────────
+     Satır sil, sepeti boşalt ve dolu sepeti kapat buradan geçer; sebep sunucuya
+     yazılır (İşletme yönetimi › Raporlar › İptal edilen ürünler). Web birebir. */
+  List<String> _iptalSebepleri = _iptalSebepleriVarsayilan;
+  static const _iptalSira = 'tz_iptal_sira';
+
+  /// true → ürünler çıkarıldı.
+  Future<bool> _iptalEt(_Sepet s, List<_Satir> satirlar, {bool sepet = false}) async {
+    if (satirlar.isEmpty) return true;
+    if (satirlar.any((x) => s.odenenAdet(x.anahtar) > 0)) {
       context.bildir2('Ödemesi alınmış ürün çıkarılamaz', '', hata: true);
-      return;
+      return false;
     }
+    final sebep = await pencereAc<String>(
+      context: context,
+      builder: (_) => _IptalPenceresi(satirlar: satirlar, sebepler: _iptalSebepleri, sepet: sepet),
+    );
+    EkranKlavyesi.kapat();
+    if (sebep == null || sebep.trim().length < 2 || !mounted) return false;
+    final kayit = {
+      'sebep': sebep.trim(),
+      'tur': sepet ? 'sepet' : 'satir',
+      'musteri': s.musteri.trim().isEmpty ? null : s.musteri.trim(),
+      'kalemler': [
+        for (final x in satirlar)
+          {'product_id': x.urunId, 'ad': x.ad, 'detay': x.detay.isEmpty ? null : x.detay, 'kisi': x.kisi, 'adet': x.adet, 'tutar_minor': x.birim * x.adet},
+      ],
+    };
+    final giden = satirlar.toSet();
     _degis(() {
-      x.adet = math.min(99, x.adet + d);
-      if (x.adet <= 0) _aktif.satirlar.remove(x);
+      s.satirlar.removeWhere(giden.contains);
+      for (final x in giden) {
+        _sec.remove(x.anahtar);
+      }
+      if (sepet) s.odenen.clear();
     });
+    unawaited(_iptalGonder(kayit));
+    return true;
+  }
+
+  /// Kayıt arkadan gider; bağlantı yoksa cihazda sırada bekler, sonraki gönderimde yollanır.
+  Future<void> _iptalGonder([Map<String, dynamic>? kayit]) async {
+    var sira = <Map<String, dynamic>>[];
+    try {
+      sira = [for (final k in (jsonDecode(_d.tercihOku(_iptalSira) ?? '[]') as List).whereType<Map>()) k.cast<String, dynamic>()];
+    } catch (_) {}
+    if (kayit != null) sira.add(kayit);
+    if (sira.isEmpty) return;
+    final kalan = <Map<String, dynamic>>[];
+    for (final k in sira.length > 50 ? sira.sublist(sira.length - 50) : sira) {
+      try {
+        await _api.post('/api/v1/tezgah/iptal', k);
+      } on ApiHata catch (e) {
+        if (e.kod != 422) kalan.add(k);
+      } catch (_) {
+        kalan.add(k);
+      }
+    }
+    await _d.tercihYaz(_iptalSira, jsonEncode(kalan));
   }
 
   String _odemeUyarisi(_Sepet s) =>
@@ -1957,24 +2044,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     tazele(() => _satirKisi(x, t));
   }
 
-  /// Satırın sahibini değiştirir; aynı ürün aynı kişide zaten varsa birleşir (web satirKisi).
+  /// Satırın sahibini değiştirir (web satirKisi); satırlar birleşmez.
   void _satirKisi(_Satir x, String ad) {
     final s = _aktif;
     if (s.odenenAdet(x.anahtar) > 0) return;
     final yeni = ad.isEmpty ? null : ad;
     final p = x.anahtar.split('|');
-    final anahtar = [...p.take(4), yeni ?? ''].join('|');
+    final anahtar = [...p.take(4), yeni ?? '', p.length > 5 ? p[5] : _tekil()].join('|');
     _degis(() {
-      final var_ = s.satirlar.where((y) => !identical(y, x) && y.anahtar == anahtar).firstOrNull;
-      if (var_ != null) {
-        var_.adet = math.min(99, var_.adet + x.adet);
-        s.satirlar.remove(x);
-      } else {
-        final i = s.satirlar.indexOf(x);
-        if (i < 0) return;
-        s.satirlar[i] = _Satir(
-            anahtar: anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler, detay: x.detay, adet: x.adet, not: x.not, birim: x.birim, kisi: yeni);
-      }
+      // Satırlar birleşmez (her adet ayrı); yalnız sahibi değişir.
+      final i = s.satirlar.indexOf(x);
+      if (i < 0) return;
+      s.satirlar[i] = _Satir(
+          anahtar: anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler, detay: x.detay, adet: x.adet, not: x.not, birim: x.birim, kisi: yeni);
       _sec.remove(x.anahtar);
     });
   }
@@ -2141,11 +2223,23 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               const SizedBox(width: 8),
               // Düzenle adet düğmelerinin HEMEN altında (açıklama uzunluğundan bağımsız).
               Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  kare(x.adet == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded, x.adet == 1 ? 'Sil' : 'Azalt', () => tazele(() => _adet(x, -1))),
-                  SizedBox(width: 28, child: Text('${x.adet}', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Renk.yazi))),
-                  kare(Icons.add_rounded, 'Artır', () => tazele(() => _adet(x, 1))),
-                ]),
+                Tooltip(
+                  message: 'Ürünü çıkar (sebep sorulur)',
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      if (await _iptalEt(s, [x])) tazele(() {});
+                    },
+                    icon: Icon(Icons.delete_outline_rounded, size: 16, color: Renk.hata),
+                    label: Text('Sil', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Renk.hata)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      backgroundColor: Renk.hataZemin,
+                      side: BorderSide(color: Renk.hataKenar),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
                 if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -2360,12 +2454,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () async {
-                if (await onayla(context, 'Sepet boşaltılsın mı?', _odemeUyarisi(s), onay: 'Boşalt', tehlikeli: true)) {
-                  tazele(() {
-                    s.satirlar.clear();
-                    s.odenen.clear();
-                  });
-                }
+                if (s.alinan > 0 && !await onayla(context, 'Sepet boşaltılsın mı?', _odemeUyarisi(s), onay: 'Devam', tehlikeli: true)) return;
+                if (s.alinan > 0) tazele(s.odenen.clear);
+                if (await _iptalEt(s, [...s.satirlar], sepet: true)) tazele(() {});
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -3065,5 +3156,163 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
       const SizedBox(height: 10),
       Text('Gerçek siparişin fişi ve etiketleri için: Siparişler › fiş düğmesi.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
     ]);
+  }
+}
+
+/// TEZGÂH İPTAL PENCERESİ (2026-12-14, web .ipt birebir): çıkarılacak ürünler,
+/// hazır sebepler + "Diğer…" serbest yazı. Seçilen sebebi döner (null = vazgeç).
+class _IptalPenceresi extends StatefulWidget {
+  const _IptalPenceresi({required this.satirlar, required this.sebepler, required this.sepet});
+  final List<_Satir> satirlar;
+  final List<String> sebepler;
+  final bool sepet;
+
+  @override
+  State<_IptalPenceresi> createState() => _IptalPenceresiState();
+}
+
+class _IptalPenceresiState extends State<_IptalPenceresi> {
+  static const _diger = '__diger';
+  String _secili = '';
+  final _metin = TextEditingController();
+
+  @override
+  void dispose() {
+    _metin.dispose();
+    super.dispose();
+  }
+
+  String get _sebep => _secili == _diger ? _metin.text.trim() : _secili;
+
+  Widget _cip(String etiket, String deger, {IconData? ikon}) {
+    final on = _secili == deger;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _secili = deger),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: on ? Renk.hataZemin : Renk.yuzey,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: on ? Renk.hata : Renk.cizgi, width: 1.5),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (ikon != null) ...[Icon(ikon, size: 15, color: on ? Renk.hata : Renk.ikinci), const SizedBox(width: 6)],
+          if (on && ikon == null) ...[Icon(Icons.check_rounded, size: 16, color: Renk.hata), const SizedBox(width: 6)],
+          Text(etiket, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: on ? Renk.hata : Renk.yazi)),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.satirlar;
+    final tutar = l.fold(0, (t, x) => t + x.birim * x.adet);
+    final baslik = widget.sepet ? 'Sepeti iptal et' : 'Ürünü iptal et';
+    return Dialog(
+      backgroundColor: Renk.yuzey,
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: Renk.hataZemin, borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.delete_outline_rounded, color: Renk.hata, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(baslik, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                  const SizedBox(height: 2),
+                  Text('${l.length} ürün · ${para(tutar)} — sebep işletme yönetimi raporuna yazılır',
+                      style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                ]),
+              ),
+              IconButton(onPressed: () => Navigator.pop(context), icon: Icon(Icons.close_rounded, color: Renk.soluk)),
+            ]),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(border: Border.all(color: Renk.cizgi), borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                for (final (i, x) in l.take(6).indexed)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: Renk.cizgi))),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(x.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                          if (x.detay.isNotEmpty || (x.kisi ?? '').isNotEmpty)
+                            Text([if (x.detay.isNotEmpty) x.detay, if ((x.kisi ?? '').isNotEmpty) 'Kişi: ${x.kisi}'].join(' · '),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                        ]),
+                      ),
+                      Text(para(x.birim * x.adet), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                    ]),
+                  ),
+                if (l.length > 6)
+                  Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Text('+ ${l.length - 6} ürün daha', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            Text('İPTAL SEBEBİ', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: .5, color: Renk.soluk)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final n in widget.sebepler) _cip(n, n),
+              _cip('Diğer…', _diger, ikon: Icons.edit_outlined),
+            ]),
+            if (_secili == _diger) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: _metin,
+                autofocus: true,
+                maxLength: 160,
+                minLines: 1,
+                maxLines: 3,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(hintText: 'Sebebi yazın (ör. müşteri soğuk istedi)', border: OutlineInputBorder(), counterText: ''),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), side: BorderSide(color: Renk.cizgi, width: 1.5)),
+                    child: Text('Vazgeç', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: FilledButton.icon(
+                    onPressed: _sebep.length < 2 ? null : () => Navigator.pop(context, _sebep),
+                    style: FilledButton.styleFrom(backgroundColor: Renk.hata, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text(widget.sepet ? 'Hepsini iptal et' : 'İptal et', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
   }
 }
