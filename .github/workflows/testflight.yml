@@ -14,7 +14,7 @@ env:
   ASC_ISSUER: e0998d8d-1026-4fe2-b8bd-d2f5715dbef8
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

@@ -52,7 +52,7 @@ jobs:
             --title "Patron ${{ github.run_number }}" --notes "Android (imzalı) + iPhone (imzasız)" --prerelease || sleep 5
           gh release upload "$T" out/* --repo "$R" --clobber
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
