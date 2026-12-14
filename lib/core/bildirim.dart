@@ -29,6 +29,14 @@ class BildirimMerkezi {
     _zaman = null;
   }
 
+  /// İşletme değişince eski işletmenin bildirimleri kalmasın.
+  static void sifirla() {
+    durdur();
+    okunmamis.value = 0;
+    liste.value = const [];
+    _mesgul = false;
+  }
+
   static Future<void> yokla({bool ilk = false}) async {
     if (_mesgul) return;
     _mesgul = true;

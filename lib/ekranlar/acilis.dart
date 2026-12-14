@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,9 +6,11 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../core/api.dart';
 import '../core/durum.dart';
+import '../core/hesaplar.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
 import 'eslesme.dart';
+import 'isletme_sec.dart';
 import 'kabuk.dart';
 
 /// AÇILIŞ: marka koreografisi + oturum denetimi.
@@ -53,12 +56,27 @@ class _AcilisEkraniState extends State<AcilisEkrani> with TickerProviderStateMix
 
   Future<void> _basla() async {
     if (_hata != null) setState(() => _hata = null);
-    bool var_;
-    try {
-      var_ = await Uyg.oturumVarMi();
-    } on ApiHata catch (e) {
-      if (mounted) setState(() => _hata = e.mesaj);
-      return;
+    // ÇOKLU İŞLETME: 2+ işletme ekliyse kullanıcı seçer (ağ beklemeden).
+    final secim = Hesaplar.secimGerekli;
+    var var_ = false;
+    if (!secim) {
+      try {
+        var_ = await Uyg.oturumVarMi();
+      } on ApiHata catch (e) {
+        if (mounted) setState(() => _hata = e.mesaj);
+        return;
+      }
+      if (var_) {
+        // Eski sürümden gelen tek eşleme ilk işletme olarak kaydedilir (kopmaz).
+        if (Hesaplar.liste.isEmpty) {
+          await Hesaplar.eskiyiTasi();
+        } else {
+          unawaited(Hesaplar.bilgiTazele());
+        }
+      } else if (Hesaplar.liste.isNotEmpty) {
+        // Tek kayıtlı işletmenin oturumu düşmüş: kaydı temizle, eşlemeye dön.
+        await Hesaplar.dustu();
+      }
     }
     if (_giris.isAnimating) await _giris.forward().orCancel.catchError((_) {});
     if (!mounted) return;
@@ -67,7 +85,7 @@ class _AcilisEkraniState extends State<AcilisEkrani> with TickerProviderStateMix
     if (!mounted) return;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       transitionDuration: Duration(milliseconds: azalt ? 0 : 700),
-      pageBuilder: (_, _, _) => var_ ? const Kabuk() : const EslesmeEkrani(),
+      pageBuilder: (_, _, _) => secim ? const IsletmeSecEkrani() : var_ ? const Kabuk() : const EslesmeEkrani(),
       transitionsBuilder: (_, a, _, child) => ClipPath(clipper: _DaireAcilim(Curves.easeInOutCubic.transform(a.value)), child: child),
     ));
   }
@@ -405,15 +423,27 @@ class _DaireAcilim extends CustomClipper<Path> {
 }
 
 /// Oturum düştüğünde (401) her yerden eşleme ekranına dön.
+/// ÇOKLU İŞLETME: yalnız DÜŞEN işletme listeden çıkar; başka işletme ekliyse
+/// seçim ekranına dönülür (ötekilerin oturumu etkilenmez).
 void oturumDustu(ApiHata hata) {
   final nav = Uyg.navigator.currentState;
   if (nav == null || !Uyg.oturumlu) return;
   Uyg.oturumlu = false;
-  Uyg.api.cerezleriSil();
-  nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const EslesmeEkrani()), (_) => false);
-  bildir(
-    hata.eslesmeKaldirildi ? 'Eşleme kaldırıldı' : 'Oturum kapandı',
-    mesaj: hata.eslesmeKaldirildi ? 'İşletme sahibi bu telefonun eşlemesini kaldırdı. Yeniden eşlemek için yeni kodu kullanın.' : 'Telefonu yeniden eşleyin.',
-    tur: BildirimTur.uyari,
-  );
+  final ad = Hesaplar.aktif?.gorunenAd;
+  unawaited(() async {
+    final kalan = await Hesaplar.dustu();
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => !kalan ? const EslesmeEkrani() : Hesaplar.secimGerekli ? const IsletmeSecEkrani() : const Kabuk(),
+      ),
+      (_) => false,
+    );
+    bildir(
+      hata.eslesmeKaldirildi ? 'Eşleme kaldırıldı${ad == null ? '' : ' · $ad'}' : 'Oturum kapandı${ad == null ? '' : ' · $ad'}',
+      mesaj: hata.eslesmeKaldirildi
+          ? 'İşletme sahibi bu telefonun eşlemesini kaldırdı. Yeniden eşlemek için yeni kodu kullanın.'
+          : (kalan ? 'Bu işletmeyi yeniden eklemek için yeni eşleme kodu kullanın.' : 'Telefonu yeniden eşleyin.'),
+      tur: BildirimTur.uyari,
+    );
+  }());
 }

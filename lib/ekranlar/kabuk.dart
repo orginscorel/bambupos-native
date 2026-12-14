@@ -59,9 +59,14 @@ class _KabukState extends State<Kabuk>
     value: 1,
   );
 
+  /// İşletme değişince yeni kabuk eskisi kapanmadan açılır; eskisinin dispose'u
+  /// yeni kabuğun yoklamalarını durdurmasın diye yalnız etkin kabuk durdurur.
+  static _KabukState? _etkin;
+
   @override
   void initState() {
     super.initState();
+    _etkin = this;
     Uyg.oturumlu = true;
     Kabuk.sekme.value = 0;
     Kabuk.sekme.addListener(_sekmeDegisti);
@@ -93,6 +98,7 @@ class _KabukState extends State<Kabuk>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (!identical(_etkin, this)) return;
     if (s == AppLifecycleState.resumed) {
       Guncelleme.bak();
       BildirimMerkezi.yokla();
@@ -109,8 +115,11 @@ class _KabukState extends State<Kabuk>
     Kabuk.sekme.removeListener(_sekmeDegisti);
     _surumDongu?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    BildirimMerkezi.durdur();
-    Canli.durdur();
+    if (identical(_etkin, this)) {
+      _etkin = null;
+      BildirimMerkezi.durdur();
+      Canli.durdur();
+    }
     _gecis.dispose();
     super.dispose();
   }

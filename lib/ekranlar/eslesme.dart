@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app/hareket.dart';
 import '../core/api.dart';
 import '../core/durum.dart';
+import '../core/hesaplar.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
 import 'kabuk.dart';
@@ -32,7 +33,7 @@ class EslesmeEkrani extends StatefulWidget {
   State<EslesmeEkrani> createState() => _EslesmeEkraniState();
 }
 
-enum _Asama { yukleniyor, bekliyor, eslendi, hata, bekleme }
+enum _Asama { yukleniyor, bekliyor, eslendi, hata, bekleme, zatenEkli }
 
 class _EslesmeEkraniState extends State<EslesmeEkrani> {
   _Asama _asama = _Asama.yukleniyor;
@@ -42,6 +43,9 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
   String _ad = '';
   String? _hata;
   String? _tanimlananAd;
+
+  /// Kod, telefonda zaten ekli bir işletmeye tanımlandı (tamamla çağrılmaz).
+  Hesap? _zatenEkli;
   int _kalan = 0;
   Timer? _yokla;
   Timer? _say;
@@ -160,6 +164,25 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
         await Uyg.tercih.remove('eslesme_kod');
         await _yeniKod();
       } else if (d == 'tanimlandi') {
+        // ÇOKLU İŞLETME: bu işletme telefonda zaten ekliyse (kişi fark etmez)
+        // tamamla ÇAĞRILMAZ → yeni oturum açılmaz, mevcut giriş bozulmaz.
+        final ekli = Hesaplar.ekliIsletme((r['isletme_id'] as num?)?.toInt());
+        if (ekli != null) {
+          _yokla?.cancel();
+          _say?.cancel();
+          final p = Uyg.tercih;
+          await p.remove('eslesme_kod');
+          await p.remove('eslesme_gizli');
+          await p.remove('eslesme_bitis');
+          HapticFeedback.heavyImpact();
+          if (mounted) {
+            setState(() {
+              _zatenEkli = ekli;
+              _asama = _Asama.zatenEkli;
+            });
+          }
+          return;
+        }
         if (mounted) setState(() => _tanimlananAd = r['ad']?.toString());
         await _tamamla();
       }
@@ -188,6 +211,14 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
       await p.remove('eslesme_kod');
       await p.remove('eslesme_gizli');
       await p.remove('eslesme_bitis');
+      final mevcut = await Hesaplar.tamamlandi(kisi: _ad);
+      if (mevcut != null) {
+        // Yedek güvenlik: işletme zaten ekliydi → mevcut girişle açılır.
+        if (!mounted) return;
+        bildir('Bu işletme zaten ekli', mesaj: '${mevcut.gorunenAd} mevcut girişiyle açıldı.', tur: BildirimTur.uyari);
+        kabugaGec(context);
+        return;
+      }
       HapticFeedback.heavyImpact();
       if (!mounted) return;
       setState(() => _asama = _Asama.eslendi);
@@ -237,6 +268,14 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
                                 Text('BamBumPOS', style: gosterim(18, renk: Colors.white)),
                                 Text('PATRON', style: TextStyle(color: Marka.gok.withValues(alpha: .85), letterSpacing: 3, fontSize: 11, fontWeight: FontWeight.w700)),
                               ]),
+                              if (Hesaplar.ekleniyor) ...[
+                                const Spacer(),
+                                TextButton.icon(
+                                  onPressed: _vazgec,
+                                  icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                                  label: const Text('Vazgeç', style: TextStyle(color: Colors.white70)),
+                                ),
+                              ],
                             ]),
                           ),
                           const SizedBox(height: 28),
@@ -271,6 +310,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
                           if (_asama == _Asama.bekliyor) Belirme(sira: 4, child: _Bekleniyor(ad: _tanimlananAd)),
                           if (_asama == _Asama.bekleme) _beklemeKutusu(),
                           if (_asama == _Asama.hata) _hataKutusu(),
+                          if (_asama == _Asama.zatenEkli) _zatenEkliKutusu(),
                           const SizedBox(height: 18),
                           Belirme(sira: 5, child: _not()),
                           const SizedBox(height: 8),
@@ -344,6 +384,60 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
           Expanded(
             child: Text('Çok fazla deneme yapıldı. $_kalan sn sonra otomatik olarak yeniden denenecek.',
                 style: const TextStyle(color: Color(0xFFFEF3C7), fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      );
+
+  /// Yeni işletme eklemekten vazgeç: önceki işletme mevcut oturumuyla açılır.
+  Future<void> _vazgec() async {
+    _yokla?.cancel();
+    _say?.cancel();
+    final p = Uyg.tercih;
+    await p.remove('eslesme_kod');
+    await p.remove('eslesme_gizli');
+    await p.remove('eslesme_bitis');
+    await Hesaplar.vazgec();
+    if (!mounted) return;
+    kabugaGec(context);
+  }
+
+  Future<void> _ekliyeGec() async {
+    final h = _zatenEkli;
+    if (h == null) return;
+    await Hesaplar.gec(h.id);
+    if (!mounted) return;
+    kabugaGec(context);
+  }
+
+  Widget _zatenEkliKutusu() => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Marka.gok.withValues(alpha: .16), borderRadius: Marka.yaricap, border: Border.all(color: Marka.gok.withValues(alpha: .4))),
+        child: Column(children: [
+          const Icon(Icons.info_rounded, color: Colors.white, size: 30),
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text('Bu işletme zaten ekli', textAlign: TextAlign.center, style: gosterim(19, renk: Colors.white)),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${_zatenEkli?.gorunenAd ?? 'Bu işletme'} bu telefonda zaten kayıtlı. Yeni giriş yapılmadı; mevcut giriş olduğu gibi duruyor.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 13.5, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _ekliyeGec,
+            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Marka.gece2),
+            icon: const Icon(Icons.storefront_rounded),
+            label: Text('${_zatenEkli?.gorunenAd ?? 'İşletmeyi'} aç'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() => _zatenEkli = null);
+              _yeniKod();
+            },
+            child: Text('Başka işletme için yeni kod al', style: TextStyle(color: Colors.white.withValues(alpha: .75))),
           ),
         ]),
       );
@@ -605,8 +699,10 @@ class _ParolaGirisEkraniState extends State<ParolaGirisEkrani> {
         rethrow;
       }
       if (r is Map && r['user'] is Map) await Uyg.adKaydet((r['user'] as Map)['name']?.toString() ?? '');
+      final mevcut = await Hesaplar.tamamlandi();
       HapticFeedback.mediumImpact();
       if (!mounted) return;
+      if (mevcut != null) bildir('Bu işletme zaten ekli', mesaj: '${mevcut.gorunenAd} mevcut girişiyle açıldı.', tur: BildirimTur.uyari);
       kabugaGec(context);
     } on ApiHata catch (e) {
       if (mounted) setState(() => _hata = e.kod == 422 ? 'Demo anahtarı geçersiz.' : e.mesaj);

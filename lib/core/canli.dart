@@ -76,7 +76,7 @@ class Canli {
     _zaman = null;
   }
 
-  @visibleForTesting
+  /// İşletme değişince / testlerde bellekteki canlı veriler sıfırlanır.
   static void sifirla() {
     durdur();
     ozet.value = null;

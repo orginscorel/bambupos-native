@@ -18,6 +18,9 @@ import 'gorevler.dart';
 import 'mesai.dart';
 import 'vardiya.dart';
 import 'kabuk.dart';
+import 'isletme_sec.dart';
+import '../core/hesaplar.dart';
+import '../core/demo_veri.dart' show demoKipi;
 
 /// DAHA FAZLA: borca yazılanlar, bildirimler, hesap, görünüm, sürüm.
 /// ÇIKIŞ YOK: patron telefonu cihazdır; eşlemeyi yalnız işletme sahibi
@@ -87,7 +90,8 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
                   Text(ad.isEmpty ? 'Patron hesabı' : ad, style: gosterim(19, renk: Colors.white)),
                   ValueListenableBuilder(
                     valueListenable: Canli.meta,
-                    builder: (_, _, _) => Text(Canli.subeAdi.isEmpty ? 'Bu telefon patron uygulaması olarak eşli' : '${Canli.subeAdi} · patron telefonu',
+                    builder: (_, _, _) => Text(
+                        [Hesaplar.aktif?.isletme ?? '', Canli.subeAdi].where((e) => e.trim().isNotEmpty).toSet().join(' · ').ifEmpty('Bu telefon patron uygulaması olarak eşli'),
                         style: TextStyle(color: Colors.white.withValues(alpha: .75), fontSize: 12.5)),
                   ),
                 ]),
@@ -97,6 +101,21 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
           ),
         ),
         const SizedBox(height: 16),
+        // ÇOKLU İŞLETME (2026-12-14): kayıtlı işletmeler arasında geçiş / yeni ekleme.
+        if (!demoKipi) Belirme(
+          sira: 0,
+          child: SatirGrubu([
+            Satir(
+              baslik: Hesaplar.liste.length > 1 ? 'İşletme değiştir' : 'İşletme ekle',
+              alt: Hesaplar.liste.length > 1
+                  ? '${Hesaplar.liste.length} işletme ekli · şu an ${Hesaplar.aktif?.gorunenAd ?? ''}'
+                  : 'Başka bir işletmeyi bu telefona eşleyin',
+              ikon: Icons.swap_horiz_rounded,
+              onTap: () => git(context, const IsletmeSecEkrani(geri: true)),
+            ),
+          ]),
+        ),
+        if (!demoKipi) const SizedBox(height: 16),
         Belirme(
           sira: 0,
           child: SatirGrubu([
@@ -204,7 +223,7 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
               Expanded(
                 child: Text(
                   'Bu telefonda çıkış yapılmaz. Eşlemeyi yalnız işletme sahibi panelde İşletme Yönetimi › Cihazlar bölümünden kaldırabilir; '
-                  'kaldırıldığında uygulama eşleme ekranına döner.',
+                  'kaldırıldığında yalnız o işletme listeden çıkar, eklenmiş öteki işletmeler etkilenmez.',
                   style: TextStyle(color: r.soluk, fontSize: 12.5, height: 1.45),
                 ),
               ),
@@ -217,4 +236,8 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
       ],
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String yedek) => isEmpty ? yedek : this;
 }

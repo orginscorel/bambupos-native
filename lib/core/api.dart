@@ -56,7 +56,14 @@ class Api {
   /// yanıtı diskte tutulur; ekranlar açılırken önce bunu ÇİZER, sunucu yanıtı
   /// gelince günceller (boş ekran/bekleme yok). Eşleme kaldırılınca silinir.
   static SharedPreferences? depo;
-  static const _onEk = 'onb:';
+  /// Önbellek ön eki (ÇOKLU İŞLETME, 2026-12-14): her işletme hesabının kendi
+  /// önbelleği olur. İlk (eski) hesap 'onb:' kullanır → mevcut önbellek korunur.
+  static String _onEk = 'onb:';
+
+  static void hesapOnEki(String hesapId) {
+    _onEk = hesapId == 'h0' ? 'onb:' : 'onb:$hesapId:';
+    _bellek.clear();
+  }
   static const _azamiBoyut = 400000; // ~400 KB üstü yanıt saklanmaz
   static final _bellek = <String, dynamic>{};
 
@@ -103,19 +110,29 @@ class Api {
     _bellek.clear();
     final d = depo;
     if (d == null) return;
-    for (final k in d.getKeys().where((k) => k.startsWith(_onEk)).toList()) {
+    await onbellekSilOnEk(_onEk);
+  }
+
+  /// Bir hesabın önbelleğini siler (yollar '/' ile başlar → ön ekler karışmaz).
+  static Future<void> onbellekSilOnEk(String onEk) async {
+    final d = depo;
+    if (d == null) return;
+    final silinen = d.getKeys().where((k) => k.startsWith('$onEk/')).toList();
+    for (final k in silinen) {
       await d.remove(k);
     }
-    await d.remove('onb_sira');
+    final sira = (d.getStringList('onb_sira') ?? <String>[])..removeWhere(silinen.contains);
+    await d.setStringList('onb_sira', sira);
   }
 
   /// 401 gelince (oturum düştü / eşleme kaldırıldı) uygulama eşleme ekranına döner.
   void Function(ApiHata hata)? oturumDustu;
 
-  static Future<Api> kur({String tabanUrl = varsayilanTaban, required String kullaniciAjani}) async {
+  /// [cerezDizini]: işletme hesabının çerez klasörü (ilk hesap 'cerezler' — eski yer).
+  static Future<Api> kur({String tabanUrl = varsayilanTaban, required String kullaniciAjani, String cerezDizini = 'cerezler'}) async {
     final dizin = await getApplicationSupportDirectory();
     final jar = PersistCookieJar(
-      storage: FileStorage('${dizin.path}${Platform.pathSeparator}cerezler${Platform.pathSeparator}'),
+      storage: FileStorage('${dizin.path}${Platform.pathSeparator}$cerezDizini${Platform.pathSeparator}'),
     );
     return _kur(tabanUrl, kullaniciAjani, jar);
   }
