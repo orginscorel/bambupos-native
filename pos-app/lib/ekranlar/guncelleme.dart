@@ -25,10 +25,12 @@ import 'ortak.dart';
 ///   • Windows / macOS: kurulum dosyası iner ve açılır (üzerine kurulur).
 ///   • iOS: indirme sayfası açılır.
 ///
-/// MAĞAZA KURULUMU (App Store / TestFlight / Mac App Store): şerit HİÇ çıkmaz,
-/// surum.json'a bakılmaz. Güncellemeyi mağaza verir (Apple kuralı 2.4.5 / 2.5.2:
-/// mağaza dışı güncelleme ve indirme yönlendirmesi yasak). Siteden kurulumlar
-/// (Android, Windows, Ad Hoc iPhone, DMG'den Mac) eskisi gibi.
+/// MAĞAZA KURULUMU (App Store / Mac App Store): surum.json'a bakılmaz, mağaza
+/// dışı indirme YOK (Apple 2.4.5 / 2.5.2). Bunun yerine /indir/pos/magaza.json
+/// (sunucu, App Store Connect'te SATIŞTAKİ sürüm) okunur; yüklüden yenisi
+/// satıştaysa "App Store'da yeni sürüm var" şeridi çıkar, Güncelle mağaza
+/// sayfasını açar (2026-12-14: kullanıcılar mağaza güncellemesini fark etmiyordu).
+/// TestFlight kurulumunda şerit çıkmaz (TestFlight kendisi bildirir).
 class GuncellemeSeridi extends StatefulWidget {
   const GuncellemeSeridi({super.key});
 
@@ -91,8 +93,46 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     return false;
   }
 
+  /// TestFlight kurulumu (iOS: sandboxReceipt; macOS: TestFlight makbuzu yok → ayırt edilemez, sorun değil).
+  static final bool testFlight = _testFlightMi();
+
+  static bool _testFlightMi() {
+    try {
+      if (!Platform.isIOS) return false;
+      final exe = File(Platform.resolvedExecutable);
+      return File('${exe.parent.path}/StoreKit/sandboxReceipt').existsSync();
+    } catch (_) {}
+    return false;
+  }
+
+  bool _magaza = false;
+
+  Future<void> _magazaBak() async {
+    if (testFlight) return;
+    try {
+      final r = await context.api.get('/indir/pos/magaza.json', sorgu: {'t': DateTime.now().millisecondsSinceEpoch ~/ 60000});
+      if (r is! Map) return;
+      final p = Platform.isIOS ? 'ios' : 'macos';
+      final yeni = r[p]?.toString() ?? '';
+      final adres = r['${p}_adres']?.toString() ?? '';
+      if (!mounted || yeni.isEmpty || adres.isEmpty) return;
+      if (dahaYeni(yeni, context.durum.surum)) {
+        setState(() {
+          _magaza = true;
+          _bulunan = (surum: yeni, adres: adres, notlar: null);
+        });
+      }
+    } on ApiHata {
+      // Dosyaya ulaşılamazsa sessiz geç.
+    }
+  }
+
   Future<void> _bak() async {
-    if (magazaKurulumu) return;
+    if (_sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) return;
+    if (magazaKurulumu) {
+      _sonBakis = DateTime.now();
+      return _magazaBak();
+    }
     if (_sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) return;
     _sonBakis = DateTime.now();
     try {
@@ -122,6 +162,11 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
 
   Future<void> _guncelle() async {
     final b = _bulunan!;
+    if (_magaza) {
+      // Mağaza sayfası (iOS: App Store, macOS: Mac App Store); indirme yok.
+      await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+      return;
+    }
     if (Platform.isAndroid) return _android(b.adres, b.surum);
     if (Platform.isWindows || Platform.isMacOS) return _masaustu(b.adres);
     await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
@@ -286,7 +331,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     final b = _bulunan;
-    if (b == null || _gizli || magazaKurulumu) return const SizedBox.shrink();
+    if (b == null || _gizli || (magazaKurulumu && !_magaza)) return const SizedBox.shrink();
     return Material(
       color: Renk.markaAcik,
       child: Container(
@@ -298,7 +343,10 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                _mesaj ?? 'Yeni sürüm hazır: ${b.surum}${b.notlar != null ? ' — ${b.notlar}' : ''}',
+                _mesaj ??
+                    (_magaza
+                        ? '${Platform.isIOS ? 'App Store' : 'Mac App Store'}\'da yeni sürüm var: ${b.surum} — güncellemek için dokunun'
+                        : 'Yeni sürüm hazır: ${b.surum}${b.notlar != null ? ' — ${b.notlar}' : ''}'),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
