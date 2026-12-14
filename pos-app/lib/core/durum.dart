@@ -16,6 +16,8 @@ import 'online_merkezi.dart';
 import 'api.dart';
 import 'kalici_dosya.dart';
 import 'modeller.dart';
+import 'musteri_ekrani.dart';
+import 'uygulama_simgesi.dart';
 import 'senkron_merkezi.dart';
 
 enum Asama { acilis, baglantiYok, aktivasyon, pin, calisma }
@@ -250,6 +252,9 @@ class UygulamaDurumu extends ChangeNotifier {
     _sonOturumHam = ham;
     if (!ayni) oturum = Oturum(veri);
     sonHata = null;
+    if (!ayni) _musteriEkraniTazele();
+    // Özel gün simgesi (Yönetim › Uygulama simgesi); aynıysa hiçbir şey yapmaz.
+    UygulamaSimgesi.iste(veri['uygulama_simgesi'] as String?);
     if (ajan == null) {
       ajan = YazdirmaAjani(api, surum);
       ajan!.baslat();
@@ -269,6 +274,21 @@ class UygulamaDurumu extends ChangeNotifier {
     final yeni = oturum!.operatorVar ? Asama.calisma : Asama.pin;
     if (ayni && yeni == asama) return;
     _gec(yeni);
+  }
+
+  /// Müşteri ekranı (ikinci ekran) yönetimdeki ayarı oturum yenilenince alır;
+  /// reklam + ürün görselleri ekran açıkken kendi ucundan tazelenir.
+  void _musteriEkraniTazele() {
+    final o = oturum;
+    if (o == null) return;
+    final me = MusteriEkrani.ornek;
+    me.ekKaynagi ??= () async {
+      final v = await api.get('/api/v1/uygulama/musteri-ekrani');
+      return v is Map ? v.cast<String, dynamic>() : null;
+    };
+    if (!me.acik.value) return;
+    final logo = o.isletmeLogo;
+    me.marka(o.isletme, logo == null ? null : (logo.startsWith('http') ? logo : api.taban.resolve(logo).toString()), o.musteriEkrani);
   }
 
   Future<void> _oturumHatasi(ApiHata e, {bool ilk = false}) async {

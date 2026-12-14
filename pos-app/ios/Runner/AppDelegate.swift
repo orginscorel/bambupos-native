@@ -16,6 +16,9 @@ import UIKit
     if let r = engineBridge.pluginRegistry.registrar(forPlugin: "BbSes") {
       BbSes.bagla(r.messenger())
     }
+    if let r = engineBridge.pluginRegistry.registrar(forPlugin: "BbSimge") {
+      BbSimge.bagla(r.messenger())
+    }
   }
 }
 
@@ -40,6 +43,38 @@ final class BbSes {
         oyuncu = o
       }
       sonuc(nil)
+    }
+  }
+}
+
+/// ÖZEL GÜN SİMGESİ (2026-12-14) — lib/core/uygulama_simgesi.dart.
+/// Alternatif simgeler Assets.xcassets/Simge-<tema>.appiconset (derleme ayarı
+/// ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES). iOS değişimi kullanıcıya kısa
+/// bir sistem uyarısıyla bildirir; bu Apple kuralıdır, kapatılamaz.
+final class BbSimge {
+  static let temalar: Set<String> = ["yilbasi", "bayram", "milli"]
+
+  static func bagla(_ messenger: FlutterBinaryMessenger) {
+    let kanal = FlutterMethodChannel(name: "bambumpos/simge", binaryMessenger: messenger)
+    kanal.setMethodCallHandler { cagri, sonuc in
+      let app = UIApplication.shared
+      switch cagri.method {
+      case "mevcut":
+        let ad = app.alternateIconName ?? ""
+        sonuc(ad.hasPrefix("Simge-") ? String(ad.dropFirst(6)) : "varsayilan")
+      case "uygula":
+        let tema = (cagri.arguments as? String) ?? "varsayilan"
+        guard app.supportsAlternateIcons else { sonuc(false); return }
+        let hedef: String? = temalar.contains(tema) ? "Simge-\(tema)" : nil
+        if app.alternateIconName == hedef { sonuc(true); return }
+        // Uygulama öndeyken çağrılmalı (arka planda iOS reddeder).
+        guard app.applicationState == .active else { sonuc(false); return }
+        app.setAlternateIconName(hedef) { hata in
+          DispatchQueue.main.async { sonuc(hata == nil) }
+        }
+      default:
+        sonuc(FlutterMethodNotImplemented)
+      }
     }
   }
 }

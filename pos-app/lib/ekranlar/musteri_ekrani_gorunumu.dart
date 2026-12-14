@@ -4,11 +4,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/bicim.dart';
+import 'reklam_video.dart';
 import 'urun_gorseli.dart';
 
 /// Windows: `--port=N` ile ana sürecin yerel WebSocket'ine bağlanır.
@@ -44,11 +46,25 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
   Timer? _yeniden;
   Timer? _tesekkur;
   DateTime _sonBag = DateTime.now();
+
+  /* Reklam + ürün görselleri (2026-12-14): ana ekran 'ek' paketiyle gönderir
+     (yalnız değişince); sepet boşken gecikmeden sonra sırayla döner. */
+  Map<String, dynamic> _ek = const {};
+  Timer? _reklamBekle;
+  Timer? _gorselSure;
+  bool _reklamda = false;
+  int _reklamI = 0;
+  int _reklamTur = 0;
   static const _kanal = MethodChannel('presentation_displays_plugin_engine');
 
   @override
   void initState() {
     super.initState();
+    final ek = widget.ilkVeri?['ek'];
+    if (ek is Map) {
+      _ek = ek.cast<String, dynamic>();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reklamDenetle());
+    }
     if (widget.port != null) {
       _baglan();
     } else {
@@ -63,6 +79,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
   void dispose() {
     _yeniden?.cancel();
     _tesekkur?.cancel();
+    _reklamBekle?.cancel();
+    _gorselSure?.cancel();
     _soket?.close();
     super.dispose();
   }
@@ -91,18 +109,123 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
       if (m['kapat'] == true && widget.port != null) exit(0);
       _sonBag = DateTime.now();
       if (!mounted) return;
-      setState(() => _d = m.cast<String, dynamic>());
+      setState(() {
+        _d = m.cast<String, dynamic>();
+        final ek = m['ek'];
+        if (ek is Map) _ek = ek.cast<String, dynamic>();
+      });
       _tesekkur?.cancel();
       if (m['durum'] == 'odendi') {
         final sn = _i(_ayar['tesekkur_sn']);
         _tesekkur = Timer(Duration(seconds: sn == 0 ? 6 : sn.clamp(3, 30)), () {
           if (mounted) setState(() => _d = {..._d, 'durum': 'bos'});
+          _reklamDenetle();
         });
       }
+      _reklamDenetle();
     } catch (_) {}
   }
 
   static int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+
+  Map get _reklam => (_ek['reklam'] as Map?) ?? const {};
+
+  /// Bugün yayında olan reklamlar (ekran günlerce açık kalır → tarih burada da süzülür).
+  List<Map> get _medya {
+    if (_reklam['acik'] != true || _ayar['reklam'] == false) return const [];
+    final bugun = DateTime.now().toIso8601String().substring(0, 10);
+    return [
+      for (final x in (_reklam['medya'] as List? ?? const []).whereType<Map>())
+        if ('${x['url'] ?? ''}'.isNotEmpty &&
+            (x['baslangic'] == null || '${x['baslangic']}'.compareTo(bugun) <= 0) &&
+            (x['bitis'] == null || '${x['bitis']}'.compareTo(bugun) >= 0))
+          x,
+    ];
+  }
+
+  bool get _bosta {
+    final kalemler = (_d['kalemler'] as List? ?? const []);
+    final durum = '${_d['durum'] ?? 'bos'}';
+    return durum == 'bos' || (durum == 'siparis' && kalemler.isEmpty);
+  }
+
+  /// Sepet boşaldı → gecikmeden sonra reklam; sipariş gelince hemen durur.
+  void _reklamDenetle() {
+    if (!mounted) return;
+    if (!_bosta || _medya.isEmpty) {
+      _reklamBekle?.cancel();
+      _reklamBekle = null;
+      _gorselSure?.cancel();
+      if (_reklamda) setState(() => _reklamda = false);
+      return;
+    }
+    if (_reklamda || _reklamBekle != null) return;
+    final sn = _i(_reklam['gecikme_sn']).clamp(0, 600);
+    _reklamBekle = Timer(Duration(seconds: sn), () {
+      _reklamBekle = null;
+      if (!mounted || !_bosta || _medya.isEmpty) return;
+      setState(() {
+        _reklamda = true;
+        _reklamI = 0;
+        _reklamTur++;
+      });
+      _ogeBaslat();
+    });
+  }
+
+  void _ogeBaslat() {
+    _gorselSure?.cancel();
+    final l = _medya;
+    if (l.isEmpty) return _reklamDenetle();
+    final o = l[_reklamI % l.length];
+    if (o['tur'] != 'video') {
+      final ms = _i(o['sure_ms']);
+      _gorselSure = Timer(Duration(milliseconds: ms <= 0 ? 8000 : ms.clamp(2000, 120000)), _sonraki);
+    }
+  }
+
+  void _sonraki() {
+    if (!mounted || !_reklamda) return;
+    final l = _medya;
+    if (l.isEmpty || !_bosta) return _reklamDenetle();
+    setState(() {
+      _reklamI = (_reklamI + 1) % l.length;
+      _reklamTur++;
+    });
+    _ogeBaslat();
+  }
+
+  Widget _reklamOgesi() {
+    final l = _medya;
+    final o = l[_reklamI % l.length];
+    final url = '${o['url']}';
+    final poster = o['poster'] as String?;
+    final arka = poster ?? (o['tur'] == 'video' ? null : url);
+    final icerik = o['tur'] == 'video'
+        ? ReklamVideo(key: ValueKey('rv-$_reklamTur'), url: url, poster: poster, ses: _reklam['ses'] == true, bitti: _sonraki)
+        : Image.network(url, key: ValueKey('rg-$_reklamTur'), fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.expand());
+    return Stack(fit: StackFit.expand, children: [
+      const ColoredBox(color: Colors.black),
+      // Bulanık zemin (web gibi): görsel/kapak ekranı doldurur, asıl içerik contain.
+      if (arka != null)
+        Opacity(
+          opacity: .35,
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+            child: Image.network(arka, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.expand()),
+          ),
+        ),
+      AnimatedSwitcher(duration: const Duration(milliseconds: 600), child: KeyedSubtree(key: ValueKey(_reklamTur), child: icerik)),
+    ]);
+  }
+
+  /// Ürün görseli (yönetimde ürüne yüklenen) — ad eşlemesiyle.
+  String? _urunGorseli(String ad) {
+    final g = _ek['gorseller'];
+    if (g is! Map) return null;
+    final v = g[ad.trim().toLowerCase()];
+    return v is String && v.isNotEmpty ? v : null;
+  }
 
   /// İşletme yönetimi › Cihaz ayarları › Müşteri ekranı (ana ekran paketle gönderir).
   Map get _ayar => (_d['ayar'] as Map?) ?? const {};
@@ -145,6 +268,31 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
     final siparis = durum == 'siparis' && kalemler.isNotEmpty;
     final baslik = _d['baslik'] as String?;
     final marka = '${_d['marka'] ?? 'BamBumPOS'}';
+
+    if (_reklamda && _medya.isNotEmpty && _bosta) {
+      final serit = _reklam['yerlesim'] == 'serit';
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: DefaultTextStyle(
+          style: const TextStyle(fontFamily: 'Poppins', color: Colors.white),
+          child: !serit
+              ? _reklamOgesi()
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: _reklamOgesi()),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                    color: const Color(0xFF0B1020),
+                    child: Row(children: [
+                      _logo(44, 12, 22),
+                      const SizedBox(width: 14),
+                      Expanded(child: Text(marka, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+                      Text(_yazi('karsilama', 'Hoş geldiniz'), style: const TextStyle(fontSize: 20, color: Color(0xB3FFFFFF))),
+                    ]),
+                  ),
+                ]),
+        ),
+      );
+    }
 
     final govde = durum == 'odendi'
         ? _tesekkurEkrani()
@@ -244,6 +392,14 @@ class _MusteriEkraniState extends State<_MusteriEkrani> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x12FFFFFF)))),
             child: Row(children: [
+              if (_urunGorseli('${k['ad'] ?? ''}') case final g?)
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(width: 64, height: 64, child: UrunGorseli(g, yedek: const SizedBox.shrink())),
+                  ),
+                ),
               SizedBox(width: 72, child: Text('$adet×', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFFA78BFA)))),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

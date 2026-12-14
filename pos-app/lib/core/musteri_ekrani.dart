@@ -68,10 +68,51 @@ class MusteriEkrani {
   bool get destekli => _windows || _android;
 
   /// Marka (işletme adı + logo adresi) — ekranın başlığı ve bekleme ekranı.
+  /// Oturum her yenilendiğinde (≤40 sn) de çağrılır: İşletme yönetimi › Müşteri
+  /// ekranı ayarı değişince açık ekran YENİDEN AÇILMADAN güncellenir.
   void marka(String ad, String? logo, [Map<String, dynamic> ayar = const {}]) {
+    final once = jsonEncode([_marka, _logo, _ayar]);
     _marka = ad.isEmpty ? 'BamBumPOS' : ad;
     _ayar = ayar;
+    _logoHam = logo;
     _logo = ayar['logo'] == false ? null : logo;
+    if (once != jsonEncode([_marka, _logo, _ayar])) _gonder();
+  }
+
+  String? _logoHam;
+
+  /* ── Reklam + ürün görselleri (2026-12-14) ──
+     Ekran açıkken /api/v1/uygulama/musteri-ekrani'den 5 dk'da bir tazelenir
+     (yönetimde eklenen/kaldırılan reklam, yayın tarihleri, ayar). Büyük olduğu
+     için her sepet değişiminde değil, yalnız değişince ekrana gider. */
+  Future<Map<String, dynamic>?> Function()? ekKaynagi;
+  Map<String, dynamic> _ek = const {};
+  String _ekHam = '';
+  Timer? _ekZamanlayici;
+
+  Future<void> ekTazele() async {
+    final f = ekKaynagi;
+    if (f == null || !acik.value) return;
+    try {
+      final v = await f();
+      if (v == null) return;
+      final ayar = (v['ayar'] as Map?)?.cast<String, dynamic>();
+      if (ayar != null) marka('${v['isletme'] ?? _marka}', (v['logo'] as String?) ?? _logoHam, ayar);
+      final ek = {'reklam': v['reklam'], 'gorseller': v['gorseller'] ?? const {}};
+      final ham = jsonEncode(ek);
+      if (ham == _ekHam) return;
+      _ekHam = ham;
+      _ek = ek;
+      _gonder(ekli: true);
+    } catch (e) {
+      debugPrint('müşteri ekranı verisi alınamadı: $e');
+    }
+  }
+
+  void _ekBaslat() {
+    _ekZamanlayici?.cancel();
+    unawaited(ekTazele());
+    _ekZamanlayici = Timer.periodic(const Duration(minutes: 5), (_) => ekTazele());
   }
 
   /// İşletme yönetiminde "Çift ekranlı cihazda otomatik aç" kapatıldı mı.
@@ -109,6 +150,8 @@ class MusteriEkrani {
 
   Future<void> kapat() async {
     acik.value = false;
+    _ekZamanlayici?.cancel();
+    _ekZamanlayici = null;
     try {
       for (final s in _soketler.toList()) {
         s.add(jsonEncode({'kapat': true}));
@@ -155,11 +198,12 @@ class MusteriEkrani {
     _gonder();
   }
 
-  String _paket() => jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'ts': DateTime.now().millisecondsSinceEpoch});
+  String _paket({bool ekli = false}) =>
+      jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
 
-  void _gonder() {
+  void _gonder({bool ekli = false}) {
     if (!acik.value) return;
-    final p = _paket();
+    final p = _paket(ekli: ekli);
     for (final s in _soketler.toList()) {
       try {
         s.add(p);
@@ -182,11 +226,12 @@ class MusteriEkrani {
       }
       final s = await WebSocketTransformer.upgrade(r);
       _soketler.add(s);
-      s.add(_paket());
+      s.add(_paket(ekli: true));
       s.listen((_) {}, onDone: () => _soketler.remove(s), onError: (_) => _soketler.remove(s));
     });
     _surec = await Process.start(Platform.resolvedExecutable, ['--musteri-ekrani', '--port=${_sunucu!.port}'], mode: ProcessStartMode.detached);
     acik.value = true;
+    _ekBaslat();
   }
 
   /// user32 GetSystemMetrics(SM_CMONITORS = 80): bağlı monitör sayısı (Windows 2000+).
@@ -208,7 +253,8 @@ class MusteriEkrani {
     acik.value = true;
     // İkinci motor kanalını kurana dek ilk paket kaybolabilir: kısa aralıklarla tekrar gönder.
     for (final ms in const [400, 1200, 2500]) {
-      Timer(Duration(milliseconds: ms), _gonder);
+      Timer(Duration(milliseconds: ms), () => _gonder(ekli: true));
     }
+    _ekBaslat();
   }
 }

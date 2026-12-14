@@ -10,6 +10,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import 'cerceve.dart' show kabukTumuAc;
+import 'ekran_klavyesi.dart';
 import 'urun_gorseli.dart';
 import 'tezgah_pencereleri.dart';
 import 'tezgah_secim.dart';
@@ -52,6 +53,7 @@ class _Satir {
     required this.adet,
     required this.not,
     required this.birim,
+    this.kisi,
   });
 
   factory _Satir.jsondan(Map<String, dynamic> j) => _Satir(
@@ -65,6 +67,7 @@ class _Satir {
         adet: (j['adet'] as num?)?.toInt() ?? 1,
         not: '${j['not'] ?? ''}',
         birim: (j['birim'] as num?)?.toInt() ?? 0,
+        kisi: (j['kisi'] as String?)?.trim().isNotEmpty == true ? '${j['kisi']}'.trim() : null,
       );
 
   final String anahtar;
@@ -77,6 +80,8 @@ class _Satir {
   int adet;
   final String not;
   final int birim;
+  /// Ürün bazında kişi adı (web Satir.kisi, 2026-12-13): bardağa/etikete ve TV anonsuna gider.
+  String? kisi;
 
   Map<String, dynamic> json() => {
         'anahtar': anahtar,
@@ -89,6 +94,7 @@ class _Satir {
         'adet': adet,
         'not': not,
         'birim': birim,
+        'kisi': kisi,
       };
 }
 
@@ -130,7 +136,7 @@ class _Sepet {
   Map<String, dynamic> govde() => {
         'kalemler': [
           for (final x in satirlar)
-            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not},
+            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not, 'kisi': x.kisi},
         ],
         'nerede': nerede,
         'indirim': indirim == null ? null : {for (final e in indirim!.entries) if (e.key != 'ad') e.key: e.value},
@@ -366,7 +372,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       final n = _secim[x.anahtar] ?? 0;
       if (n == 0) continue;
       y.satirlar.add(_Satir(
-          anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim));
+          anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim, kisi: x.kisi));
       secT += b * n;
     }
     final ind = s.indirim == null ? null : Map<String, dynamic>.of(s.indirim!);
@@ -659,11 +665,20 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _sakla();
   }
 
-  void _yeniSepet() => _degis(() {
+  /// En çok 3 sepet (web SEPET_MAX, 2026-12-13); 4. bölmede Siparişler durur.
+  static const _sepetMax = 3;
+
+  void _yeniSepet() {
+    if (_sepetler.length >= _sepetMax) {
+      context.bildir2('Sepet sınırı', 'En çok $_sepetMax sepet açılabilir — önce birini tamamlayın ya da kapatın.', hata: true);
+      return;
+    }
+    _degis(() {
         final id = _sepetler.map((s) => s.id).fold(0, math.max) + 1;
         _sepetler.add(_Sepet(id));
         _aktifId = id;
       });
+  }
 
   Future<void> _sepetiKapat(_Sepet s, {bool sor = true}) async {
     if (sor && s.satirlar.isNotEmpty && !await onayla(context, '${_etiket(s)} silinsin mi?', 'Sepetteki ürünler silinir. ${_odemeUyarisi(s)}'.trim(), onay: 'Sil', tehlikeli: true)) return;
@@ -728,11 +743,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
   }
 
-  void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim}) {
+  void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim, String? kisi}) {
     _bip(true);
     final v = u.varyantlar.where((x) => x.id == varyantId).firstOrNull;
     final sirali = [...ids]..sort();
-    final anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not].join('|');
+    final anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not, kisi ?? ''].join('|'); // 5. parça = kişi (web)
     final sec = [for (final g in u.gruplar) ...g.secenekler.where((s) => ids.contains(s.id) && !s.varsayilan).map((s) => s.ad)];
     _degis(() {
       final s = _aktif;
@@ -751,6 +766,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           adet: adet,
           not: not,
           birim: birim ?? _birim(u, v?.id, ids),
+          kisi: kisi,
         ));
       }
       _sonEklenen = anahtar;
@@ -849,7 +865,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     );
     if (s == null || !mounted) return;
     if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
-    _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat);
+    _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: duzenle?.kisi);
   }
 
   void _adet(_Satir x, int d) {
@@ -1142,8 +1158,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   /* ── üst çubuk (web .tz-ust) ── */
 
   Widget _ustCubuk(double w, bool dar) {
-    final hazir = _siparisler.where((s) => s['durum'] == 'hazir').length;
-    final bekleyen = _siparisler.where((s) => s['durum'] != 'teslim').length;
     final yazili = w >= 1280; // web: .yz etiketleri 1280px altında gizli
     final menu = _ub(ikon: Icons.dashboard_outlined, ipucu: 'Menü — diğer ekranlar', bas: kabukTumuAc);
     final dugmeler = <Widget>[
@@ -1157,15 +1171,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             ]),
           ),
         ),
-      _ub(
-        ikon: Icons.assignment_outlined,
-        ipucu: 'Hazırlanan siparişler',
-        etiket: yazili ? 'Siparişler' : null,
-        koyu: true,
-        vurgu: hazir > 0,
-        rozet: bekleyen,
-        bas: _siparislerCekmecesi,
-      ),
+      // Siparişler düğmesi sepet sekmelerinin 4. bölmesine taşındı (web 2026-12-13).
+      // Telefonda (≤760px) sepet alt çekmecede kaldığı için üst çubukta da durur.
+      if (dar)
+        _ub(
+          ikon: Icons.assignment_outlined,
+          ipucu: 'Hazırlanan siparişler',
+          koyu: true,
+          vurgu: _siparisler.any((x) => x['durum'] == 'hazir'),
+          rozet: _siparisler.where((x) => x['durum'] != 'teslim').length,
+          bas: _siparislerCekmecesi,
+        ),
       if (_stokAcik)
         _ub(
           ikon: Icons.inventory_2_outlined,
@@ -1730,7 +1746,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       return ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
         child: Container(
-          width: 88,
           decoration: BoxDecoration(
             color: on ? Renk.yuzey : Renk.ic,
             border: Border(top: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: on ? 3 : 1), left: BorderSide(color: Renk.cizgi), right: BorderSide(color: Renk.cizgi)),
@@ -1775,15 +1790,36 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (final s in _sepetler) Padding(padding: const EdgeInsets.only(right: 4), child: sekme(s)),
-          Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 4),
+    // Web .tz-sekmeler (2026-12-13): 4 eşit sütun — en çok 3 sepet (+ yeni), 4. sütun Siparişler.
+    final hazir = _siparisler.where((x) => x['durum'] == 'hazir').length;
+    final acik = _siparisler.where((x) => x['durum'] != 'teslim').length;
+    final siparisler = Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: hazir > 0 ? Renk.marka : Renk.yazi,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: const ValueKey('sepet-siparisler'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: _siparislerCekmecesi,
+          child: SizedBox(
+            height: 40,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('Siparişler', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+              Text(hazir > 0 ? '$hazir hazır' : (acik > 0 ? '$acik açık' : 'tümü'),
+                  maxLines: 1, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: .8))),
+            ]),
+          ),
+        ),
+      ),
+    );
+    final hucreler = <Widget>[
+      for (final s in _sepetler) sekme(s),
+      if (_sepetler.length < _sepetMax)
+        Align(
+          alignment: Alignment.bottomLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 4),
             child: Tooltip(
               message: 'Yeni sipariş (sıradaki müşteri)',
               child: CustomPaint(
@@ -1803,9 +1839,142 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               ),
             ),
           ),
-        ]),
+        ),
+    ];
+    while (hucreler.length < 3) {
+      hucreler.add(const SizedBox.shrink());
+    }
+    hucreler.add(siparisler);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (var i = 0; i < hucreler.length; i++)
+          Expanded(child: Padding(padding: EdgeInsets.only(right: i < hucreler.length - 1 ? 4 : 0), child: hucreler[i])),
+      ]),
+    );
+  }
+
+  /* ───────── ürün bazında kişi adı (web 2026-12-13) ───────── */
+
+  /// Sepetteki önerilecek isimler: müşteri adı + satırlarda kullanılan isimler (tekil).
+  List<String> get _kisiListesi {
+    final l = <String>[];
+    for (final a in [_aktif.musteri, ..._aktif.satirlar.map((x) => x.kisi ?? '')]) {
+      final t = a.trim();
+      if (t.isNotEmpty && !l.any((y) => _kucuk(y) == _kucuk(t))) l.add(t);
+    }
+    return l;
+  }
+
+  static String _kucuk(String t) => t.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+
+  /// Satırın altındaki "İsim" düğmesi — dokun → isim yaz (bardağa/etikete yazılır).
+  Widget _kisiCipi(_Satir x, void Function(VoidCallback) tazele) {
+    final var_ = (x.kisi ?? '').isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Tooltip(
+        message: var_ ? 'Bu ürün ${x.kisi} için — değiştir' : 'Bu ürüne isim yaz (bardağa yazılır)',
+        child: Material(
+          color: var_ ? Renk.markaAcik : Renk.ic,
+          shape: StadiumBorder(side: BorderSide(color: var_ ? Renk.markaKenar : Renk.cizgi)),
+          child: InkWell(
+            key: ValueKey('kisi-${x.anahtar}'),
+            customBorder: const StadiumBorder(),
+            onTap: () => _kisiAc(x, tazele),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.person_outline_rounded, size: 13, color: var_ ? Renk.marka : Renk.soluk),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(var_ ? x.kisi! : 'İsim',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: var_ ? Renk.marka : Renk.soluk)),
+                ),
+              ]),
+            ),
+          ),
+        ),
       ),
     );
+  }
+
+  Future<void> _kisiAc(_Satir x, void Function(VoidCallback) tazele) async {
+    if (_aktif.odenenAdet(x.anahtar) > 0) {
+      context.bildir2('Değiştirilemez', 'Ödemesi alınmış ürünün sahibi değiştirilemez.', hata: true);
+      return;
+    }
+    final oneriler = _kisiListesi;
+    final d = TextEditingController(text: x.kisi ?? '');
+    final sonuc = await showDialog<String>(
+      context: context,
+      builder: (c) {
+        void bitir([String? v]) => Navigator.of(c).pop((v ?? d.text).trim());
+        return AlertDialog(
+          title: const Text('Bu ürün kimin?'),
+          content: SizedBox(
+            width: 380,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${x.ad}${x.detay.isNotEmpty ? ' · ${x.detay}' : ''}', style: TextStyle(fontSize: 13, color: Renk.soluk)),
+              const SizedBox(height: 10),
+              KlavyeliAlan(
+                key: const ValueKey('kisi-alan'),
+                controller: d,
+                autofocus: true,
+                maxLength: 40,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => bitir(),
+                decoration: const InputDecoration(hintText: 'ör. Can', counterText: '', prefixIcon: Icon(Icons.person_outline_rounded)),
+              ),
+              if (oneriler.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final o in oneriler)
+                    ActionChip(label: Text(o), onPressed: () => bitir(o)),
+                ]),
+              ],
+            ]),
+          ),
+          actions: [
+            if ((x.kisi ?? '').isNotEmpty) TextButton(onPressed: () => bitir(''), child: const Text('İsmi kaldır')),
+            TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Vazgeç')),
+            FilledButton(onPressed: bitir, child: const Text('Tamam')),
+          ],
+        );
+      },
+    );
+    EkranKlavyesi.kapat();
+    if (sonuc == null || !mounted) return;
+    var t = sonuc.length > 40 ? sonuc.substring(0, 40) : sonuc;
+    final var_ = _kisiListesi.where((y) => _kucuk(y) == _kucuk(t)).firstOrNull;
+    if (var_ != null) t = var_;
+    tazele(() => _satirKisi(x, t));
+  }
+
+  /// Satırın sahibini değiştirir; aynı ürün aynı kişide zaten varsa birleşir (web satirKisi).
+  void _satirKisi(_Satir x, String ad) {
+    final s = _aktif;
+    if (s.odenenAdet(x.anahtar) > 0) return;
+    final yeni = ad.isEmpty ? null : ad;
+    final p = x.anahtar.split('|');
+    final anahtar = [...p.take(4), yeni ?? ''].join('|');
+    _degis(() {
+      final var_ = s.satirlar.where((y) => !identical(y, x) && y.anahtar == anahtar).firstOrNull;
+      if (var_ != null) {
+        var_.adet = math.min(99, var_.adet + x.adet);
+        s.satirlar.remove(x);
+      } else {
+        final i = s.satirlar.indexOf(x);
+        if (i < 0) return;
+        s.satirlar[i] = _Satir(
+            anahtar: anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler, detay: x.detay, adet: x.adet, not: x.not, birim: x.birim, kisi: yeni);
+      }
+      _sec.remove(x.anahtar);
+    });
   }
 
   /// Web .tz-musteri: müşteri adı (kişi simgeli) + Al-götür / Burada bölmeli düğme.
@@ -1961,6 +2130,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                         Text(x.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi)),
                         if (x.detay.isNotEmpty) Text(x.detay, style: TextStyle(fontSize: 12, height: 1.35, color: Renk.soluk)),
                         if (x.not.isNotEmpty) Text('“${x.not}”', style: TextStyle(fontSize: 12, height: 1.35, fontStyle: FontStyle.italic, color: Renk.soluk)),
+                        _kisiCipi(x, tazele),
                       ]),
                     ),
                   ]),
@@ -2479,7 +2649,7 @@ class _SiparisListesiState extends State<_SiparisListesi> {
         const SizedBox(height: 6),
         for (final k in kalemler)
           Text(
-            '${k['adet']}× ${k['ad']}${(k['detay'] ?? '').toString().isNotEmpty ? ' · ${k['detay']}' : ''}${(k['not'] ?? '').toString().isNotEmpty ? ' “${k['not']}”' : ''}',
+            '${k['adet']}× ${k['ad']}${(k['kisi'] ?? '').toString().isNotEmpty ? ' — ${k['kisi']}' : ''}${(k['detay'] ?? '').toString().isNotEmpty ? ' · ${k['detay']}' : ''}${(k['not'] ?? '').toString().isNotEmpty ? ' “${k['not']}”' : ''}',
             style: TextStyle(fontSize: 13.5, color: Renk.yazi),
           ),
         if ((s['not'] ?? '').toString().isNotEmpty) Text('“${s['not']}”', style: TextStyle(fontSize: 12.5, color: Renk.uyari)),

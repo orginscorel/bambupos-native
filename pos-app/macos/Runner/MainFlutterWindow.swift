@@ -11,6 +11,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     BbSes.bagla(flutterViewController.engine.binaryMessenger)
+    BbSimge.bagla(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -35,6 +36,31 @@ final class BbSes {
         oyuncu = o
       }
       sonuc(nil)
+    }
+  }
+}
+
+/// ÖZEL GÜN SİMGESİ (2026-12-14) — lib/core/uygulama_simgesi.dart.
+/// macOS'ta Dock simgesi çalışma anında değişir (uygulama açıkken); nil = paket simgesi.
+final class BbSimge {
+  static var mevcut = "varsayilan"
+
+  static func bagla(_ messenger: FlutterBinaryMessenger) {
+    let kanal = FlutterMethodChannel(name: "bambumpos/simge", binaryMessenger: messenger)
+    kanal.setMethodCallHandler { cagri, sonuc in
+      switch cagri.method {
+      case "mevcut":
+        sonuc(mevcut)
+      case "uygula":
+        let tema = (cagri.arguments as? String) ?? "varsayilan"
+        let resim = tema == "varsayilan" ? nil : NSImage(named: "Simge-\(tema)")
+        if tema != "varsayilan" && resim == nil { sonuc(false); return }
+        NSApplication.shared.applicationIconImage = resim
+        mevcut = tema
+        sonuc(true)
+      default:
+        sonuc(FlutterMethodNotImplemented)
+      }
     }
   }
 }
