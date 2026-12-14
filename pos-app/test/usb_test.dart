@@ -225,7 +225,9 @@ void main() {
       final s = String.fromCharCodes(usbTestEtiketi('Bardak Etiketi Şişli', zaman: DateTime(2026, 12, 14, 9, 5)));
       expect(s, startsWith('SIZE 50 mm,30 mm\r\n'));
       expect(s, contains('"Bardak Etiketi Sisli"'));
-      expect(s, contains('14.12.2026 09:05'));
+      expect(s, contains('"SELF #1"'));
+      expect(s, contains('"Latte"'));
+      expect(s, contains('1/1  09:05'));
       expect(s.trimRight(), endsWith('PRINT 1,1'));
     });
   });

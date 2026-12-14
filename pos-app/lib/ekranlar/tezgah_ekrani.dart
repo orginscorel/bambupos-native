@@ -1016,7 +1016,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   // Yazıcılar (web yazici.liste): fiş yazıcısı yoksa üst çubukta turuncu nokta + sepette uyarı.
   bool _yaziciYuklendi = false;
   List<Map<String, dynamic>> _yazicilar = const [];
-  bool get _fisUyari => _yaziciYuklendi && !_yazicilar.any((y) => y['fis'] == true);
+  /// Fiş yazıcısı da etiket yazıcısı da yoksa uyar (yalnız etiket basan self kafe uyarı görmez).
+  bool get _fisUyari =>
+      _yaziciYuklendi && !_yazicilar.any((y) => y['fis'] == true || ((y['etiket'] as num?) ?? 0) > 0);
 
   Future<void> _yaziciYukle() async {
     try {
@@ -2855,7 +2857,9 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
   String _isletme = '';
   int? _etiketId;
   int _mod = 2;
+  int? _fisId;
   bool _kaydediliyor = false;
+  bool _deneniyor = false;
 
   @override
   void initState() {
@@ -2875,6 +2879,7 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
         final e = _l.where((y) => ((y['etiket'] as num?) ?? 0) > 0).firstOrNull;
         _etiketId = (e?['id'] as num?)?.toInt();
         _mod = ((e?['etiket'] as num?) ?? 2).toInt() == 1 ? 1 : 2;
+        _fisId = (_l.where((y) => y['fis'] == true).firstOrNull?['id'] as num?)?.toInt();
         _yukleniyor = false;
       });
     } on ApiHata catch (e) {
@@ -2888,12 +2893,34 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
     setState(() => _kaydediliyor = true);
     try {
       await widget.api.post('/api/v1/tezgah/etiket-ayar', {'printer_id': _etiketId, 'mod': _mod});
+      // Fiş yazıcısı (2026-12-14): yalnız değiştiyse; eski sunucuda uç yoksa sessiz geç.
+      final eskiFis = (_l.where((y) => y['fis'] == true).firstOrNull?['id'] as num?)?.toInt();
+      if (eskiFis != _fisId) {
+        try {
+          await widget.api.post('/api/v1/tezgah/fis-ayar', {'printer_id': _fisId});
+        } on ApiHata catch (e) {
+          if (mounted) context.bildir2('Fiş ayarı kaydedilemedi', e.mesaj, hata: true);
+        }
+      }
       if (mounted) context.bildir2(_etiketId != null ? 'Etiket yazıcısı kaydedildi.' : 'Etiket basımı kapatıldı.', '');
       await _yukle();
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Kaydedilemedi', e.mesaj, hata: true);
     } finally {
       if (mounted) setState(() => _kaydediliyor = false);
+    }
+  }
+
+  /// Örnek sipariş etiketi (SELF #1 · Örnek Müşteri · Latte …) seçili yazıcıya.
+  Future<void> _etiketDene() async {
+    setState(() => _deneniyor = true);
+    try {
+      final r = await widget.api.post('/api/v1/tezgah/etiket-dene', {'printer_id': _etiketId});
+      if (mounted) context.bildir2('Deneme etiketi gönderildi', '${(r is Map ? r['yazici'] : null) ?? ''}');
+    } on ApiHata catch (e) {
+      if (mounted) context.bildir2('Deneme etiketi basılamadı', e.mesaj, hata: true);
+    } finally {
+      if (mounted) setState(() => _deneniyor = false);
     }
   }
 
@@ -2950,13 +2977,21 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
     final et = _l.where((y) => ((y['etiket'] as num?) ?? 0) > 0).firstOrNull;
     final ornek = ornekKagitlar(_isletme, widget.siradaki);
     return ListView(padding: const EdgeInsets.all(14), children: [
-      _durum(Icons.receipt_long_outlined, 'Fiş', fis != null ? '${fis['ad']} · ödeme alınınca otomatik basılır' : 'Otomatik fiş yazıcısı yok — ödeme alınınca fiş çıkmaz.', fis != null),
+      _durum(
+          Icons.receipt_long_outlined,
+          'Fiş',
+          fis != null
+              ? '${fis['ad']} · ödeme alınınca otomatik basılır'
+              : et != null
+                  ? 'Fiş basılmıyor — ödeme alınınca yalnız bardak etiketi çıkar.'
+                  : 'Otomatik fiş yazıcısı yok — ödeme alınınca fiş çıkmaz.',
+          fis != null || et != null),
       _durum(Icons.local_cafe_outlined, 'Barista fişi', haz != null ? '${haz['ad']} · sipariş alınınca otomatik basılır' : 'Hazırlık yazıcısı yok — siparişler barista ekranında görünür, kâğıt çıkmaz.', haz != null),
       _durum(
         Icons.local_offer_outlined,
         'Bardak etiketi',
         et != null
-            ? '${et['ad']}${((et['etiket'] as num?) ?? 0).toInt() == 2 ? ' · sipariş alınınca otomatik' : ' · elle (Siparişler › yazıcı düğmesi)'}'
+            ? '${et['ad']}${((et['etiket'] as num?) ?? 0).toInt() == 2 ? ' · ödeme alınınca otomatik basılır' : ' · elle (Siparişler › yazıcı düğmesi)'}'
             : 'Etiket yazıcısı seçilmedi — elle basımda kasa yazıcısı kullanılır.',
         et != null,
       ),
@@ -2973,8 +3008,8 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
         Wrap(spacing: 6, runSpacing: 6, children: [
           _yaziciKarti('Kapalı', null, _etiketId == null, _yetki ? () => setState(() => _etiketId = null) : null),
           for (final y in _l)
-            _yaziciKarti('${y['ad']}', '${y['istasyon'] ?? ''} · ${y['genislik'] ?? 80} mm', _etiketId == (y['id'] as num).toInt(),
-                _yetki ? () => setState(() => _etiketId = (y['id'] as num).toInt()) : null),
+            _yaziciKarti('${y['ad']}', y['etiket_yazicisi'] == true ? 'Etiket yazıcısı · ${y['olcu'] ?? ''}' : '${y['istasyon'] ?? ''} · ${y['genislik'] ?? 80} mm',
+                _etiketId == (y['id'] as num).toInt(), _yetki ? () => setState(() => _etiketId = (y['id'] as num).toInt()) : null),
         ]),
         if (_etiketId != null) ...[
           const SizedBox(height: 8),
@@ -2982,7 +3017,23 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
             SecimHapi(etiket: 'Otomatik bas', secili: _mod == 2, bas: _yetki ? () => setState(() => _mod = 2) : () {}),
             SecimHapi(etiket: 'Yalnız elle', secili: _mod == 1, bas: _yetki ? () => setState(() => _mod = 1) : () {}),
           ]),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _deneniyor ? null : _etiketDene,
+              icon: const Icon(Icons.local_offer_outlined, size: 18),
+              label: Text(_deneniyor ? 'Gönderiliyor…' : 'Deneme etiketi bas'),
+            ),
+          ),
         ],
+        _baslik('Fiş yazıcısı (ödeme alınınca)'),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          _yaziciKarti('Fiş basma', 'yalnız etiket', _fisId == null, _yetki ? () => setState(() => _fisId = null) : null),
+          for (final y in _l.where((y) => y['etiket_yazicisi'] != true))
+            _yaziciKarti('${y['ad']}', '${y['istasyon'] ?? ''} · ${y['genislik'] ?? 80} mm', _fisId == (y['id'] as num).toInt(),
+                _yetki ? () => setState(() => _fisId = (y['id'] as num).toInt()) : null),
+        ]),
         const SizedBox(height: 10),
         if (_yetki)
           Align(

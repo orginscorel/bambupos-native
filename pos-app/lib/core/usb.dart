@@ -272,7 +272,7 @@ Uint8List usbTestFisi(String ad, {DateTime? zaman}) {
   return b.toBytes();
 }
 
-/// Etiket (TSPL) yazıcısı deneme etiketi — XP-470B / XP-365B, TSC, Gprinter (2026-12-14).
+/// Etiket (TSPL) yazıcısı deneme etiketi: örnek sipariş (bardak) etiketi — XP-470B / XP-365B, TSC, Gprinter (2026-12-14).
 /// 50×30 mm; yazıcının kendi etiket boyu farklıysa da sol üstte okunur basılır.
 Uint8List usbTestEtiketi(String ad, {DateTime? zaman, int enMm = 50, int boyMm = 30}) {
   final t = zaman ?? DateTime.now();
@@ -283,17 +283,23 @@ Uint8List usbTestEtiketi(String ad, {DateTime? zaman, int enMm = 50, int boyMm =
     return d.length > 28 ? d.substring(0, 28) : d;
   }
 
+  // Örnek SİPARİŞ etiketi (bardak etiketiyle aynı düzen): no, müşteri, ürün, seçenek, istek, adet/saat.
+  final w = enMm * 8;
   final komut = [
     'SIZE $enMm mm,$boyMm mm',
     'GAP 2 mm,0 mm',
     'DIRECTION 1,0',
     'REFERENCE 0,0',
     'CLS',
-    'TEXT 16,16,"3",0,1,1,"BamBumPOS"',
-    'TEXT 16,60,"2",0,1,1,"Etiket yazici testi"',
-    'TEXT 16,96,"1",0,1,1,"${ascii(ad)}"',
-    'TEXT 16,124,"1",0,1,1,"${iki(t.day)}.${iki(t.month)}.${t.year} ${iki(t.hour)}:${iki(t.minute)}"',
-    'BAR 16,160,${enMm * 8 - 32},3',
+    'BOX 12,8,${w - 12},52,2',
+    'TEXT ${w ~/ 2 - 72},16,"3",0,1,1,"SELF #1"',
+    'TEXT 16,60,"2",0,1,1,"Ornek Musteri"',
+    'BAR 12,88,${w - 24},2',
+    'TEXT 16,96,"3",0,1,1,"Latte"',
+    'TEXT 16,128,"1",0,1,1,"Buyuk - Yulaf sutu"',
+    'TEXT 16,148,"2",0,1,1,"ISTEK: Az sekerli"',
+    'TEXT 16,${boyMm * 8 - 64},"1",0,1,1,"1/1  ${iki(t.hour)}:${iki(t.minute)}"',
+    'TEXT 16,${boyMm * 8 - 40},"1",0,1,1,"${ascii(ad)}"',
     'PRINT 1,1',
   ];
   return Uint8List.fromList('${komut.join('\r\n')}\r\n'.codeUnits);
