@@ -53,6 +53,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/simge/logo.png
+    - assets/simge/tema/
     - assets/kok-sertifikalar.pem
   fonts:
     - family: Poppins
