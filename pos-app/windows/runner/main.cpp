@@ -66,6 +66,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  window.SetBaslangictaBuyut(!musteri_ekrani);
   if (musteri_ekrani) {
     MusteriEkraniYerlestir(window.GetHandle());
   }
