@@ -56,6 +56,8 @@ class MusteriEkrani {
   HttpServer? _sunucu;
   final _soketler = <WebSocket>{};
   Process? _surec;
+  bool _bagliOldu = false;
+  DateTime? _acilis;
 
   // Android
   static const _kanal = MethodChannel('bambumpos/musteri_ekrani');
@@ -65,7 +67,11 @@ class MusteriEkrani {
   bool get _android => !kIsWeb && Platform.isAndroid;
 
   /// Bu platformda müşteri ekranı kurulabilir mi (düğme yalnız burada görünür).
-  bool get destekli => _windows || _android;
+  bool get destekli => sahteDestekli ?? (_windows || _android);
+
+  /// Testler: platformu destekli say.
+  @visibleForTesting
+  bool? sahteDestekli;
 
   /// Marka (işletme adı + logo adresi) — ekranın başlığı ve bekleme ekranı.
   /// Oturum her yenilendiğinde (≤40 sn) de çağrılır: İşletme yönetimi › Müşteri
@@ -74,12 +80,16 @@ class MusteriEkrani {
     final once = jsonEncode([_marka, _logo, _ayar]);
     _marka = ad.isEmpty ? 'BamBumPOS' : ad;
     _ayar = ayar;
+    _ayarGeldi = true;
     _logoHam = logo;
     _logo = ayar['logo'] == false ? null : logo;
     if (once != jsonEncode([_marka, _logo, _ayar])) _gonder();
   }
 
   String? _logoHam;
+
+  /// İşletme ayarı (otomatik aç kapalı mı?) oturumdan geldi mi — gelmeden kendiliğinden açılmaz.
+  bool _ayarGeldi = false;
 
   /* ── Reklam + ürün görselleri (2026-12-14) ──
      Ekran açıkken /api/v1/uygulama/musteri-ekrani'den 5 dk'da bir tazelenir
@@ -129,14 +139,134 @@ class MusteriEkrani {
 
   /// İkinci ekran varsa ve tercih kapalı değilse açar (tezgah/kasa açılışında).
   Future<void> otomatikAc(String? tercih) async {
-    // Cihazda elle açılmışsa ('1') işletme ayarı kapalı olsa da açılır; elle kapatılmışsa ('0') açılmaz.
-    if (!destekli || acik.value || tercih == '0' || (_otomatikKapali && tercih != '1')) return;
+    if (!otomatikIzinli(tercih)) return;
     if (await ikinciEkranVar()) await ac();
+  }
+
+  /// OTOMATİK AÇMA POLİTİKASI (2026-12-15):
+  ///  • Cihazda elle açıldıysa ('1') işletme ayarı kapalı olsa da açılır.
+  ///  • Cihazda elle kapatıldıysa ('0') ikinci ekran olsa da açılmaz (düğmeyle açılınca geri gelir).
+  ///  • Tercih yoksa İşletme yönetimi › Müşteri ekranı › "otomatik aç" ayarı geçerlidir (varsayılan açık).
+  bool otomatikIzinli(String? tercih) =>
+      destekli && tercih != '0' && (tercih == '1' || (_ayarGeldi && !_otomatikKapali));
+
+  /* ── İKİNCİ EKRAN İZLEME (2026-12-15) ──
+     Eskiden ikinci ekran yalnız kasa/tezgâh ekranı açılırken BİR KEZ sorulurdu:
+     müşteri monitörü bilgisayardan geç açılırsa / uykudan geç uyanırsa / kablo
+     sonradan takılırsa ekran hiç açılmıyordu. Artık birkaç saniyede bir bakılır:
+       • ikinci ekran belirince (politika izin veriyorsa) açılır;
+       • ikinci ekran kaybolunca kapanır — Windows tam ekran pencereyi birincil
+         monitöre taşıyıp kasayı örtmesin; ekran geri gelince yeniden açılır;
+       • müşteri ekranı süreci kendiliğinden kapanır/çökerse yeniden açılır
+         (dakikada en çok 3 deneme, kasa asla etkilenmez). */
+  Timer? _izleyici;
+  String? Function()? _tercihOku;
+  bool _yoklaniyor = false;
+  /// Açık ekran ikinci monitörde mi (elle, tek monitörde açılan deneme penceresi kapatılmaz).
+  bool _ikinciEkranda = false;
+  final _denemeler = <DateTime>[];
+  static const izlemeAraligi = Duration(seconds: 4);
+
+  /// Tezgâh / hızlı satış açılınca çağrılır; tekrar çağrılması zararsızdır.
+  void izle(String? Function() tercihOku) {
+    _tercihOku = tercihOku;
+    if (!destekli) return;
+    _izleyici ??= Timer.periodic(izlemeAraligi, (_) => yokla());
+    unawaited(yokla());
+  }
+
+  void izlemeyiBirak() {
+    _izleyici?.cancel();
+    _izleyici = null;
+  }
+
+  /// Testler: platform yerine sahte ekran sayısı / açma işlemi.
+  @visibleForTesting
+  Future<bool> Function()? sahteEkranVar;
+  @visibleForTesting
+  Future<bool> Function()? sahteAc;
+  @visibleForTesting
+  Future<bool> Function()? sahteAcikMi;
+  @visibleForTesting
+  void testSifirla() {
+    izlemeyiBirak();
+    acik.value = false;
+    _ikinciEkranda = false;
+    _denemeler.clear();
+    _ayar = const {};
+    _ayarGeldi = false;
+    sahteEkranVar = sahteAc = sahteAcikMi = null;
+    sahteDestekli = null;
+  }
+
+  Future<bool> _ekranVar() => sahteEkranVar != null ? sahteEkranVar!() : ikinciEkranVar();
+
+  /// Bir izleme adımı (zamanlayıcı çağırır; testler doğrudan çağırabilir).
+  Future<void> yokla() async {
+    if (_yoklaniyor || !destekli) return;
+    _yoklaniyor = true;
+    try {
+      final ekran = await _ekranVar();
+      if (acik.value) {
+        if (!await _halaAcik()) {
+          // Süreç/sunum kendiliğinden kapandı: yerel durumu temizle, aşağıda yeniden açılır.
+          await _sessizKapat();
+        } else {
+          if (!ekran && _ikinciEkranda) await _sessizKapat();
+          return;
+        }
+      }
+      if (!ekran || !otomatikIzinli(_tercihOku?.call())) return;
+      final simdi = DateTime.now();
+      _denemeler.removeWhere((t) => simdi.difference(t) > const Duration(minutes: 1));
+      if (_denemeler.length >= 3) return;
+      _denemeler.add(simdi);
+      if (sahteAc != null) {
+        if (await sahteAc!()) acik.value = true;
+      } else {
+        await ac();
+      }
+      if (acik.value) _ikinciEkranda = true;
+    } catch (e) {
+      debugPrint('müşteri ekranı izleme: $e');
+    } finally {
+      _yoklaniyor = false;
+    }
+  }
+
+  /// Açık sanılan ekran gerçekten açık mı?
+  Future<bool> _halaAcik() async {
+    if (sahteAcikMi != null) return sahteAcikMi!();
+    if (_windows) {
+      if (_surec == null) return false;
+      // Bağlandıktan sonra tüm bağlantılar koptuysa ya da 45 sn içinde hiç bağlanmadıysa (yavaş Win7 açılışı) süreç yok sayılır.
+      if (_bagliOldu) return _soketler.isNotEmpty;
+      return DateTime.now().difference(_acilis ?? DateTime.now()) < const Duration(seconds: 45);
+    }
+    if (_android) {
+      try {
+        return (await _kanal.invokeMethod<bool>('acikMi')) ?? true;
+      } on MissingPluginException {
+        return true; // eski yerel köprü
+      }
+    }
+    return true;
+  }
+
+  /// İzleyicinin kapatması: cihaz tercihine ('0') DOKUNMAZ, ekran geri gelince yeniden açılır.
+  Future<void> _sessizKapat() async {
+    if (sahteAc != null) {
+      acik.value = false;
+    } else {
+      await kapat();
+    }
+    _ikinciEkranda = false;
   }
 
   Future<void> ac() async {
     if (!destekli || acik.value) return;
     try {
+      _ikinciEkranda = await ikinciEkranVar();
       if (_windows) {
         await _windowsAc();
       } else if (_android) {
@@ -150,21 +280,30 @@ class MusteriEkrani {
 
   Future<void> kapat() async {
     acik.value = false;
+    _ikinciEkranda = false;
     _ekZamanlayici?.cancel();
     _ekZamanlayici = null;
-    try {
-      for (final s in _soketler.toList()) {
+    // Her adım ayrı korunur: kopmuş bir soket sürecin/sunucunun kapanmasını engellemesin.
+    for (final s in _soketler.toList()) {
+      try {
         s.add(jsonEncode({'kapat': true}));
-        await s.close();
-      }
-      _soketler.clear();
+        await s.close().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
+    _soketler.clear();
+    try {
       _surec?.kill();
-      _surec = null;
-      await _sunucu?.close(force: true);
-      _sunucu = null;
-      if (_androidAcik) await _kanal.invokeMethod('kapat');
-      _androidAcik = false;
     } catch (_) {}
+    _surec = null;
+    _bagliOldu = false;
+    try {
+      await _sunucu?.close(force: true);
+    } catch (_) {}
+    _sunucu = null;
+    try {
+      if (_androidAcik) await _kanal.invokeMethod('kapat');
+    } catch (_) {}
+    _androidAcik = false;
   }
 
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
@@ -226,11 +365,17 @@ class MusteriEkrani {
       }
       final s = await WebSocketTransformer.upgrade(r);
       _soketler.add(s);
+      _bagliOldu = true;
       s.add(_paket(ekli: true));
       s.listen((_) {}, onDone: () => _soketler.remove(s), onError: (_) => _soketler.remove(s));
     });
-    _surec = await Process.start(Platform.resolvedExecutable, ['--musteri-ekrani', '--port=${_sunucu!.port}'], mode: ProcessStartMode.detached);
+    final surec = await Process.start(Platform.resolvedExecutable, ['--musteri-ekrani', '--port=${_sunucu!.port}'], mode: ProcessStartMode.detached);
+    _surec = surec;
+    _bagliOldu = false;
+    _acilis = DateTime.now();
     acik.value = true;
+    // Müşteri ekranı süreci yalnız bağlantısı koptuğunda "kapandı" sayılır (ayrık süreçte
+    // exitCode gelmez): ilk bağlantıdan sonra tüm soketler kapanırsa izleyici yeniden açar.
     _ekBaslat();
   }
 

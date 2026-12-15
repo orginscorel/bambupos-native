@@ -286,7 +286,7 @@ class UygulamaDurumu extends ChangeNotifier {
       final v = await api.get('/api/v1/uygulama/musteri-ekrani');
       return v is Map ? v.cast<String, dynamic>() : null;
     };
-    if (!me.acik.value) return;
+    // Kapalıyken de işlenir: ikinci ekran izleyicisi işletmenin "otomatik aç" ayarını buradan öğrenir.
     final logo = o.isletmeLogo;
     me.marka(o.isletme, logo == null ? null : (logo.startsWith('http') ? logo : api.taban.resolve(logo).toString()), o.musteriEkrani);
   }
@@ -363,6 +363,9 @@ class UygulamaDurumu extends ChangeNotifier {
   }
 
   void _aktivasyonaGec() {
+    // Cihaz eşlemesi düştü: müşteri ekranı izlenmez ve kapanır (yeniden aktivasyonda tezgâh başlatır).
+    MusteriEkrani.ornek.izlemeyiBirak();
+    unawaited(MusteriEkrani.ornek.kapat());
     oturum = null;
     _sonOturumHam = null;
     ajan?.dispose();
