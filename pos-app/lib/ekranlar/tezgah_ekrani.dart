@@ -2067,21 +2067,41 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final o = _d.oturum;
     final logo = o?.isletmeLogo;
     final logoUrl = logo == null ? null : (logo.startsWith('http') ? logo : _api.taban.resolve(logo).toString());
-    final adYazi = Text(o?.isletme ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: .3, color: Renk.yazi));
-    final ad = SizedBox(
-      height: alcak ? 52 : 64,
-      child: Center(
-        child: logoUrl == null
-            ? adYazi
-            : ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 220, maxHeight: alcak ? 44 : 56),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: UrunGorseli(logoUrl, fit: BoxFit.contain, yedek: adYazi, onbellekGenislik: 440),
-                ),
-              ),
+    final isim = o?.isletme ?? '';
+    final kare = alcak ? 60.0 : 72.0;
+    final harf = Container(
+      width: kare,
+      height: kare,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: Renk.marka, borderRadius: BorderRadius.circular(12)),
+      child: Text(isim.trim().isEmpty ? 'B' : isim.trim().substring(0, 1).toUpperCase(),
+          style: TextStyle(fontSize: alcak ? 26 : 32, fontWeight: FontWeight.w800, color: Colors.white)),
+    );
+    final ad = Container(
+      constraints: BoxConstraints(minHeight: alcak ? 76 : 92),
+      padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Renk.cizgi),
+        gradient: LinearGradient(colors: [Renk.markaAcik, Renk.yuzey], stops: const [0, .7]),
       ),
+      child: Row(children: [
+        DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))]),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: logoUrl == null ? harf : SizedBox(width: kare, height: kare, child: UrunGorseli(logoUrl, fit: BoxFit.cover, yedek: harf, onbellekGenislik: 220)),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Renk.yazi, height: 1.2)),
+            const SizedBox(height: 2),
+            Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1, color: Renk.marka)),
+          ]),
+        ),
+      ]),
     );
 
     Widget segDugme(String k, IconData ikon, String etiket, {required bool genis}) {
