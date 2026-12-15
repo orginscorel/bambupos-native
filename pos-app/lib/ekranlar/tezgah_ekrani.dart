@@ -2061,40 +2061,27 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     });
   }
 
-  /// Web .tz-musteri: müşteri adı (kişi simgeli) + Al-götür / Burada bölmeli düğme.
+  /// Web .tz-musteri (2026-12-15): sipariş başına ad kaldırıldı (isim ürün satırında);
+  /// yerine işletme logosu ortalı + Al-götür / Burada bölmeli düğme.
   Widget _musteriAlani(_Sepet s, void Function(VoidCallback) tazele, bool alcak) {
-    final ad = Container(
-      height: alcak ? 42 : 46,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
-      child: Row(children: [
-        Icon(Icons.person_outline_rounded, size: 17, color: Renk.soluk),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextFormField(
-            key: ValueKey('musteri-${s.id}'),
-            initialValue: s.musteri,
-            maxLength: 60,
-            onChanged: (v) {
-              s.musteri = v;
-              _sakla();
-              setState(() {});
-            },
-            style: TextStyle(fontSize: 15, color: Renk.yazi),
-            decoration: InputDecoration(
-              isDense: true,
-              filled: false,
-              counterText: '',
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              hintText: 'Müşteri adı (bardağa yazılır)',
-              hintStyle: TextStyle(fontSize: 15, color: Renk.soluk),
-            ),
-          ),
-        ),
-      ]),
+    final o = _d.oturum;
+    final logo = o?.isletmeLogo;
+    final logoUrl = logo == null ? null : (logo.startsWith('http') ? logo : _api.taban.resolve(logo).toString());
+    final adYazi = Text(o?.isletme ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: .3, color: Renk.yazi));
+    final ad = SizedBox(
+      height: alcak ? 52 : 64,
+      child: Center(
+        child: logoUrl == null
+            ? adYazi
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 220, maxHeight: alcak ? 44 : 56),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: UrunGorseli(logoUrl, fit: BoxFit.contain, yedek: adYazi, onbellekGenislik: 440),
+                ),
+              ),
+      ),
     );
 
     Widget segDugme(String k, IconData ikon, String etiket, {required bool genis}) {
@@ -2151,15 +2138,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       return ListView(padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 36), children: [
         Icon(Icons.local_cafe_outlined, size: 30, color: Renk.soluk),
         const SizedBox(height: 10),
-        Text.rich(
-          TextSpan(children: [
-            const TextSpan(text: 'Ürüne dokunun ya da karttaki '),
-            TextSpan(text: 'K · O · B', style: TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
-            const TextSpan(text: ' ile boyu seçip tek dokunuşla ekleyin.'),
-          ]),
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, height: 1.5, color: Renk.soluk),
-        ),
+        Text('Sepet şu anda boş', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Renk.yazi)),
+        const SizedBox(height: 4),
+        Text('Eklemek için soldaki ürünlere dokunun.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.5, color: Renk.soluk)),
       ]);
     }
 
