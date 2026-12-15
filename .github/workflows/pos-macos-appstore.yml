@@ -98,9 +98,18 @@ jobs:
           mkdir -p cikti
           productbuild --component "$APP" /Applications --sign "$YUK" cikti/BamBumPOS-POS-MacAppStore.pkg
           echo "Sürüm: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"))"
+      # altool ara sıra asılı kalıyor (2026-12-16: 1 saat bekledi) → süre sınırı + bir kez yeniden dene.
       - name: App Store Connect'e yükle
+        id: yukle1
+        timeout-minutes: 12
+        continue-on-error: true
         run: |
           xcrun altool --validate-app -f cikti/BamBumPOS-POS-MacAppStore.pkg -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER
+          xcrun altool --upload-app -f cikti/BamBumPOS-POS-MacAppStore.pkg -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER
+      - name: App Store Connect'e yükle (yeniden dene)
+        if: steps.yukle1.outcome != 'success'
+        timeout-minutes: 15
+        run: |
           xcrun altool --upload-app -f cikti/BamBumPOS-POS-MacAppStore.pkg -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER
       - uses: actions/upload-artifact@v4
         if: always()
