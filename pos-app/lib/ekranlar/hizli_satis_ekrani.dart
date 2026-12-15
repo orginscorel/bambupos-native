@@ -775,11 +775,14 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   }
 
   Future<void> _musteriBaslat() async {
+    if (!_musteri.destekli) return;
+    // İkinci ekran izlenir: geç açılan / sonradan takılan monitörde de kendiliğinden açılır (2026-12-15).
+    // Oturum henüz yoksa da izleme başlar; marka oturum tazelenince (durum.dart) gelir.
+    _musteri.izle(() => _d.tercihOku(MusteriEkrani.otomatikTercih));
     final o = _d.oturum;
-    if (o == null || !_musteri.destekli) return;
+    if (o == null) return;
     final logo = o.isletmeLogo;
     _musteri.marka(o.isletme, logo == null ? null : (logo.startsWith('http') ? logo : _d.api.taban.resolve(logo).toString()), o.musteriEkrani);
-    await _musteri.otomatikAc(_d.tercihOku(MusteriEkrani.otomatikTercih));
     _musteriYayinla();
   }
 

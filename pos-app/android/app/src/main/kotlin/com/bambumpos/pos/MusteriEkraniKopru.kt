@@ -35,6 +35,8 @@ class MusteriEkraniKopru(private val activity: Activity, messenger: BinaryMessen
                 when (c.method) {
                     "ekranSayisi" -> r.success(dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).size)
                     "ac" -> r.success(ac())
+                    // İkinci ekran çıkarılınca sistem sunumu kendisi kapatır: Dart izleyicisi bunu sorar.
+                    "acikMi" -> r.success(sunum?.isShowing == true)
                     "gonder" -> {
                         motorKanal?.invokeMethod("DataTransfer", c.arguments)
                         r.success(true)
@@ -52,7 +54,8 @@ class MusteriEkraniKopru(private val activity: Activity, messenger: BinaryMessen
     }
 
     private fun ac(): Boolean {
-        if (sunum != null) return true
+        if (sunum?.isShowing == true) return true
+        if (sunum != null) kapat() // ekran gidip gelmiş: eski motoru bırak
         val ekran: Display = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull() ?: return false
         val yukleyici = FlutterInjector.instance().flutterLoader()
         yukleyici.startInitialization(activity.applicationContext)
