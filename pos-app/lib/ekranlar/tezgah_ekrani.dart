@@ -3301,16 +3301,16 @@ class _IptalPenceresiState extends State<_IptalPenceresi> {
             ]),
             const SizedBox(height: 12),
             // Hazır sebeplere uymayan durumlar için her zaman açık serbest alan (2026-12-16).
-            TextField(
+            // KlavyeliAlan: fare/dokunma fark etmeksizin tıklayınca ekran klavyesi açılır (macOS dahil).
+            KlavyeliAlan(
+              key: const ValueKey('iptal-sebep-alan'),
               controller: _metin,
               maxLength: 160,
               minLines: 1,
               maxLines: 3,
-              textInputAction: TextInputAction.done,
+              multiline: true,
+              textCapitalization: TextCapitalization.sentences,
               onChanged: (v) => setState(() => _secili = v.trim().isEmpty ? (_secili == _diger ? '' : _secili) : _diger),
-              onTap: () {
-                if (_metin.text.trim().isNotEmpty) setState(() => _secili = _diger);
-              },
               decoration: InputDecoration(
                 labelText: 'Ya da sebebi kendiniz yazın',
                 hintText: 'ör. müşteri soğuk istedi, yanlış ürün girildi',

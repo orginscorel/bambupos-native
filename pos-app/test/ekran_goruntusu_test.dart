@@ -27,6 +27,7 @@ import 'package:bambumpos_pos/ekranlar/muhasebe_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -1132,6 +1133,22 @@ void main() {
         await _bekle(t);
         await _yaz(t, '14-tezgah-secili-$ad');
         await t.tap(sec.last, warnIfMissed: false);
+        await _bekle(t);
+      }
+      // İPTAL (2026-12-16): serbest sebep alanına FAREYLE tıklayınca da ekran klavyesi açılır, pencere klavyenin üstüne kalkar.
+      if (ad == 'genis') {
+        await t.tap(find.text('İptal').first);
+        await _bekle(t);
+        final alan = find.byKey(const ValueKey('iptal-sebep-alan'));
+        expect(alan, findsOneWidget);
+        await t.tap(alan, kind: PointerDeviceKind.mouse);
+        await _bekle(t);
+        expect(find.text('Ekran klavyesi'), findsOneWidget);
+        await t.pump(const Duration(milliseconds: 600));
+        await _yaz(t, '14-tezgah-iptal-klavye-$ad');
+        await t.tap(find.text('Tamam').last);
+        await _bekle(t);
+        await t.tap(find.text('Vazgeç').last);
         await _bekle(t);
       }
       // Siparişler: geniş ekranda sepet sekmelerinin 4. bölmesi, telefonda üst çubuk.
