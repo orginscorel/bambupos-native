@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 
 import '../app/tema.dart';
 import '../core/api.dart';
@@ -397,7 +398,7 @@ Future<bool> fireGirisiAc(BuildContext context, {String ilkTur = 'urun'}) async 
     return false;
   }
   if (!context.mounted) return false;
-  final k = await showDialog<bool>(
+  final k = await pencereAc<bool>(
     context: context,
     barrierDismissible: true,
     builder: (ctx) {

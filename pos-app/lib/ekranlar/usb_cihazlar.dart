@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 
 import '../app/tema.dart';
 import '../core/ajan.dart';
@@ -151,7 +152,7 @@ class _UsbListesiState extends State<_UsbListesi> {
     var etiket = onceki?.etiket ?? RegExp(r'label|etiket|barcode|barkod|xp-?\d{3}|tsc|godex|zebra', caseSensitive: false).hasMatch(c.ad);
     int? baud = c.seriPort ? (onceki?.baud ?? 9600) : null;
     Widget sec<T>(T deger, T secili, String ad, void Function() bas) => ChoiceChip(label: Text(ad), selected: deger == secili, onSelected: (_) => bas());
-    return showDialog<({bool etiket, int? baud})>(
+    return pencereAc<({bool etiket, int? baud})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, yenile) => AlertDialog(

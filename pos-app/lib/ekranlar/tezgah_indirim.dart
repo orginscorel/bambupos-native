@@ -4,6 +4,7 @@
 // Pencereler yalnız SEÇİM yapar (üye, ödül, puan, indirim). Tutarı sunucu
 // /api/v1/tezgah/hesapla ile hesaplar; ödeme /tezgah/tamamla aynı seçimi uygular.
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
@@ -90,7 +91,7 @@ Future<TzSadakatSecim?> tezgahSadakatPenceresi(
   int puan = 0,
   String kazanim = '',
 }) =>
-    showDialog<TzSadakatSecim>(
+    pencereAc<TzSadakatSecim>(
       context: context,
       builder: (_) => _SadakatPenceresi(api: api, sepet: sepet, musteri: musteri, uye: uye, odulId: odulId, puan: puan, kazanim: kazanim),
     );
@@ -315,7 +316,7 @@ Future<Map<String, dynamic>?> tezgahIndirimPenceresi(
   required double onayEsigi,
   Map<String, dynamic>? mevcut,
 }) =>
-    showDialog<Map<String, dynamic>>(
+    pencereAc<Map<String, dynamic>>(
       context: context,
       builder: (_) => _IndirimPenceresi(sepet: sepet, indirimler: indirimler, manuel: manuel, onayEsigi: onayEsigi, mevcut: mevcut),
     );

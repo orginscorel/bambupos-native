@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ekran_klavyesi.dart' show KlavyePayi;
 
 import '../app/hareket.dart';
 import '../app/tema.dart';
@@ -225,7 +226,7 @@ Future<T?> cekmeceAc<T>(BuildContext context, {required String baslik, required 
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      builder: (ctx) => FractionallySizedBox(heightFactor: .94, child: cerceve(ctx)),
+      builder: (ctx) => KlavyePayi(dolgu: true, child: FractionallySizedBox(heightFactor: .94, child: cerceve(ctx))),
     );
   }
   return showGeneralDialog<T>(
@@ -236,7 +237,7 @@ Future<T?> cekmeceAc<T>(BuildContext context, {required String baslik, required 
     transitionDuration: const Duration(milliseconds: 180),
     pageBuilder: (ctx, _, _) => Align(
       alignment: Alignment.centerRight,
-      child: SizedBox(width: genislik, height: double.infinity, child: cerceve(ctx)),
+      child: SizedBox(width: genislik, height: double.infinity, child: KlavyePayi(dolgu: true, child: cerceve(ctx))),
     ),
     transitionBuilder: (_, a, _, child) => SlideTransition(
       position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../app/tema.dart';
@@ -23,6 +24,9 @@ abstract final class EkranKlavyesi {
 
   /// Klavye açık mı — pencereler kendini yukarı almak için dinler.
   static final acik = ValueNotifier<bool>(false);
+
+  /// Açık klavye panelinin yüksekliği (px) — pencereler [KlavyePayi] ile bu kadar yukarı kalkar.
+  static final yukseklik = ValueNotifier<double>(0);
 
   /// Bu cihazda ekran klavyesi mi kullanılır (telefon değilse evet).
   static bool kullan(BuildContext context) {
@@ -84,7 +88,19 @@ abstract final class EkranKlavyesi {
     _giris?.remove();
     _giris = null;
     _bag = null;
-    acik.value = false;
+    // Bir alan kaldırılırken (dispose) çağrılabilir: ağaç kilitliyse bildirimi kare sonuna ertele.
+    void bildir() {
+      if (_giris != null) return; // bu arada yeniden açıldı
+      acik.value = false;
+      yukseklik.value = 0;
+    }
+
+    final faz = SchedulerBinding.instance.schedulerPhase;
+    if (faz == SchedulerPhase.persistentCallbacks || faz == SchedulerPhase.midFrameMicrotasks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => bildir());
+    } else {
+      bildir();
+    }
   }
 }
 
@@ -240,6 +256,7 @@ class _Panel extends StatefulWidget {
 }
 
 class _PanelState extends State<_Panel> {
+  final _olcu = GlobalKey();
   bool _buyuk = false;
   bool _sembol = false;
 
@@ -278,12 +295,17 @@ class _PanelState extends State<_Panel> {
   @override
   Widget build(BuildContext context) {
     final satirlar = _sembol ? _semboller : _satirlar;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final h = _olcu.currentContext?.size?.height ?? 0;
+      if (EkranKlavyesi._giris != null && (EkranKlavyesi.yukseklik.value - h).abs() > .5) EkranKlavyesi.yukseklik.value = h;
+    });
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
       child: TextFieldTapRegion(
         child: Material(
+          key: _olcu,
           color: Renk.ic,
           elevation: 12,
           child: SafeArea(
@@ -339,5 +361,65 @@ class _PanelState extends State<_Panel> {
         ),
       ),
     );
+  }
+}
+
+
+/// KLAVYE PAYI (2026-12-16): ekran klavyesi açıkken pencere / yan panel
+/// klavyenin ALTINDA kalmasın. Pencerelerde (Dialog) sistem klavyesi gibi
+/// davranır: MediaQuery.viewInsets.bottom = klavye yüksekliği → Dialog kendini
+/// yukarı alır, sığmazsa içeriği kayar; odaktaki alan görünür alana kaydırılır.
+/// [dolgu] true: alt sayfa / yan panel gibi viewInsets'i okumayan kaplar için
+/// doğrudan alt boşluk bırakır.
+class KlavyePayi extends StatefulWidget {
+  const KlavyePayi({super.key, required this.child, this.dolgu = false});
+  final Widget child;
+  final bool dolgu;
+
+  @override
+  State<KlavyePayi> createState() => _KlavyePayiState();
+}
+
+class _KlavyePayiState extends State<KlavyePayi> {
+  @override
+  void initState() {
+    super.initState();
+    EkranKlavyesi.yukseklik.addListener(_degisti);
+  }
+
+  @override
+  void dispose() {
+    EkranKlavyesi.yukseklik.removeListener(_degisti);
+    super.dispose();
+  }
+
+  void _degisti() {
+    if (!mounted) return;
+    setState(() {});
+    if (EkranKlavyesi.yukseklik.value <= 0) return;
+    // Yerleşim yenilendikten sonra odaktaki alanı görünür yap.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 220), () {
+        final c = FocusManager.instance.primaryFocus?.context;
+        if (c == null || !c.mounted) return;
+        if (c.findAncestorStateOfType<_KlavyePayiState>() != this) return;
+        try {
+          Scrollable.ensureVisible(c, alignment: .5, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        } catch (_) {}
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Ağaç yapısı klavye açık/kapalı her durumda AYNI kalmalı; yoksa içerik
+    // (odaktaki yazı alanı) yeniden kurulur ve klavye kendiliğinden kapanır.
+    final h = EkranKlavyesi.yukseklik.value;
+    if (widget.dolgu) {
+      return AnimatedPadding(padding: EdgeInsets.only(bottom: h), duration: const Duration(milliseconds: 160), curve: Curves.easeOut, child: widget.child);
+    }
+    final mq = MediaQuery.of(context);
+    final alt = mq.viewInsets.bottom > h ? mq.viewInsets.bottom : h;
+    return MediaQuery(data: mq.copyWith(viewInsets: mq.viewInsets.copyWith(bottom: alt)), child: widget.child);
   }
 }
