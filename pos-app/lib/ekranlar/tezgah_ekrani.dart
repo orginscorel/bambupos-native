@@ -2068,36 +2068,48 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final logo = o?.isletmeLogo;
     final logoUrl = logo == null ? null : (logo.startsWith('http') ? logo : _api.taban.resolve(logo).toString());
     final isim = o?.isletme ?? '';
-    final kare = alcak ? 48.0 : 56.0;
+    final kare = alcak ? 54.0 : 64.0;
     final harf = Container(
       width: kare,
       height: kare,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: Renk.marka, borderRadius: BorderRadius.circular(12)),
+      color: const Color(0x2EFFFFFF),
       child: Text(isim.trim().isEmpty ? 'B' : isim.trim().substring(0, 1).toUpperCase(),
-          style: TextStyle(fontSize: alcak ? 22 : 26, fontWeight: FontWeight.w800, color: Colors.white)),
+          style: TextStyle(fontSize: alcak ? 24 : 28, fontWeight: FontWeight.w800, color: Colors.white)),
     );
+    // Web .tz-logo: marka degradesi, beyaz çerçeveli logo, "HOŞ GELDİNİZ" + işletme adı.
     final ad = Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Renk.cizgi),
-        gradient: LinearGradient(colors: [Renk.markaAcik, Renk.yuzey], stops: const [0, .7]),
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Renk.marka, Color.lerp(Renk.marka, Colors.black, .3)!]),
+        boxShadow: [BoxShadow(color: Renk.marka.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 4))],
       ),
-      child: Row(children: [
-        DecoratedBox(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))]),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: logoUrl == null ? harf : SizedBox(width: kare, height: kare, child: UrunGorseli(logoUrl, fit: BoxFit.cover, yedek: harf, onbellekGenislik: 220)),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi, height: 1.2)),
-            const SizedBox(height: 2),
-            Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: Renk.marka)),
+      child: Stack(children: [
+        const Positioned(right: -30, top: -40, child: SizedBox(width: 130, height: 130, child: DecoratedBox(decoration: BoxDecoration(color: Color(0x14FFFFFF), shape: BoxShape.circle)))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+          child: Row(children: [
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xE6FFFFFF), width: 2),
+                boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: logoUrl == null ? harf : SizedBox(width: kare, height: kare, child: UrunGorseli(logoUrl, fit: BoxFit.cover, yedek: harf, onbellekGenislik: 200)),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                const Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
+                const SizedBox(height: 3),
+                Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
+              ]),
+            ),
+            const Icon(Icons.local_cafe_outlined, size: 22, color: Color(0x8CFFFFFF)),
           ]),
         ),
       ]),
