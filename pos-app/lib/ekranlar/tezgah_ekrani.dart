@@ -1164,7 +1164,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   /// Kategori düğmesi simgesi: sabit öğe IconData, kategori ise sunucunun `simge`
   /// anahtarı (İşletme yönetimi › Kategoriler'de seçilir, 2026-12-15).
   Widget _katSimge(Object ikon, double boyut, Color renk) =>
-      ikon is IconData ? Icon(ikon, size: boyut, color: renk) : KategoriSimgesi('$ikon', boyut: boyut + 1, renk: renk);
+      ikon is IconData ? Icon(ikon, size: boyut, color: renk) : KategoriSimgesi('$ikon', boyut: boyut - 2, renk: renk);
 
   /// [ikon]: IconData (sabit öğeler) ya da kategori simge anahtarı (String, web ile aynı çizim).
   List<({String ad, Object id, Object ikon, int? adet})> _katOgeleri() {
