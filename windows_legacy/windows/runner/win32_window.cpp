@@ -150,7 +150,10 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // BamBumPOS (2026-12-16): kasa uygulaması pencere modunda değil, ekranı
+  // kaplayarak (büyütülmüş) açılır; güncelleme sonrası açılışta da aynı.
+  return ShowWindow(window_handle_,
+                    baslangicta_buyut_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
 // static
