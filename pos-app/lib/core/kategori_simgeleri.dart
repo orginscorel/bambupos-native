@@ -85,7 +85,7 @@ class KategoriSimgesi extends StatelessWidget {
     final ic = kategoriSimgeleri[anahtar] ?? kategoriSimgeleri['diger']!;
     final r = renk ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF334155);
     return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">$ic</svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">$ic</svg>',
       width: boyut,
       height: boyut,
       colorFilter: ColorFilter.mode(r, BlendMode.srcIn),
