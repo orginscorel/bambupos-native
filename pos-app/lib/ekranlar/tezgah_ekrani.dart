@@ -2068,18 +2068,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final logo = o?.isletmeLogo;
     final logoUrl = logo == null ? null : (logo.startsWith('http') ? logo : _api.taban.resolve(logo).toString());
     final isim = o?.isletme ?? '';
-    final kare = alcak ? 60.0 : 72.0;
+    final kare = alcak ? 48.0 : 56.0;
     final harf = Container(
       width: kare,
       height: kare,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: Renk.marka, borderRadius: BorderRadius.circular(12)),
       child: Text(isim.trim().isEmpty ? 'B' : isim.trim().substring(0, 1).toUpperCase(),
-          style: TextStyle(fontSize: alcak ? 26 : 32, fontWeight: FontWeight.w800, color: Colors.white)),
+          style: TextStyle(fontSize: alcak ? 22 : 26, fontWeight: FontWeight.w800, color: Colors.white)),
     );
     final ad = Container(
-      constraints: BoxConstraints(minHeight: alcak ? 76 : 92),
-      padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Renk.cizgi),
@@ -2087,18 +2086,18 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       ),
       child: Row(children: [
         DecoratedBox(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))]),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))]),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             child: logoUrl == null ? harf : SizedBox(width: kare, height: kare, child: UrunGorseli(logoUrl, fit: BoxFit.cover, yedek: harf, onbellekGenislik: 220)),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Renk.yazi, height: 1.2)),
+            Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi, height: 1.2)),
             const SizedBox(height: 2),
-            Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1, color: Renk.marka)),
+            Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: Renk.marka)),
           ]),
         ),
       ]),
