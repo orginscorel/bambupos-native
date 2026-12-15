@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'bicim.dart';
+import 'kategori_simgeleri.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -402,6 +403,8 @@ class Kategori {
   int? get ustId => ham['parent_id'] == null ? null : tamSayi(ham['parent_id']);
   String get ad => _metin(ham['name']) ?? '';
   String? get renk => _metin(ham['color']);
+  /// Sunucunun çözdüğü simge anahtarı (2026-12-15); eski katalogda yok → icon/addan tahmin.
+  String get simge => kategoriSimgeAnahtari(simge: _metin(ham['simge']), icon: _metin(ham['icon']), ad: ad);
 }
 
 class Varyant {

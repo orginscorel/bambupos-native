@@ -20,6 +20,7 @@ import '../core/bicim.dart';
 import '../core/ses.dart';
 import '../core/durum.dart';
 import '../core/katalog_deposu.dart';
+import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
 import 'fire_ekrani.dart' show fireGirisiAc;
 import 'mali_bekleme.dart';
@@ -1160,22 +1161,18 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         _ara.clear();
       });
 
-  /// Web katIkon: tatlı/pasta → pasta; atıştırmalık/sandviç/yemek → çatal-bıçak;
-  /// soğuk/frozen/çay/ferah → bardak; diğerleri → kahve fincanı.
-  IconData _katIkon(String ad) {
-    final a = ad.toLowerCase();
-    if (a.contains('tatlı') || a.contains('pasta')) return Icons.cake_outlined;
-    if (a.contains('atıştır') || a.contains('sandviç') || a.contains('yemek')) return Icons.restaurant_outlined;
-    if (a.contains('soğuk') || a.contains('frozen') || a.contains('çay') || a.contains('ferah')) return Icons.local_drink_outlined;
-    return Icons.local_cafe_outlined;
-  }
+  /// Kategori düğmesi simgesi: sabit öğe IconData, kategori ise sunucunun `simge`
+  /// anahtarı (İşletme yönetimi › Kategoriler'de seçilir, 2026-12-15).
+  Widget _katSimge(Object ikon, double boyut, Color renk) =>
+      ikon is IconData ? Icon(ikon, size: boyut, color: renk) : KategoriSimgesi('$ikon', boyut: boyut + 1, renk: renk);
 
-  List<({String ad, Object id, IconData ikon, int? adet})> _katOgeleri() {
+  /// [ikon]: IconData (sabit öğeler) ya da kategori simge anahtarı (String, web ile aynı çizim).
+  List<({String ad, Object id, Object ikon, int? adet})> _katOgeleri() {
     final k = _katalog;
     if (k == null) return const [];
     return [
       (ad: 'Sık satılan', id: 'sik', ikon: Icons.trending_up_rounded, adet: null),
-      for (final c in _gorunurKategoriler(k)) (ad: c.ad, id: c.id, ikon: _katIkon(c.ad), adet: _posUrunleri(k.kategoriUrunleri(c.id)).length),
+      for (final c in _gorunurKategoriler(k)) (ad: c.ad, id: c.id, ikon: c.simge, adet: _posUrunleri(k.kategoriUrunleri(c.id)).length),
     ];
   }
 
@@ -1470,7 +1467,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, borderRadius: BorderRadius.circular(11)),
-                    child: Icon(o.ikon, size: 21, color: on ? Colors.white : Renk.soluk),
+                    child: _katSimge(o.ikon, 21, on ? Colors.white : Renk.soluk),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1519,7 +1516,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, shape: BoxShape.circle),
-                    child: Icon(o.ikon, size: 19, color: on ? Colors.white : Renk.soluk),
+                    child: _katSimge(o.ikon, 19, on ? Colors.white : Renk.soluk),
                   ),
                   const SizedBox(width: 11),
                   Text(o.ad, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Renk.yazi)),
@@ -2966,6 +2963,9 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
   int? _fisId;
   bool _kaydediliyor = false;
   bool _deneniyor = false;
+  /// Sunucunun çizdiği örnek bilgi etiketi (deneme baskısıyla aynı, 2026-12-15).
+  String? _ornekEtiket;
+  double _ornekOran = 384 / 224;
 
   @override
   void initState() {
@@ -2982,6 +2982,8 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
         _yetki = r['ayarYetkisi'] == true;
         _destek = r['etiketDestekli'] == true;
         _isletme = '${r['isletme'] ?? ''}';
+        _ornekEtiket = r['ornek_etiket'] as String?;
+        _ornekOran = (r['ornek_etiket_oran'] as num?)?.toDouble() ?? 384 / 224;
         final e = _l.where((y) => ((y['etiket'] as num?) ?? 0) > 0).firstOrNull;
         _etiketId = (e?['id'] as num?)?.toInt();
         _mod = ((e?['etiket'] as num?) ?? 2).toInt() == 1 ? 1 : 2;
@@ -3156,7 +3158,10 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
         child: Wrap(spacing: 14, runSpacing: 14, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.start, children: [
           SizedBox(width: 300, child: FisKagidi(ornek.fis)),
           SizedBox(width: 270, child: HazirlikKagidi(ornek.hazirlik)),
-          SizedBox(width: 230, child: EtiketKagidi(ornek.etiket)),
+          if (_ornekEtiket != null)
+            SizedBox(width: 300, child: EtiketGorseli(_ornekEtiket!, oran: _ornekOran))
+          else
+            SizedBox(width: 230, child: EtiketKagidi(ornek.etiket)),
         ]),
       ),
       const SizedBox(height: 10),

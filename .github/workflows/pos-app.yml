@@ -240,6 +240,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Intel imajında varsayılan Xcode 16: video_player_avfoundation yeni Swift ister (1.2.130 DMG düştü).
+      - name: Xcode 26 seç
+        working-directory: .
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

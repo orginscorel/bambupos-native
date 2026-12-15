@@ -4,7 +4,7 @@
 //   • Ek ürünler (ek-p): şurup/süt/shot… fiyat + satışta, arama, grup süzgeci.
 //   • Fiş ve etiket önizlemesi (on-p): fiş, barista fişi, bardak etiketleri + bas.
 //   • Kâğıt görünümleri (kagit fis / hzr / etk) — örnek ve gerçek önizlemede ortak.
-import 'dart:convert' show jsonEncode;
+import 'dart:convert' show base64Decode, jsonEncode;
 import 'dart:io' show Platform;
 import 'dart:typed_data' show Uint8List;
 
@@ -975,6 +975,42 @@ class HazirlikKagidi extends StatelessWidget {
 }
 
 /// Web .kagit.etk — SelfEtiket: no, count, customer, name, detail, note, orderNote, business, time.
+/// ÖNİZLEME = GERÇEK ÇIKTI (2026-12-15): sunucunun yazıcıya gönderdiği bilgi
+/// etiketinin PNG'si (data URL), etiket oranında. Görsel yoksa [EtiketKagidi].
+class EtiketGorseli extends StatelessWidget {
+  const EtiketGorseli(this.dataUrl, {super.key, this.oran = 384 / 224, this.genislik = 300});
+  final String dataUrl;
+  final double oran;
+  final double genislik;
+
+  static Uint8List? _coz(String u) {
+    final i = u.indexOf('base64,');
+    if (i < 0) return null;
+    try {
+      return base64Decode(u.substring(i + 7));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _coz(dataUrl);
+    if (b == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: genislik),
+      child: AspectRatio(
+        aspectRatio: oran > 0 ? oran : 384 / 224,
+        child: Container(
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD1D5DB))),
+          clipBehavior: Clip.antiAlias,
+          child: Image.memory(b, fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true),
+        ),
+      ),
+    );
+  }
+}
+
 class EtiketKagidi extends StatelessWidget {
   const EtiketKagidi(this.v, {super.key});
   final Map v;
@@ -983,7 +1019,7 @@ class EtiketKagidi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Kagit(genislik: 230, kenarli: true, cocuklar: [
-        Container(
+        if (_var('no')) Container(
           padding: const EdgeInsets.only(bottom: 4),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF111111), width: 2))),
           child: Row(children: [
@@ -1081,6 +1117,8 @@ class _Onizleme extends StatefulWidget {
 class _OnizlemeState extends State<_Onizleme> {
   Map? _fis;
   List<Map> _etiketler = const [];
+  List<String> _etiketGorseller = const [];
+  double _etiketOran = 384 / 224;
   List<Map> _hazirlik = const [];
   String _basiliyor = '';
 
@@ -1097,6 +1135,8 @@ class _OnizlemeState extends State<_Onizleme> {
       setState(() {
         _fis = (v['fis'] as Map?) ?? const {};
         _etiketler = (v['etiketler'] as List? ?? const []).whereType<Map>().toList();
+        _etiketGorseller = (v['etiket_gorseller'] as List? ?? const []).whereType<String>().toList();
+        _etiketOran = (v['etiket_oran'] as num?)?.toDouble() ?? 384 / 224;
         _hazirlik = (v['hazirlik'] as List? ?? const []).whereType<Map>().toList();
       });
     } on ApiHata catch (e) {
@@ -1158,7 +1198,12 @@ class _OnizlemeState extends State<_Onizleme> {
         for (final h in _hazirlik) Padding(padding: const EdgeInsets.only(bottom: 10), child: HazirlikKagidi((h['veri'] as Map?) ?? const {})),
     ]);
     final etk = _bolum(Icons.local_offer_outlined, 'Bardak etiketleri', '${_etiketler.length} adet', [
-      for (final e in _etiketler) Padding(padding: const EdgeInsets.only(bottom: 10), child: EtiketKagidi(e)),
+      if (_fis != null && _etiketler.isEmpty)
+        Text('Bu siparişte etiket basılacak ürün yok (yalnız etiketli kategoriler).', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: Renk.soluk))
+      else if (_etiketGorseller.isNotEmpty)
+        for (final g in _etiketGorseller) Padding(padding: const EdgeInsets.only(bottom: 10), child: Center(child: EtiketGorseli(g, oran: _etiketOran)))
+      else
+        for (final e in _etiketler) Padding(padding: const EdgeInsets.only(bottom: 10), child: EtiketKagidi(e)),
     ]);
     final mesgul = _basiliyor.isNotEmpty || _fis == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
