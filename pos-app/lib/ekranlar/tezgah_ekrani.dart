@@ -1164,7 +1164,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   /// Kategori düğmesi simgesi: sabit öğe IconData, kategori ise sunucunun `simge`
   /// anahtarı (İşletme yönetimi › Kategoriler'de seçilir, 2026-12-15).
   Widget _katSimge(Object ikon, double boyut, Color renk) =>
-      ikon is IconData ? Icon(ikon, size: boyut, color: renk) : KategoriSimgesi('$ikon', boyut: boyut - 2, renk: renk);
+      ikon is IconData
+          ? Icon(ikon, size: boyut, color: renk)
+          // Center ŞART: kutu (40×40) sıkı ölçü verir; SVG ortalanmazsa kutuyu doldurup dev görünüyordu.
+          : Center(child: KategoriSimgesi('$ikon', boyut: boyut + 1, renk: renk));
 
   /// [ikon]: IconData (sabit öğeler) ya da kategori simge anahtarı (String, web ile aynı çizim).
   List<({String ad, Object id, Object ikon, int? adet})> _katOgeleri() {
@@ -2066,7 +2069,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   Widget _musteriAlani(_Sepet s, void Function(VoidCallback) tazele, bool alcak) {
     final o = _d.oturum;
     final logo = o?.isletmeLogo;
-    final logoUrl = logo == null ? null : (logo.startsWith('http') ? logo : _api.taban.resolve(logo).toString());
     final isim = o?.isletme ?? '';
     final kare = alcak ? 54.0 : 64.0;
     final harf = Container(
@@ -2098,7 +2100,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: logoUrl == null ? harf : SizedBox(width: kare, height: kare, child: UrunGorseli(logoUrl, fit: BoxFit.cover, yedek: harf, onbellekGenislik: 200)),
+                child: logo == null ? harf : SizedBox(width: kare, height: kare, child: _IsletmeLogosu(api: _api, yol: logo, yedek: harf)),
               ),
             ),
             const SizedBox(width: 14),
@@ -2151,12 +2153,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           ]),
         );
 
-    if (alcak) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-        child: Row(children: [Expanded(child: ad), const SizedBox(width: 6), seg(genis: false)]),
-      );
-    }
+    // Web ile aynı: kart her ekranda tam genişlik, Al-götür/Burada altında.
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ad, const SizedBox(height: 8), seg(genis: true)]),
@@ -3337,5 +3334,72 @@ class _IptalPenceresiState extends State<_IptalPenceresi> {
         ),
       ),
     );
+  }
+}
+
+/// İŞLETME LOGOSU (2026-12-15): uygulamanın kendi HTTP bağlantısıyla (Api.indir)
+/// indirilir — macOS'ta görsel önbellek katmanı logoyu yükleyemiyor, yerine harf
+/// çıkıyordu. Bayt süreç boyunca bellekte tutulur (her yeniden çizimde inmez).
+class _IsletmeLogosu extends StatefulWidget {
+  const _IsletmeLogosu({required this.api, required this.yol, required this.yedek});
+  final Api api;
+  final String yol;
+  final Widget yedek;
+
+  static final Map<String, Uint8List?> _bellek = {};
+
+  @override
+  State<_IsletmeLogosu> createState() => _IsletmeLogosuState();
+}
+
+class _IsletmeLogosuState extends State<_IsletmeLogosu> {
+  Uint8List? _b;
+  bool _hata = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _yukle();
+  }
+
+  @override
+  void didUpdateWidget(covariant _IsletmeLogosu eski) {
+    super.didUpdateWidget(eski);
+    if (eski.yol != widget.yol) {
+      _b = null;
+      _hata = false;
+      _yukle();
+    }
+  }
+
+  Future<void> _yukle() async {
+    final y = widget.yol;
+    if (_IsletmeLogosu._bellek.containsKey(y)) {
+      final b = _IsletmeLogosu._bellek[y];
+      setState(() {
+        _b = b;
+        _hata = b == null;
+      });
+      return;
+    }
+    Uint8List? b;
+    try {
+      b = await widget.api.indir(y);
+    } catch (_) {
+      b = null;
+    }
+    if (b != null && b.isNotEmpty) _IsletmeLogosu._bellek[y] = b;
+    if (!mounted || widget.yol != y) return;
+    setState(() {
+      _b = b;
+      _hata = b == null || b.isEmpty;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _b;
+    if (b == null || _hata) return widget.yedek;
+    return Image.memory(b, fit: BoxFit.cover, cacheWidth: 256, gaplessPlayback: true, errorBuilder: (_, _, _) => widget.yedek);
   }
 }
