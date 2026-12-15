@@ -681,7 +681,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
         builder: (c) => StatefulBuilder(builder: icerik),
       );
     } else {
-      await showDialog<void>(
+      await pencereAc<void>(
         context: context,
         builder: (c) => Dialog(
           backgroundColor: Kabuk.surface,

@@ -1376,6 +1376,17 @@ void main() {
       ],
       'ara_toplam_minor': 58000, 'indirim_minor': 0, 'toplam_minor': 58000, 'odenen_minor': 0, 'kalan_minor': 58000,
     }),
+    // 2026-12-15: sunucu şablonu (gece) + HH/indirim/sadakat — tema jetonları uygulamaya kendiliğinden gelir.
+    ('siparis-gece', {
+      'durum': 'siparis', 'marka': 'Demo Kafe', 'baslik': 'Masa 4',
+      'kalemler': [
+        {'ad': 'Caffè Latte', 'adet': 2, 'birim_fiyat_minor': 15000, 'tutar_minor': 30000, 'liste_tutar_minor': 37000, 'etiket': 'HH'},
+        {'ad': 'Cheesecake', 'adet': 1, 'birim_fiyat_minor': 21000, 'tutar_minor': 21000},
+      ],
+      'ara_toplam_minor': 58000, 'hh_minor': 7000, 'indirim_minor': 2000, 'toplam_minor': 49000, 'odenen_minor': 0, 'kalan_minor': 49000,
+      'sadakat': {'uye_adi': 'Elif Y.', 'bakiye_metni': '120 puan', 'kazanim': [{'kart': 'Kahve kartı', 'metin': '7/10'}]},
+      'ek': {'tema': {'sablon': 'gece', 'renk': {'zemin': '#0b1020', 'kart': '#151b2e', 'ink': '#f1f5f9', 'ikinci': '#a7b0c4', 'soluk': '#7c859b', 'cizgi': '#232b44', 'ayrac': '#1d2439', 'marka': '#a78bfa', 'marka_acik': '#2a2552', 'son_kalem': '#1f1d3d', 'toplam_zemin': '#5b4bdb', 'bulut_1': '#312e81', 'bulut_2': '#064e3b'}}},
+    }),
     ('bos', {'durum': 'bos', 'marka': 'Demo Kafe'}),
     ('markasiz', {'durum': 'bos'}),
     ('tesekkur', {'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 58000}),
@@ -1393,6 +1404,7 @@ void main() {
       await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
       await t.pump(const Duration(milliseconds: 300));
       await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 900));
       await _yaz(t, '16-musteri-ekrani-$ad');
       await t.pumpWidget(const SizedBox()); // reklam zamanlayıcıları kapanır
     }, skip: _dizin == null);

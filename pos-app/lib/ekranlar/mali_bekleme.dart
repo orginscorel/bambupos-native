@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 
 import '../app/tema.dart';
 import '../core/api.dart';
@@ -57,7 +58,7 @@ Future<({MaliSonuc sonuc, String? mesaj})> _ac(
 }) async {
   final api = context.api;
   final mali = context.durum.ajan?.mali; // yerel kanal (yalnız Windows + Connect 1.1.2)
-  final r = await showDialog<({MaliSonuc sonuc, String? mesaj})>(
+  final r = await pencereAc<({MaliSonuc sonuc, String? mesaj})>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.black.withValues(alpha: .58),

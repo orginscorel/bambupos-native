@@ -108,7 +108,8 @@ class MusteriEkrani {
       if (v == null) return;
       final ayar = (v['ayar'] as Map?)?.cast<String, dynamic>();
       if (ayar != null) marka('${v['isletme'] ?? _marka}', (v['logo'] as String?) ?? _logoHam, ayar);
-      final ek = {'reklam': v['reklam'], 'gorseller': v['gorseller'] ?? const {}};
+      // tema: sunucudaki şablon jetonları (renk/yazı/ölçek) — web ile aynı, sürümsüz güncellenir.
+      final ek = {'reklam': v['reklam'], 'gorseller': v['gorseller'] ?? const {}, 'tema': v['tema'] ?? const {}};
       final ham = jsonEncode(ek);
       if (ham == _ekHam) return;
       _ekHam = ham;

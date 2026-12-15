@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../ekranlar/ekran_klavyesi.dart' show KlavyePayi;
 
 /// HAREKET DİLİ (2026-10-27): uygulamanın bütün geçişleri buradan.
 /// Kural: hızlı (140–240 ms), tek yönlü, abartısız. Kasada çalışan biri
@@ -160,6 +161,11 @@ class _PencereRotasi<T> extends DialogRoute<T> {
     super.barrierColor,
     super.themes,
   }) : super(barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel);
+
+  /// Ekran klavyesi açılınca pencere klavyenin üstüne kalkar (KlavyePayi).
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
+      KlavyePayi(child: super.buildPage(context, animation, secondaryAnimation));
 
   @override
   Duration get transitionDuration => Hareket.orta;

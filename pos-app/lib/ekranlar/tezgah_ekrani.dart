@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, HttpClient, Platform;
+
+import 'package:path_provider/path_provider.dart';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1888,7 +1891,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     final siparisler = Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: hazir > 0 ? Renk.marka : Renk.yazi,
+        // Sabit marka rengi: liste açılışta geç gelince siyah→mor sıçraması olmasın (hazır sayısı alt satırda).
+        color: Renk.marka,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: const ValueKey('sepet-siparisler'),
@@ -2001,7 +2005,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     final oneriler = _kisiListesi;
     final d = TextEditingController(text: x.kisi ?? '');
-    final sonuc = await showDialog<String>(
+    final sonuc = await pencereAc<String>(
       context: context,
       builder: (c) {
         void bitir([String? v]) => Navigator.of(c).pop((v ?? d.text).trim());
@@ -2105,13 +2109,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                const Text('HOŞ GELDİNİZ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                const Text('HOŞ GELDİNİZ', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
                 const SizedBox(height: 3),
-                Text(isim, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(isim, maxLines: 1, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
+                ),
               ]),
             ),
-            const Icon(Icons.local_cafe_outlined, size: 22, color: Color(0x8CFFFFFF)),
+            SizedBox(width: kare - 8, child: const Icon(Icons.local_cafe_outlined, size: 22, color: Color(0x8CFFFFFF))),
           ]),
         ),
       ]),
@@ -3291,20 +3298,31 @@ class _IptalPenceresiState extends State<_IptalPenceresi> {
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final n in widget.sebepler) _cip(n, n),
-              _cip('Diğer…', _diger, ikon: Icons.edit_outlined),
             ]),
-            if (_secili == _diger) ...[
-              const SizedBox(height: 10),
-              TextField(
-                controller: _metin,
-                autofocus: true,
-                maxLength: 160,
-                minLines: 1,
-                maxLines: 3,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(hintText: 'Sebebi yazın (ör. müşteri soğuk istedi)', border: OutlineInputBorder(), counterText: ''),
+            const SizedBox(height: 12),
+            // Hazır sebeplere uymayan durumlar için her zaman açık serbest alan (2026-12-16).
+            TextField(
+              controller: _metin,
+              maxLength: 160,
+              minLines: 1,
+              maxLines: 3,
+              textInputAction: TextInputAction.done,
+              onChanged: (v) => setState(() => _secili = v.trim().isEmpty ? (_secili == _diger ? '' : _secili) : _diger),
+              onTap: () {
+                if (_metin.text.trim().isNotEmpty) setState(() => _secili = _diger);
+              },
+              decoration: InputDecoration(
+                labelText: 'Ya da sebebi kendiniz yazın',
+                hintText: 'ör. müşteri soğuk istedi, yanlış ürün girildi',
+                prefixIcon: Icon(Icons.edit_outlined, size: 18, color: _secili == _diger ? Renk.hata : Renk.soluk),
+                filled: true,
+                fillColor: _secili == _diger ? Renk.hataZemin : Renk.yuzey,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _secili == _diger ? Renk.hata : Renk.cizgi, width: 1.5)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.hata, width: 1.5)),
+                counterText: '',
               ),
-            ],
+            ),
             const SizedBox(height: 16),
             Row(children: [
               Expanded(
@@ -3372,15 +3390,34 @@ class _IsletmeLogosuState extends State<_IsletmeLogosu> {
     }
   }
 
-  Future<void> _yukle() async {
+  /// Disk önbelleği: uygulama açılır açılmaz logo hazır (ağ beklenmez, harf→logo sıçraması yok).
+  Future<File?> _dosya(String y) async {
+    try {
+      final d = await getApplicationSupportDirectory();
+      return File('${d.path}${Platform.pathSeparator}isletme_logo_${y.hashCode.toUnsigned(32)}.bin');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _yukle([int deneme = 0]) async {
     final y = widget.yol;
-    if (_IsletmeLogosu._bellek.containsKey(y)) {
-      final b = _IsletmeLogosu._bellek[y];
+    final bel = _IsletmeLogosu._bellek[y];
+    if (bel != null) {
       setState(() {
-        _b = b;
-        _hata = b == null;
+        _b = bel;
+        _hata = false;
       });
       return;
+    }
+    final f = await _dosya(y);
+    if (deneme == 0 && f != null) {
+      try {
+        if (await f.exists()) {
+          final b = await f.readAsBytes();
+          if (b.isNotEmpty && mounted && widget.yol == y) setState(() => _b = b);
+        }
+      } catch (_) {}
     }
     Uint8List? b;
     try {
@@ -3388,11 +3425,37 @@ class _IsletmeLogosuState extends State<_IsletmeLogosu> {
     } catch (_) {
       b = null;
     }
-    if (b != null && b.isNotEmpty) _IsletmeLogosu._bellek[y] = b;
+    // Yedek yol: oturum çerezi/başlıklarından bağımsız düz HTTPS (macOS'ta bazı ağlarda gerekebiliyor).
+    if (b == null || b.isEmpty) {
+      try {
+        final u = y.startsWith('http') ? Uri.parse(y) : widget.api.taban.resolve(y);
+        final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+        final rq = await c.getUrl(u);
+        final rs = await rq.close();
+        if (rs.statusCode == 200) {
+          final bb = BytesBuilder(copy: false);
+          await for (final p in rs) {
+            bb.add(p);
+          }
+          b = bb.takeBytes();
+        }
+        c.close();
+      } catch (_) {}
+    }
+    if (b != null && b.isNotEmpty) {
+      _IsletmeLogosu._bellek[y] = b;
+      if (f != null) unawaited(f.writeAsBytes(b, flush: true).then((_) {}, onError: (_) {}));
+    }
     if (!mounted || widget.yol != y) return;
+    if (b == null || b.isEmpty) {
+      // Açılışta ağ/oturum henüz hazır değilse: 3 / 10 / 30 sn sonra yeniden dene.
+      if (_b == null) setState(() => _hata = true);
+      if (deneme < 3) Future.delayed(Duration(seconds: const [3, 10, 30][deneme]), () => mounted && widget.yol == y ? _yukle(deneme + 1) : null);
+      return;
+    }
     setState(() {
       _b = b;
-      _hata = b == null || b.isEmpty;
+      _hata = false;
     });
   }
 
