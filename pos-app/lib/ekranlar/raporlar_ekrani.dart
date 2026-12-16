@@ -413,6 +413,8 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
             'receivables-summary',
             _borcListesi,
             if (_selfAcik) 'sales-self',
+            // SELF KAFE (web OzetTab): tezgâh iptalleri özet kutusunda ve sebep tablosunda.
+            if (_tezgah) 'ops-tezgah-iptal',
           ],
         'self-satis' => ['sales-self'],
         'satis-ciro' => ['sales-summary', 'receivables-summary', 'sales-hourly', if (!_tekGun) 'sales-daily', 'sales-channels', 'sales-service'],
@@ -914,6 +916,14 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
         ('İkram Tutarı', _tl(fi('comp_minor'))),
         ('İptal - İade Adedi', '${_sayi(fi('cancelled_orders') + fi('refund_payments_count'))} Adet'),
         ('İptal - İade Tutarı', _tl(fi('cancelled_minor') + fi('refund_payments_minor'))),
+        // SELF KAFE: ödeme alınmadan sepetten iptal edilenler (ciroya girmez) — web OzetTab birebir.
+        if (_tezgah) ...() {
+          final ts = _harita(_veri('ops-tezgah-iptal')?['summary']);
+          return [
+            ('Tezgâh İptal Adedi', '${_sayi(tamSayi(ts['qty']))} Adet'),
+            ('Tezgâh İptal Tutarı', _tl(tamSayi(ts['value_minor']))),
+          ];
+        }(),
         ('İndirim Tutarı', _tl(fi('discount_total_minor'))),
         ('Ödeme Adedi', '${_sayi(fi('collected_count'))} Adet'),
         ('Ödeme Tutarı', _tl(fi('collected_minor'))),
@@ -932,6 +942,9 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       kategoriler: kategoriler,
       odemeler: odemeler,
       borclular: borclular,
+      sebepler: _tezgah
+          ? paylar([for (final r in _liste(_veri('ops-tezgah-iptal')?['by_reason'])) ('${r['label']}', tamSayi(r['qty']), tamSayi(r['value_minor']))])
+          : const <_Pay>[],
     );
   }
 
@@ -949,11 +962,12 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       if (v != null)
         for (final (ad, deger) in v.kutular) _Kutucuk(ad: ad, deger: deger, vurgu: ad == 'Ödeme Tutarı')
       else
-        for (final ad in [..._kutuAdlari.where((a) => !_tezgah || (a != 'Açık Masa Tutarı' && a != 'Borca Yazılan')), if (_selfAcik) ...['Self Satış Adedi', 'Self Satış Tutarı', 'Self İptal Tutarı']]) _Kutucuk(ad: ad, deger: null),
+        for (final ad in [..._kutuAdlari.where((a) => !_tezgah || (a != 'Açık Masa Tutarı' && a != 'Borca Yazılan')), if (_tezgah) ...['Tezgâh İptal Adedi', 'Tezgâh İptal Tutarı'], if (_selfAcik) ...['Self Satış Adedi', 'Self Satış Tutarı', 'Self İptal Tutarı']]) _Kutucuk(ad: ad, deger: null),
     ]);
 
     List<List<String>> satirlar(List<_Pay> l) => [for (final s in l) [_oran(s.pay), s.ad, '${_sayi(s.adet)} Adet', _tl(s.tutar)]];
     final borcVar = v != null && v.borclular.isNotEmpty;
+    final sebepVar = v != null && v.sebepler.isNotEmpty;
     final agirlik = genis ? null : const [5, 7, 5, 7];
 
     Widget kategori(bool kaydir) => _DuzTablo(
@@ -975,6 +989,13 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
           kaydir: kaydir,
           agirlik: genis ? null : const [3, 2, 2],
         );
+    Widget sebep(bool kaydir) => _DuzTablo(
+          baslik: 'Tezgâh İptal Sebepleri',
+          basliklar: const ['Oran', 'Sebep', 'Adet', 'Tutar'],
+          satirlar: satirlar(v!.sebepler),
+          kaydir: kaydir,
+          agirlik: agirlik,
+        );
     final kutu = BoxDecoration(color: Kabuk.surface, borderRadius: koseYuvarlak, border: Border.all(color: Kabuk.line));
 
     return LayoutBuilder(builder: (context, k) {
@@ -983,6 +1004,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       // kalan yüksekliği eşit paylaşır, satırlar kendi içinde kayar.
       if (genis && k.maxHeight >= 460) {
         final borcBoy = borcVar ? math.min(k.maxHeight * .28, 44.0 + 41 + 45.0 * v.borclular.length) : 0.0;
+        final sebepBoy = sebepVar ? math.min(k.maxHeight * .28, 44.0 + 41 + 45.0 * v.sebepler.length) : 0.0;
         return Padding(
           padding: EdgeInsets.only(bottom: alt),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1003,6 +1025,10 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
             if (borcVar) ...[
               const SizedBox(height: 10),
               SizedBox(height: borcBoy, child: Container(clipBehavior: Clip.antiAlias, decoration: kutu, child: borc(true))),
+            ],
+            if (sebepVar) ...[
+              const SizedBox(height: 10),
+              SizedBox(height: sebepBoy, child: Container(clipBehavior: Clip.antiAlias, decoration: kutu, child: sebep(true))),
             ],
           ]),
         );
@@ -1036,6 +1062,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
             const SizedBox(height: 10),
             tablolar,
             if (borcVar) ...[const SizedBox(height: 10), Container(clipBehavior: Clip.antiAlias, decoration: kutu, child: borc(false))],
+            if (sebepVar) ...[const SizedBox(height: 10), Container(clipBehavior: Clip.antiAlias, decoration: kutu, child: sebep(false))],
           ],
         ),
       );
@@ -1909,7 +1936,9 @@ class _Pay {
 }
 
 class _OzetVeri {
-  const _OzetVeri({required this.kutular, required this.kategoriler, required this.odemeler, required this.borclular});
+  const _OzetVeri({required this.kutular, required this.kategoriler, required this.odemeler, required this.borclular, this.sebepler = const []});
+  /// Self kafe: tezgâh iptal sebepleri (Oran · Sebep · Adet · Tutar).
+  final List<_Pay> sebepler;
   final List<(String, String)> kutular;
   final List<_Pay> kategoriler;
   final List<_Pay> odemeler;

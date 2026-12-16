@@ -368,6 +368,8 @@ void main() {
       await t.runAsync(d.oturumuYenile);
       await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: RaporlarEkrani()))));
       await _bekle(t);
+      await t.pump(const Duration(seconds: 1));
+      await _yaz(t, '10-raporlar-tezgah-ozet-$ad');
       await t.tap(find.text('Özet').first);
       await _bekle(t);
       await _yaz(t, '10-raporlar-tezgah-liste-$ad');
