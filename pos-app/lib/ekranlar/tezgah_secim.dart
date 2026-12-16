@@ -1,10 +1,8 @@
 // TEZGÂH SEÇİM PENCERESİ — web Panel/Tezgah/Index.vue "secim" (tzp) birebir.
 //
-// Başlıkta ürün görseli + ad + seçim özeti; solda (gri) Boy kartları (bardak
-// simgesi boya göre büyür) ve Özel istek (hazır notlar + yazı kutusu); sağda
-// seçenek grupları iki sütunlu kartlar (simge, ad, kural: "birini seçin",
-// "en çok 3", "isteğe bağlı"), seçenekler onay kutulu karolar; altta adet
-// − n + ve "Sepete ekle ₺…" (zorunlu grup eksikse "<Grup> seçin").
+// v4.2 (2026-12-16, Cofil "ekstralar karışık / aşağı kaydırma"): başlıkta görsel + ad +
+// seçim özeti; gövde tek akış kartlar (Boy, gruplar, Özel istek) çip seçimli,
+// kaydırmasız sütun yerleşimi; altta adet − n + ve "Sepete ekle ₺…".
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -36,10 +34,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
     pageBuilder: (ctx, _, _) {
       final g = MediaQuery.sizeOf(ctx);
       final dar = g.width < 860;
-      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, duzenle: duzenle, dar: dar, genislik: math.min(1200, g.width - 32));
+      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, duzenle: duzenle, dar: dar, genislik: math.min(1240, g.width - 32));
       final kutu = Material(
         color: Renk.yuzey,
-        borderRadius: dar ? null : BorderRadius.circular(20),
+        borderRadius: dar ? null : BorderRadius.circular(26),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(top: dar, bottom: dar, child: icerik),
       );
@@ -50,12 +48,12 @@ Future<UrunSecimi?> tezgahSecimiAc(
           // SABİT BOYUT (2026-12-05): pencere en çok seçenekli ürünün boyunda sabit —
           // az seçenekli üründe de aynı büyüklük, iç içe/dengesiz alt kısım yok.
           child: SizedBox(
-            width: math.min(1200, g.width - 48),
+            width: math.min(1240, g.width - 48),
             height: math.min(820, g.height - 48),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, spreadRadius: -20, offset: Offset(0, 30))],
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
               ),
               child: kutu,
             ),
@@ -184,332 +182,418 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     );
   }
 
-  /* ───────── görünüm ───────── */
+  /* ───────── görünüm: v4.2 (web .ak birebir, 2026-12-16) ─────────
+     Tek akış: Boy · zorunlu gruplar · isteğe bağlılar · Özel istek. Her biri yumuşak
+     gri bir kart, seçenekler çip. Kaydırmasız: rahat 2 sütun → sıkı 2 → sıkı 3 → en
+     sıkı 3 denenir, ilk sığan alınır; kartlar sütunlara en uzun sütun en kısa olacak
+     biçimde dağıtılır (ilk kart hep ilk sütunda). Dar ekranda tek sütun + kaydırma. */
+
+  List<SecenekGrubu> get _akisGruplari => [...u.gruplar.where((g) => g.zorunlu), ...u.gruplar.where((g) => !g.zorunlu)];
+
+  /// Öğeler: 'boy', grup (SecenekGrubu), 'not'.
+  List<Object> get _ogeler => [
+        if (u.varyantlar.length > 1) 'boy',
+        ..._akisGruplari,
+        'not',
+      ];
 
   @override
   Widget build(BuildContext context) {
     final dar = widget.dar;
-    final sol = Container(
-      color: Renk.ic,
-      padding: EdgeInsets.symmetric(horizontal: dar ? 10 : 14, vertical: dar ? 8 : 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        if (u.varyantlar.isNotEmpty) ...[
-          _baslikSatiri(_BoyIkon(boyut: 18, renk: Renk.marka), 'Boy'),
-          _boylar(dar),
-          SizedBox(height: dar ? 8 : 14),
-        ],
-        _baslikSatiri(Icon(Icons.chat_outlined, size: 17, color: Renk.marka), 'Özel istek'),
-        _notlar(dar),
-        // Buz grubu sol panelde, özel isteğin altında (web solGruplar birebir).
-        for (final g in _solGruplar) ...[
-          SizedBox(height: dar ? 8 : 14),
-          _grupKarti(g, 0, dar, sol: true),
-        ],
-      ]),
-    );
-    Widget sagYap(BoxConstraints k) {
-      if (_sagGruplar.isEmpty) {
-        return Padding(padding: const EdgeInsets.all(14), child: Text('Bu ürünün ek seçeneği yok.', style: TextStyle(fontSize: 13, color: Renk.soluk)));
-      }
-      final ic = dar ? 10.0 : 16.0;
-      final w = k.maxWidth - ic * 2;
-      // Web .sc-p v3: sütun ≥300 px (1200 px pencerede 2 sütun).
-      final n = dar ? 1 : math.max(1, ((w + 12) / (300 + 12)).floor());
-      final kartW = (w - 12 * (n - 1)) / n;
-      // SÜTUN (masonry) YERLEŞİMİ (2026-12-04): satırdaki kartlar artık en uzuna
-      // uzatılmaz; her grup o an en kısa sütuna eklenir, kart kendi boyunda kalır.
-      final ici = kartW - (dar ? 16 : 20) - 2.5;
-      final kutuSay = dar ? 2 : math.max(1, ((ici + 8) / (124 + 8)).floor());
-      final sutun = List.generate(n, (_) => <SecenekGrubu>[]);
-      final boy = List.filled(n, 0.0);
-      for (final g in _sagGruplar) {
-        var k = 0;
-        for (var j = 1; j < n; j++) {
-          if (boy[j] < boy[k] - 1) k = j;
-        }
-        sutun[k].add(g);
-        boy[k] += 48 + (g.secenekler.length / kutuSay).ceil() * 60;
-      }
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: ic, vertical: dar ? 8 : 10),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var j = 0; j < n; j++) ...[
-            if (j > 0) const SizedBox(width: 12),
-            SizedBox(
-              width: kartW,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < sutun[j].length; i++)
-                  Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : (dar ? 8 : 10)), child: _grupKarti(sutun[j][i], kartW, dar)),
-              ]),
-            ),
-          ],
-        ]),
-      );
-    }
-
-    final sag = dar ? LayoutBuilder(builder: (_, k) => sagYap(k)) : sagYap(BoxConstraints(maxWidth: widget.genislik - 291));
-
-    final govde = dar
-        ? SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sol, Container(height: 1, color: Renk.cizgi), sag]))
-        // Sabit pencere: sol ve sağ panel tam boy, her biri kendi içinde kayar.
-        : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 290, child: ColoredBox(color: Renk.ic, child: SingleChildScrollView(child: sol))),
-            Container(width: 1, color: Renk.cizgi),
-            Expanded(child: SingleChildScrollView(child: Align(alignment: Alignment.topLeft, child: sag))),
-          ]);
-
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _ust(dar),
-      Expanded(child: govde),
+      Expanded(child: LayoutBuilder(builder: (ctx, k) => _akis(ctx, k, dar))),
       _alt(dar),
     ]);
   }
 
-  Widget _ust(bool dar) {
-    final gs = dar ? 40.0 : 52.0;
-    final gorsel = u.gorsel;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
-      child: Row(children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(
-            width: gs,
-            height: gs,
-            child: gorsel == null
-                ? Container(color: Renk.ic, child: Icon(Icons.local_cafe_outlined, size: 26, color: Renk.soluk))
-                : UrunGorseli(gorsel, yedek: Container(color: Renk.ic, child: Icon(Icons.local_cafe_outlined, size: 26, color: Renk.soluk)), onbellekGenislik: 160),
+  Widget _akis(BuildContext ctx, BoxConstraints k, bool dar) {
+    final ogeler = _ogeler;
+    final adaylar = dar ? const [(_Olcu.rahat, 1)] : const [(_Olcu.rahat, 2), (_Olcu.sik, 2), (_Olcu.sik, 3), (_Olcu.enSik, 3)];
+    final temel = DefaultTextStyle.of(ctx).style;
+    final olcek = MediaQuery.textScalerOf(ctx);
+    const ustBos = 4.0, altBos = 12.0, yanBos = 16.0;
+    final yuk = k.maxHeight - ustBos - altBos;
+    var secilen = adaylar.last.$1;
+    var kolonlar = <List<int>>[List.generate(ogeler.length, (i) => i)];
+    for (final (o, c) in adaylar) {
+      final kolW = (k.maxWidth - yanBos * 2 - o.izgara * (c - 1)) / c;
+      final h = [for (final x in ogeler) _kartBoyu(x, o, kolW, temel, olcek) + o.kartArasi];
+      final bol = c > 1 ? _akBol(h, c) : [List.generate(ogeler.length, (i) => i)];
+      secilen = o;
+      kolonlar = bol;
+      final enUzun = bol.map((p) => p.fold<double>(0, (t, i) => t + h[i])).reduce(math.max) - o.kartArasi;
+      if (enUzun <= yuk + 1) break;
+    }
+    final o = secilen;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(yanBos, ustBos, yanBos, altBos),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var j = 0; j < kolonlar.length; j++) ...[
+          if (j > 0) SizedBox(width: o.izgara),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var i = 0; i < kolonlar[j].length; i++) ...[
+                if (i > 0) SizedBox(height: o.kartArasi),
+                _kart(ogeler[kolonlar[j][i]], o),
+              ],
+            ]),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.yazi)),
-            const SizedBox(height: 2),
-            Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: Renk.soluk)),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        _kutuDugme(Icons.close_rounded, 'Kapat', () => Navigator.pop(context), boyut: 46),
+        ],
       ]),
     );
   }
 
-  Widget _kutuDugme(IconData ikon, String ipucu, VoidCallback? bas, {double boyut = 50}) => Tooltip(
+  /// Web akBol: öğeleri c sütuna dağıt, en uzun sütunu en kısa yap. Az öğede tam arama,
+  /// çokta büyükten küçüğe açgözlü. Sütun içinde ürün sırası korunur.
+  static List<List<int>> _akBol(List<double> h, int c) {
+    final n = h.length;
+    var enIyi = List.filled(n, 0);
+    var enIyiH = double.infinity;
+    if (math.pow(c, n - 1) <= 60000) {
+      final atama = List.filled(n, 0);
+      final top = List.filled(c, 0.0);
+      void dene(int i) {
+        if (i == n) {
+          final m = top.reduce(math.max);
+          if (m < enIyiH - .5) {
+            enIyiH = m;
+            enIyi = [...atama];
+          }
+          return;
+        }
+        for (var k = 0; k < c; k++) {
+          if (i == 0 && k > 0) break;
+          if (top[k] + h[i] >= enIyiH) continue;
+          atama[i] = k;
+          top[k] += h[i];
+          dene(i + 1);
+          top[k] -= h[i];
+        }
+      }
+
+      dene(0);
+    } else {
+      final top = List.filled(c, 0.0);
+      top[0] = h[0];
+      final sira = [for (var i = 1; i < n; i++) i]..sort((x, y) => h[y].compareTo(h[x]));
+      for (final i in sira) {
+        var k = 0;
+        for (var j = 1; j < c; j++) {
+          if (top[j] < top[k]) k = j;
+        }
+        enIyi[i] = k;
+        top[k] += h[i];
+      }
+    }
+    final kol = List.generate(c, (_) => <int>[]);
+    for (var i = 0; i < n; i++) {
+      kol[enIyi[i]].add(i);
+    }
+    return kol.where((p) => p.isNotEmpty).toList();
+  }
+
+  double _yaziW(String t, double fs, FontWeight w, TextStyle temel, TextScaler olcek) {
+    final tp = TextPainter(text: TextSpan(text: t, style: temel.copyWith(fontSize: fs, fontWeight: w)), textDirection: TextDirection.ltr, textScaler: olcek, maxLines: 1)..layout();
+    final g = tp.width;
+    tp.dispose();
+    return g;
+  }
+
+  double _cipW(String ad, int fiyat, bool kutu, _Olcu o, TextStyle temel, TextScaler olcek, {bool hap = false}) {
+    var w = o.cipYan * 2 + _yaziW(ad, hap ? o.notYazi : o.yazi, FontWeight.w700, temel, olcek);
+    if (kutu) w += 18 + o.cipIc;
+    if (fiyat > 0) w += o.cipIc + 14 + _yaziW('+${para(fiyat)}', o.fiyatYazi, FontWeight.w800, temel, olcek);
+    return w + 2;
+  }
+
+  /// Satırlara sarma benzetimi → toplam yükseklik.
+  static double _sarH(List<double> wler, double genislik, double satirH) {
+    if (wler.isEmpty) return 0;
+    var satir = 1;
+    var x = 0.0;
+    for (final w in wler) {
+      final ww = math.min(w, genislik);
+      if (x > 0 && x + _cipAra + ww > genislik) {
+        satir++;
+        x = ww;
+      } else {
+        x += (x > 0 ? _cipAra : 0) + ww;
+      }
+    }
+    return satir * satirH + (satir - 1) * _cipAra;
+  }
+
+  static const _cipAra = 7.0;
+
+  double _kartBoyu(Object x, _Olcu o, double kolW, TextStyle temel, TextScaler olcek) {
+    final ic = kolW - o.kartYan * 2 - 2;
+    double govde;
+    if (x == 'boy') {
+      govde = _sarH([for (final v in u.varyantlar) _cipW(v.ad, v.fiyat, false, o, temel, olcek)], ic, o.cipH);
+    } else if (x is SecenekGrubu) {
+      final kutu = !_tekli(x);
+      govde = _sarH([for (final s in x.secenekler) _cipW(s.ad, s.fiyat, kutu, o, temel, olcek)], ic, o.cipH);
+    } else {
+      govde = _sarH([for (final n in tezgahNotlari) _cipW(n, 0, false, o, temel, olcek, hap: true)], ic, o.notH) + _cipAra + o.notH;
+    }
+    return o.kartUst + o.baslikH + o.kartIc + govde + o.kartAlt + 2;
+  }
+
+  Widget _kart(Object x, _Olcu o) {
+    if (x == 'boy') {
+      return _bolum(
+        o,
+        ikon: _BoyIkon(boyut: o.baslikH * .55, renk: Colors.white),
+        ad: 'Boy',
+        sag: 'birini seçin',
+        dolu: true,
+        cipler: [
+          for (final v in u.varyantlar)
+            _cip(o, ValueKey('tz-boy-${v.id}'), v.ad, v.fiyat, arti: false, on: _varyant == v.id, bas: () => setState(() => _varyant = v.id)),
+        ],
+      );
+    }
+    if (x is SecenekGrubu) {
+      final sec = _secim[x.id]!;
+      final tek = _tekli(x);
+      return _bolum(
+        o,
+        ikon: Icon(_grupIkon(x.ad), size: o.baslikH * .58),
+        ad: x.ad,
+        sag: !tek && sec.isNotEmpty ? '${sec.length}${(x.enCok ?? 0) > 0 ? ' / ${x.enCok}' : ''} seçili' : _kural(x),
+        sayac: !tek && sec.isNotEmpty,
+        dolu: sec.isNotEmpty,
+        eksik: _eksik?.id == x.id,
+        cipler: [
+          for (final s in x.secenekler)
+            _cip(o, ValueKey('tz-sec-${s.id}'), s.ad, s.fiyat, on: sec.contains(s.id), kutu: !tek, bas: () => _dokun(x, s)),
+        ],
+      );
+    }
+    final secili = _not.text.trim();
+    return _bolum(
+      o,
+      ikon: Icon(Icons.chat_outlined, size: o.baslikH * .55),
+      ad: 'Özel istek',
+      sag: 'bardağa yazılır',
+      dolu: secili.isNotEmpty,
+      cipler: [
+        for (final n in tezgahNotlari) _cip(o, ValueKey('tz-not-$n'), n, 0, on: secili == n, hap: true, bas: () => setState(() => _not.text = secili == n ? '' : n)),
+      ],
+      alt: SizedBox(
+        height: o.notH,
+        child: TextField(
+          controller: _not,
+          maxLength: 160,
+          style: TextStyle(fontSize: o.notYazi + .5, color: Renk.yazi),
+          decoration: InputDecoration(
+            counterText: '',
+            isDense: true,
+            filled: true,
+            fillColor: Renk.yuzey,
+            hintText: 'Ya da yazın…',
+            hintStyle: TextStyle(fontSize: o.notYazi + .5, color: Renk.soluk),
+            contentPadding: EdgeInsets.symmetric(horizontal: 15, vertical: (o.notH - 18) / 2),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: Renk.cizgi)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: Renk.cizgi)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: Renk.marka, width: 2)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bolum(_Olcu o, {required Widget ikon, required String ad, required String sag, required List<Widget> cipler, Widget? alt, bool dolu = false, bool eksik = false, bool sayac = false}) {
+    final ikonZemin = eksik ? Renk.uyari : (dolu ? Renk.marka : Renk.yuzey);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      padding: EdgeInsets.fromLTRB(o.kartYan, o.kartUst, o.kartYan, o.kartAlt),
+      decoration: BoxDecoration(
+        color: eksik ? Color.alphaBlend(Renk.uyari.withValues(alpha: .06), Renk.ic) : Renk.ic,
+        borderRadius: BorderRadius.circular(o.kartR),
+        border: Border.all(color: eksik ? Renk.uyari.withValues(alpha: .55) : Colors.transparent),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: o.baslikH,
+          child: Row(children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: o.baslikH,
+              height: o.baslikH,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: ikonZemin,
+                borderRadius: BorderRadius.circular(o.baslikH * .32),
+                boxShadow: const [BoxShadow(color: Color(0x140F172A), blurRadius: 2, offset: Offset(0, 1))],
+              ),
+              child: IconTheme(data: IconThemeData(color: dolu || eksik ? Colors.white : Renk.soluk), child: ikon),
+            ),
+            const SizedBox(width: 9),
+            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, height: 1.2, color: Renk.yazi))),
+            const SizedBox(width: 8),
+            sayac
+                ? Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(999)),
+                    child: Text(sag, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.marka)),
+                  )
+                : Text(sag, style: TextStyle(fontSize: 11.5, fontWeight: eksik ? FontWeight.w800 : FontWeight.w700, color: eksik ? Renk.uyari : Renk.soluk)),
+          ]),
+        ),
+        SizedBox(height: o.kartIc),
+        Wrap(spacing: _cipAra, runSpacing: _cipAra, children: cipler),
+        if (alt != null) ...[const SizedBox(height: _cipAra), alt],
+      ]),
+    );
+  }
+
+  Widget _cip(_Olcu o, Key key, String ad, int fiyat, {required bool on, required VoidCallback bas, bool kutu = false, bool hap = false, bool arti = true}) {
+    final h = hap ? o.notH : o.cipH;
+    final r = hap ? h / 2 : o.cipR;
+    final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(r),
+        onTap: bas,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: h,
+          padding: EdgeInsets.symmetric(horizontal: o.cipYan),
+          decoration: BoxDecoration(
+            color: on ? null : Renk.yuzey,
+            gradient: on ? LinearGradient(colors: [Renk.marka, marka2], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+            borderRadius: BorderRadius.circular(r),
+            border: on ? null : Border.all(color: const Color(0x0F0F172A)),
+            boxShadow: on
+                ? [BoxShadow(color: Renk.marka.withValues(alpha: .45), blurRadius: 18, spreadRadius: -8, offset: const Offset(0, 8))]
+                : const [BoxShadow(color: Color(0x120F172A), blurRadius: 2, offset: Offset(0, 1))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (kutu) ...[
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: on ? Colors.white : null,
+                  borderRadius: BorderRadius.circular(6),
+                  border: on ? null : Border.all(color: const Color(0x8C64748B), width: 1.5),
+                ),
+                child: on ? Icon(Icons.check_rounded, size: 13, color: Renk.marka) : null,
+              ),
+              SizedBox(width: o.cipIc),
+            ],
+            Text(ad, maxLines: 1, style: TextStyle(fontSize: hap ? o.notYazi : o.yazi, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.yazi)),
+            if (fiyat > 0) ...[
+              SizedBox(width: o.cipIc),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: on ? Colors.white.withValues(alpha: .2) : Renk.basari.withValues(alpha: .11),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text('${arti ? '+' : ''}${para(fiyat)}',
+                    style: TextStyle(fontSize: o.fiyatYazi, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _ust(bool dar) {
+    final gs = dar ? 44.0 : 58.0;
+    final gorsel = u.gorsel;
+    final yedek = Container(color: Renk.ic, child: Icon(Icons.local_cafe_outlined, size: 26, color: Renk.soluk));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.alphaBlend(Renk.marka.withValues(alpha: .07), Renk.yuzey), Renk.yuzey],
+        ),
+      ),
+      child: Row(children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [BoxShadow(color: Color(0x590F172A), blurRadius: 16, spreadRadius: -8, offset: Offset(0, 6))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: SizedBox(width: gs, height: gs, child: gorsel == null ? yedek : UrunGorseli(gorsel, yedek: yedek, onbellekGenislik: 160)),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 18 : 21, fontWeight: FontWeight.w800, letterSpacing: -.2, color: Renk.yazi)),
+            const SizedBox(height: 3),
+            Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        _kutuDugme(Icons.close_rounded, 'Kapat', () => Navigator.pop(context), boyut: 46, zemin: Renk.ic, kenarsiz: true, r: 14),
+      ]),
+    );
+  }
+
+  Widget _kutuDugme(IconData ikon, String ipucu, VoidCallback? bas, {double boyut = 50, Color? zemin, bool kenarsiz = false, double r = 12}) => Tooltip(
         message: ipucu,
         child: Material(
-          color: Renk.yuzey,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
+          color: zemin ?? Renk.yuzey,
+          elevation: kenarsiz && zemin == null ? 1 : 0,
+          shadowColor: const Color(0x330F172A),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: kenarsiz ? BorderSide.none : BorderSide(color: Renk.cizgi)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(r),
             onTap: bas,
             child: SizedBox(width: boyut, height: boyut, child: Icon(ikon, size: 22, color: Renk.yazi)),
           ),
         ),
       );
 
-  Widget _baslikSatiri(Widget ikon, String ad, [String? kural, bool uyari = false]) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: Row(children: [
-          Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(9)),
-            child: ikon,
-          ),
-          const SizedBox(width: 7),
-          Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi))),
-          if (kural != null) Text(kural, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: uyari ? Renk.uyari : Renk.soluk)),
-        ]),
-      );
-
-  Widget _boylar(bool dar) {
-    final vs = u.varyantlar;
-    return Row(children: [
-      for (var i = 0; i < vs.length; i++) ...[
-        if (i > 0) const SizedBox(width: 6),
-        Expanded(child: _boyKarti(vs[i], i, vs.length, dar)),
-      ],
-    ]);
-  }
-
-  Widget _boyKarti(Varyant v, int i, int n, bool dar) {
-    final on = _varyant == v.id;
-    final olcek = n <= 1 ? 1.0 : .7 + .3 * i / (n - 1);
-    return Material(
-      color: on ? Renk.markaAcik : Renk.yuzey,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: 2)),
-      child: InkWell(
-        key: ValueKey('tz-boy-${v.id}'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => setState(() => _varyant = v.id),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: dar ? 50 : 74),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Column(mainAxisAlignment: MainAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-              if (!dar)
-                SizedBox(
-                  width: 30,
-                  height: 28,
-                  child: Align(alignment: Alignment.bottomCenter, child: _BoyIkon(boyut: 28 * olcek, renk: on ? Renk.marka : Renk.soluk)),
-                ),
-              Text(v.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 13.5 : 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
-              Text(para(v.fiyat), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.soluk)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _notlar(bool dar) {
-    final secili = _not.text.trim();
-    Widget cip(String n) {
-      final on = secili == n;
-      return Material(
-        color: on ? Renk.marka : Renk.yuzey,
-        shape: StadiumBorder(side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: () => setState(() => _not.text = on ? '' : n),
-          child: Container(
-            constraints: BoxConstraints(minHeight: dar ? 34 : 40),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            child: Text(n, maxLines: 1, style: TextStyle(fontSize: dar ? 12 : 13, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.yazi)),
-          ),
-        ),
-      );
-    }
-
-    if (dar) {
-      return SizedBox(
-        height: 34,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: tezgahNotlari.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 6),
-          itemBuilder: (_, i) => cip(tezgahNotlari[i]),
-        ),
-      );
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (var i = 0; i < tezgahNotlari.length; i += 2)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(children: [
-            Expanded(child: cip(tezgahNotlari[i])),
-            const SizedBox(width: 6),
-            Expanded(child: i + 1 < tezgahNotlari.length ? cip(tezgahNotlari[i + 1]) : const SizedBox()),
-          ]),
-        ),
-      SizedBox(
-        height: 42,
-        child: TextField(
-          controller: _not,
-          maxLength: 160,
-          style: TextStyle(fontSize: 14, color: Renk.yazi),
-          decoration: InputDecoration(
-            counterText: '',
-            isDense: true,
-            filled: true,
-            fillColor: Renk.yuzey,
-            hintText: 'Yazın: bardağa ve barista ekranına çıkar',
-            hintStyle: TextStyle(fontSize: 14, color: Renk.soluk),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.cizgi)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.cizgi)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.marka, width: 1.5)),
-          ),
-        ),
-      ),
-    ]);
-  }
-
-  static bool _solGrupMu(String ad) => RegExp(r'(^|\s)(buz|buzlu|ice)', caseSensitive: false).hasMatch(ad);
-  List<SecenekGrubu> get _solGruplar => [for (final g in u.gruplar) if (_solGrupMu(g.ad)) g];
-  List<SecenekGrubu> get _sagGruplar => [for (final g in u.gruplar) if (!_solGrupMu(g.ad)) g];
-
-  Widget _grupKarti(SecenekGrubu g, double kartW, bool dar, {bool sol = false}) {
-    final eksik = _eksik?.id == g.id;
-    if (sol) {
-      // Sol panel: çerçevesiz, 2 sütun (Özel istek düzeniyle aynı).
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _baslikSatiri(Icon(_grupIkon(g.ad), size: 17, color: Renk.marka), g.ad, _kural(g), eksik),
-        LayoutBuilder(builder: (_, k) {
-          final w = (k.maxWidth - 8) / 2;
-          return Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final s in g.secenekler) SizedBox(width: w, child: _secenek(g, s, dar)),
-          ]);
-        }),
-      ]);
-    }
-    final ic = kartW - (dar ? 16 : 20) - 2.5; // iç boşluk + 1px kenarlık
-    final n = dar ? 2 : math.max(1, ((ic + 8) / (124 + 8)).floor());
-    final w = (ic - 8 * (n - 1)) / n;
-    return Container(
-      padding: EdgeInsets.fromLTRB(dar ? 8 : 10, dar ? 7 : 9, dar ? 8 : 10, dar ? 8 : 10),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: eksik ? Renk.uyari : Renk.cizgi)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _baslikSatiri(Icon(_grupIkon(g.ad), size: 17, color: Renk.marka), g.ad, _kural(g), eksik),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in g.secenekler) SizedBox(width: w, child: _secenek(g, s, dar)),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _secenek(SecenekGrubu g, Secenek s, bool dar) {
-    final on = _secim[g.id]!.contains(s.id);
-    return Material(
-      color: on ? Renk.markaAcik : Renk.yuzey,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: 2)),
-      child: InkWell(
-        key: ValueKey('tz-sec-${s.id}'),
-        borderRadius: BorderRadius.circular(13),
-        onTap: () => _dokun(g, s),
-        child: ConstrainedBox(
-          // Web v3: onay kutusu yok, ad ortalı, ek fiyat yeşil "+₺".
-          constraints: BoxConstraints(minHeight: dar ? 46 : 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-              Text(s.ad, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, height: 1.2, fontWeight: FontWeight.w700, color: on ? Renk.marka : Renk.yazi)),
-              if (s.fiyat > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text('+${para(s.fiyat)}',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
-                ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _alt(bool dar) {
     final eksik = _eksik;
+    final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .25)!;
     return Container(
-      padding: EdgeInsets.fromLTRB(14, 10, 14, dar ? 10 : 12),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+      padding: EdgeInsets.fromLTRB(18, 12, 18, dar ? 10 : 14),
+      decoration: BoxDecoration(
+        color: Renk.yuzey,
+        boxShadow: const [BoxShadow(color: Color(0x590F172A), blurRadius: 24, spreadRadius: -18, offset: Offset(0, -10))],
+      ),
       child: Row(children: [
-        _kutuDugme(Icons.remove_rounded, 'Azalt', () => setState(() => _adet = math.max(1, _adet - 1))),
-        SizedBox(width: 40, child: Text('$_adet', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.yazi))),
-        _kutuDugme(Icons.add_rounded, 'Artır', () => setState(() => _adet = math.min(99, _adet + 1))),
-        const SizedBox(width: 12),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(16)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            _kutuDugme(Icons.remove_rounded, 'Azalt', () => setState(() => _adet = math.max(1, _adet - 1)), boyut: 46, kenarsiz: true),
+            SizedBox(width: 44, child: Text('$_adet', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.yazi))),
+            _kutuDugme(Icons.add_rounded, 'Artır', () => setState(() => _adet = math.min(99, _adet + 1)), boyut: 46, kenarsiz: true),
+          ]),
+        ),
+        const SizedBox(width: 14),
         Expanded(
-          child: SizedBox(
-            height: 48,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 54,
+            decoration: BoxDecoration(
+              color: eksik != null ? const Color(0xFF94A3B8) : null,
+              gradient: eksik != null ? null : LinearGradient(colors: [Renk.marka, marka2], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: eksik != null ? null : [BoxShadow(color: Renk.marka.withValues(alpha: .5), blurRadius: 24, spreadRadius: -12, offset: const Offset(0, 12))],
+            ),
             child: Material(
-              color: eksik != null ? Renk.soluk : Renk.marka,
-              borderRadius: BorderRadius.circular(15),
+              color: Colors.transparent,
               child: InkWell(
                 key: const ValueKey('tz-secim-ekle'),
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(16),
                 onTap: eksik != null ? null : _onayla,
                 child: Center(
                   child: eksik != null
@@ -517,7 +601,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                       : Row(mainAxisSize: MainAxisSize.min, children: [
                           const Icon(Icons.add_rounded, size: 22, color: Colors.white),
                           const SizedBox(width: 8),
-                          Text(widget.duzenle ? 'Güncelle' : 'Sepete ekle', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white)),
+                          Text(widget.duzenle ? 'Güncelle' : 'Sepete ekle', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, letterSpacing: -.2, color: Colors.white)),
                           const SizedBox(width: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -533,6 +617,34 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       ]),
     );
   }
+}
+
+/// Seçenek penceresi ölçü kademeleri (web .ak / .ak.sik / .ak.sik.dar).
+class _Olcu {
+  const _Olcu({
+    required this.cipH,
+    required this.cipYan,
+    required this.cipIc,
+    required this.cipR,
+    required this.yazi,
+    required this.fiyatYazi,
+    required this.notH,
+    required this.notYazi,
+    required this.kartUst,
+    required this.kartAlt,
+    required this.kartYan,
+    required this.kartIc,
+    required this.kartR,
+    required this.kartArasi,
+    required this.izgara,
+    required this.baslikH,
+  });
+  final double cipH, cipYan, cipIc, cipR, yazi, fiyatYazi, notH, notYazi;
+  final double kartUst, kartAlt, kartYan, kartIc, kartR, kartArasi, izgara, baslikH;
+
+  static const rahat = _Olcu(cipH: 44, cipYan: 15, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 38, notYazi: 13, kartUst: 12, kartAlt: 14, kartYan: 14, kartIc: 10, kartR: 18, kartArasi: 10, izgara: 12, baslikH: 28);
+  static const sik = _Olcu(cipH: 36, cipYan: 11, cipIc: 7, cipR: 11, yazi: 13, fiyatYazi: 11, notH: 34, notYazi: 13, kartUst: 9, kartAlt: 10, kartYan: 11, kartIc: 7, kartR: 18, kartArasi: 8, izgara: 10, baslikH: 28);
+  static const enSik = _Olcu(cipH: 32, cipYan: 9, cipIc: 5, cipR: 9, yazi: 12.5, fiyatYazi: 10.5, notH: 34, notYazi: 12.5, kartUst: 7, kartAlt: 8, kartYan: 9, kartIc: 6, kartR: 14, kartArasi: 6, izgara: 10, baslikH: 24);
 }
 
 IconData _grupIkon(String ad) {
