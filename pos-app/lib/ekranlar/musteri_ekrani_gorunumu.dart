@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../app/hareket.dart';
 import '../core/bicim.dart';
+import 'isletme_logosu.dart';
 import 'reklam_video.dart';
 import 'urun_gorseli.dart';
 
@@ -420,7 +421,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       height: boy,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(yaricap), color: beyazZemin ? Colors.white : null, boxShadow: golge),
       clipBehavior: Clip.antiAlias,
-      child: UrunGorseli(logo, yedek: harf),
+      // macOS'ta görsel önbellek katmanı logoyu yükleyemiyordu (yerine baş harf); tezgâhla aynı indirme yolu.
+      child: IsletmeLogosu(yol: logo, yedek: harf),
     );
   }
 
