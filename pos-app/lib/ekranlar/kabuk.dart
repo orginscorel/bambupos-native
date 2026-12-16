@@ -257,7 +257,9 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
 
   return AltCubuk(
     isletme: (kim['isletme'] as String?) ?? o.isletme,
-    cihaz: (kim['cihaz'] as String?) ?? '${o.cihazAd} · ${platformAdi()}',
+    // 2026-12-16 (web ile aynı): cihaz türü açıkça — "Tablet · Kasa Tableti · Android · Uygulama".
+    cihaz: cihazKunyesi(context, (kim['cihaz'] as String?) ?? o.cihazAd),
+    cihazIkon: cihazTuru(context).$2,
     kisi: kisi,
     rol: rol,
     kisiMenusu: (_) => KisiMenusuIci(
