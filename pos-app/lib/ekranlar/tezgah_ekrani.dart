@@ -933,6 +933,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   (String, String) _servisDugmesi(SecenekGrubu g, Secenek s) {
     if (s.ad.toLowerCase().contains('karton')) return ('Karton', 'karton-bardak');
+    if (s.ad.toLowerCase().contains('plastik')) return ('Plastik', 'plastik-bardak');
     return g.ad.toLowerCase().contains('soğuk') ? ('Bardak', 'cam-bardak') : ('Fincan', 'fincan');
   }
 

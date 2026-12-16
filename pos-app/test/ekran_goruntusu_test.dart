@@ -1634,7 +1634,7 @@ String _servisliKatalog() {
         'id': id, 'name': ad, 'selection_type': 'single', 'is_required': true, 'min_select': 1, 'max_select': 1, 'free_limit': 0,
         'options': [
           {'id': id * 10 + 1, 'name': yerinde, 'price_minor': 0, 'is_default': false},
-          {'id': id * 10 + 2, 'name': 'Karton bardakta', 'price_minor': 0, 'is_default': false},
+          {'id': id * 10 + 2, 'name': ad.endsWith('soğuk') ? 'Plastik bardakta' : 'Karton bardakta', 'price_minor': 0, 'is_default': false},
         ],
       };
   for (final u in (k['products'] as List).cast<Map<String, dynamic>>()) {
