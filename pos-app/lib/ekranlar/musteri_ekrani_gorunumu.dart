@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -46,6 +47,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   late final AnimationController _bulut = AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat(reverse: true);
   late final AnimationController _nefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500))..repeat(reverse: true);
   late final AnimationController _tesekkurA = AnimationController(vsync: this, duration: const Duration(milliseconds: 3600));
+  /* KARŞILAMA v5 "sahne" (2026-12-16, web birebir): parçacıklar + sinyal dalgaları +
+     yörüngeler tek CustomPainter'da, süre kronometreden (döngü sınırında sıçrama yok). */
+  late final AnimationController _sahne = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+  final Stopwatch _sahneSaat = Stopwatch()..start();
+  Timer? _karsilamaZaman;
+  int _karsilamaTik = 0;
   final ScrollController _liste = ScrollController();
   int _kalemSayisi = 0;
   Timer? _saat;
@@ -71,6 +78,11 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     _saat = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
+    _karsilamaZaman = Timer.periodic(const Duration(milliseconds: 4500), (_) {
+      if (!mounted || _d['durum'] == 'odendi' || (_d['kalemler'] as List? ?? const []).isNotEmpty) return;
+      if (_reklamda || !_goster('nefes')) return;
+      setState(() => _karsilamaTik++);
+    });
     if (widget.ilkVeri?['durum'] == 'odendi') _tesekkurA.forward(from: 0);
     final ek = widget.ilkVeri?['ek'];
     if (ek is Map) {
@@ -95,6 +107,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     _gorselSure?.cancel();
     _soket?.close();
     _saat?.cancel();
+    _karsilamaZaman?.cancel();
+    _sahne.dispose();
+    _sahneSaat.stop();
     _bulut.dispose();
     _nefes.dispose();
     _tesekkurA.dispose();
@@ -543,25 +558,111 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       ),
       child: _logo(8.5 * em, 2 * em, 4 * em),
     );
+    final canli = _goster('nefes');
+    final marka = '${_d['marka'] ?? ''}'.trim();
+    final ayarMetni = _yazi('karsilama', 'Hoş geldiniz');
+    final baslik = canli && (_karsilamaTik ~/ 2).isOdd && marka.isNotEmpty ? marka : ayarMetni;
+    final ipuclari = [_tyazi('ipucu', 'Siparişiniz bu ekranda anlık görünür'), 'Kampanya ve indirimler sepetinize otomatik yansır', 'Bizi tercih ettiğiniz için teşekkür ederiz'];
+    final ipucu = canli ? ipuclari[_karsilamaTik % ipuclari.length] : ipuclari.first;
+    final sahneBoy = 16.5 * em;
+    final ikinci = _c('harf_2', 0xFF2563EB);
+    final basStil = TextStyle(fontSize: 3.8 * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.8 * em, height: 1.1, color: _ink);
     return Stack(children: [
+      if (canli)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _sahne,
+                builder: (_, _) => CustomPaint(painter: _ParcaBoya(_sahneSaat.elapsedMilliseconds / 1000, _marka, em)),
+              ),
+            ),
+          ),
+        ),
       Center(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _goster('nefes')
-                ? AnimatedBuilder(
-                    animation: _nefes,
-                    builder: (_, c) => Transform.translate(offset: Offset(0, -.4 * em * Curves.easeInOut.transform(_nefes.value)), child: c),
-                    child: halka,
-                  )
-                : halka,
-            SizedBox(height: 2 * em),
+            SizedBox(
+              width: sahneBoy,
+              height: sahneBoy,
+              child: Stack(alignment: Alignment.center, children: [
+                if (canli)
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: _sahne,
+                        builder: (_, _) => CustomPaint(painter: _SahneBoya(_sahneSaat.elapsedMilliseconds / 1000, _marka, ikinci, em)),
+                      ),
+                    ),
+                  ),
+                canli
+                    ? AnimatedBuilder(
+                        animation: _nefes,
+                        builder: (_, c) => Transform.translate(offset: Offset(0, -.4 * em * Curves.easeInOut.transform(_nefes.value)), child: c),
+                        child: halka,
+                      )
+                    : halka,
+              ]),
+            ),
+            SizedBox(height: .6 * em),
             if (_goster('selam'))
-              Text(_selam.toUpperCase(), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700, letterSpacing: .2 * em, color: _marka)),
+              canli
+                  ? _Kademeli(
+                      key: ValueKey('selam$_selam'),
+                      parcalar: _selam.replaceAll('i', 'İ').toUpperCase().split(''),
+                      aralik: 45,
+                      bulanik: false,
+                      stil: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700, letterSpacing: .2 * em, color: _marka),
+                    )
+                  : Text(_selam.replaceAll('i', 'İ').toUpperCase(), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700, letterSpacing: .2 * em, color: _marka)),
             SizedBox(height: .15 * em),
-            Text(_yazi('karsilama', 'Hoş geldiniz'), textAlign: TextAlign.center, style: TextStyle(fontSize: 3.8 * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.8 * em, height: 1.1)),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 14 * 3.8 * em),
+              child: canli
+                  ? _Kademeli(key: ValueKey('b$baslik'), parcalar: baslik.split(' '), aralik: 130, bulanik: true, bosluk: true, stil: basStil)
+                  : Text(baslik, textAlign: TextAlign.center, style: basStil),
+            ),
+            SizedBox(height: .55 * em),
+            TweenAnimationBuilder<double>(
+              key: ValueKey('c$baslik'),
+              tween: Tween(begin: canli ? 0 : 1, end: 1),
+              duration: const Duration(milliseconds: 1100),
+              curve: const Interval(.4, 1, curve: Curves.easeOutCubic),
+              builder: (_, v, _) => Opacity(
+                opacity: v,
+                child: Transform.scale(
+                  scaleX: v,
+                  child: Container(
+                    width: 7 * em,
+                    height: .22 * em,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(99),
+                      gradient: LinearGradient(colors: [_marka.withValues(alpha: 0), _marka, ikinci, ikinci.withValues(alpha: 0)]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             if (_goster('ipucu')) ...[
               SizedBox(height: .9 * em),
-              Text(_tyazi('ipucu', 'Siparişiniz bu ekranda anlık görünür'), textAlign: TextAlign.center, style: TextStyle(fontSize: 1.15 * em, color: _ikinci)),
+              SizedBox(
+                height: 1.6 * em,
+                child: ClipRect(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 500),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (c, a) {
+                      final girer = c.key == ValueKey(ipucu);
+                      return FadeTransition(
+                        opacity: a,
+                        child: SlideTransition(position: Tween<Offset>(begin: Offset(0, girer ? 1 : -1), end: Offset.zero).animate(a), child: c),
+                      );
+                    },
+                    child: Text(ipucu, key: ValueKey(ipucu), textAlign: TextAlign.center, style: TextStyle(fontSize: 1.15 * em, color: _ikinci)),
+                  ),
+                ),
+              ),
             ],
           ]),
         ),
@@ -572,9 +673,14 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           right: 0,
           bottom: 2.6 * em,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            cip(Icons.credit_card_rounded, 'Kart'),
-            cip(Icons.contactless_outlined, 'Temassız'),
-            cip(Icons.payments_outlined, 'Nakit'),
+            for (final (i, (ik, y)) in [(Icons.credit_card_rounded, 'Kart'), (Icons.contactless_outlined, 'Temassız'), (Icons.payments_outlined, 'Nakit')].indexed)
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: canli ? 0 : 1, end: 1),
+                duration: Duration(milliseconds: 700 + 120 * i),
+                curve: Interval(i * .15, 1, curve: Curves.easeOutCubic),
+                builder: (_, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, (1 - v) * em), child: c)),
+                child: cip(ik, y),
+              ),
           ]),
         ),
     ]);
@@ -996,4 +1102,143 @@ class BambumLogo extends StatelessWidget {
           ),
         ]),
       );
+}
+
+
+/// Karşılama v5: harf/kelime kademeli açılış (web .bos-selam span / .bos-hos .kl).
+/// Her parça kendi gecikmesiyle aşağıdan kayarak (başlıkta bulanıktan nete) gelir.
+class _Kademeli extends StatefulWidget {
+  const _Kademeli({super.key, required this.parcalar, required this.aralik, required this.stil, this.bulanik = false, this.bosluk = false});
+  final List<String> parcalar;
+  final int aralik;
+  final TextStyle stil;
+  final bool bulanik;
+  final bool bosluk;
+  @override
+  State<_Kademeli> createState() => _KademeliState();
+}
+
+class _KademeliState extends State<_Kademeli> with SingleTickerProviderStateMixin {
+  late final int _bas = widget.bulanik ? 120 : 0;
+  late final int _parca = widget.bulanik ? 800 : 600;
+  late final AnimationController _a = AnimationController(
+      vsync: this, duration: Duration(milliseconds: _bas + widget.aralik * widget.parcalar.length + _parca))
+    ..forward();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final toplam = _a.duration!.inMilliseconds.toDouble();
+    final fs = widget.stil.fontSize ?? 14;
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (_, _) {
+        final ms = _a.value * toplam;
+        final ogeler = <Widget>[];
+        for (var i = 0; i < widget.parcalar.length; i++) {
+          final p = widget.parcalar[i];
+          final t = ((ms - _bas - i * widget.aralik) / _parca).clamp(0.0, 1.0);
+          final e = Curves.easeOutCubic.transform(t);
+          Widget w = Text(p == ' ' ? '\u00a0' : p, style: widget.stil);
+          if (widget.bulanik && t < .6) {
+            final sigma = 10 * (1 - t / .6);
+            if (sigma > .3) w = ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: w);
+          }
+          ogeler.add(Opacity(
+            opacity: e,
+            child: Transform.translate(
+              offset: Offset(0, (1 - e) * (widget.bulanik ? .45 : .6) * fs),
+              child: widget.bulanik ? Transform.scale(scale: .96 + .04 * e, child: w) : w,
+            ),
+          ));
+        }
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: widget.bosluk ? .26 * fs : 0,
+          children: ogeler,
+        );
+      },
+    );
+  }
+}
+
+/// Karşılama v5: yükselen yumuşak parçacıklar (web .bos-parca, sabit yerleşim).
+class _ParcaBoya extends CustomPainter {
+  _ParcaBoya(this.t, this.renk, this.em);
+  final double t;
+  final Color renk;
+  final double em;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final boya = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1);
+    for (var n = 1; n <= 14; n++) {
+      final b = (.35 + ((n * 7) % 9) / 10) * em;
+      final sure = 11.0 + ((n * 5) % 8);
+      final f = ((t + ((n * 13) % 17)) % sure) / sure; // 0..1
+      final kay = (n.isOdd ? 1 : -1) * (1 + (n % 4)) * em;
+      final x = size.width * (((n * 37) % 100) / 100) + kay * math.sin(f * math.pi);
+      final y = size.height + 2 * em - f * (size.height * 1.12 + 2 * em);
+      final olcek = f < .5 ? .6 + .8 * f : 1 - .6 * (f - .5);
+      final saydam = (.12 + ((n * 3) % 5) / 25) * (f > .5 ? (1 - (f - .5) * 2) : 1);
+      boya.color = renk.withValues(alpha: saydam.clamp(0, 1));
+      canvas.drawCircle(Offset(x, y), b / 2 * olcek, boya);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ParcaBoya o) => o.t != t || o.renk != renk;
+}
+
+/// Karşılama v5: logo çevresinde sinyal dalgaları + iki ters dönen yörünge ve ışık noktaları.
+class _SahneBoya extends CustomPainter {
+  _SahneBoya(this.t, this.renk, this.renk2, this.em);
+  final double t;
+  final Color renk;
+  final Color renk2;
+  final double em;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final m = size.center(Offset.zero);
+    // Dalgalar: 4.5 sn, 1.5 sn arayla üç tane; yuvarlak köşeli kare, büyüyüp söner.
+    for (var i = 0; i < 3; i++) {
+      final f = ((t - i * 1.5) % 4.5) / 4.5;
+      if (t - i * 1.5 < 0) continue;
+      final e = Curves.easeOut.transform(f);
+      final kenar = 10 * em * (.92 + .83 * e);
+      final r = RRect.fromRectAndRadius(Rect.fromCenter(center: m, width: kenar, height: kenar), Radius.circular(2.8 * em * (kenar / (10 * em))));
+      canvas.drawRRect(r, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = renk.withValues(alpha: .45 * (1 - f)));
+    }
+    void yorunge(double cap, double sure, bool ters, Color c, double bas) {
+      final aci = (ters ? -1 : 1) * (t / sure) * 2 * math.pi + bas;
+      final rect = Rect.fromCircle(center: m, radius: cap / 2);
+      final kalem = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      kalem.color = c.withValues(alpha: .55);
+      canvas.drawArc(rect, aci - math.pi * .75, math.pi * .5, false, kalem);
+      kalem.color = c.withValues(alpha: .18);
+      canvas.drawArc(rect, aci - math.pi * .25, math.pi * .5, false, kalem);
+      final nokta = m + Offset(math.cos(aci - math.pi * .5), math.sin(aci - math.pi * .5)) * (cap / 2);
+      canvas.drawCircle(nokta, .55 * em, Paint()
+        ..color = c.withValues(alpha: .45)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, .5 * em));
+      canvas.drawCircle(nokta, .3 * em, Paint()..color = c);
+    }
+    yorunge(13 * em, 14, false, renk, 0);
+    yorunge(15.4 * em, 22, true, renk2, math.pi);
+  }
+
+  @override
+  bool shouldRepaint(_SahneBoya o) => o.t != t || o.renk != renk || o.renk2 != renk2;
 }
