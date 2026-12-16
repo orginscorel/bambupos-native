@@ -115,7 +115,10 @@ ThemeData temaKur({String? yaziTipiAdi}) {
     colorScheme: sema,
     scaffoldBackgroundColor: Renk.zemin,
     visualDensity: VisualDensity.standard,
-    splashFactory: InkRipple.splashFactory,
+    // Dokunma dalgası (ripple) her karede altındaki bütün Material yüzeyi yeniden
+    // boyar; büyük kart/panelde Windows'ta tıklamayı geciktiriyordu (2026-12-16).
+    // Basılı rengi (highlight) ve Basilir içe basma hissi kalır.
+    splashFactory: NoSplash.splashFactory,
     // Sayfa geçişleri: app/hareket.dart (bütün platformlarda aynı dil).
     pageTransitionsTheme: posSayfaGecisleri(),
     textTheme: (_k ? Typography.whiteMountainView : Typography.blackMountainView).apply(fontFamily: ad, bodyColor: Renk.yazi, displayColor: Renk.yazi),

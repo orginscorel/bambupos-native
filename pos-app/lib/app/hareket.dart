@@ -26,6 +26,15 @@ abstract final class Hareket {
   static const giris = Cubic(0.05, 0.7, 0.1, 1.0);
   static const cikis = Cubic(0.3, 0.0, 0.8, 0.15);
 
+  /// UCUZ GEÇİŞ (2026-12-16, işletme: "açılan modal / siparişler ekranı / tıklama
+  /// animasyonları Windows'ta kasıyor — kalıcı çöz, tüm sürümlerde"):
+  /// geçişler HAREKETİ korur ama saydamlık katmanı (FadeTransition) açmaz.
+  /// Saydamlık bütün pencereyi her karede ekran dışı katmana çizip yeniden
+  /// harmanlar; ekran kartı zayıf/sürücüsüz Windows'ta asıl kasma budur.
+  /// Pencere/çekmece: yalnız ölçek/kayma (karartma perdesi kendi rengini söndürür,
+  /// ucuz). Kartlar: yalnız kayma. Android/iOS/macOS dahil her sürümde aynı.
+  static const ucuz = true;
+
   /// Cihazda "animasyonları azalt" açıksa geçişler kapanır.
   static bool kapali(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 }
@@ -94,9 +103,7 @@ class _SayfaGecisiState extends State<_SayfaGecisi> {
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _gir,
-      child: AnimatedBuilder(
+    final gecis = AnimatedBuilder(
         animation: Listenable.merge([_gir, _arka]),
         // Alttaki sayfa %35 kararır: saydamlık katmanı yerine üstüne siyah örtü.
         // AKICILIK (2026-12-16): sayfa kendi katmanında bir kez boyanır; geçiş
@@ -105,13 +112,15 @@ class _SayfaGecisiState extends State<_SayfaGecisi> {
         builder: (context, child) {
           final t = _gir.value;
           final g = _arka.value;
+          // Ucuz: ölçek yok (tam ekran yeniden örnekleme), yalnız kısa kayma.
+          if (Hareket.ucuz) return Transform.translate(offset: Offset(0, 18 * (1 - t)), child: child);
           return Transform.translate(
             offset: Offset(0, 24 * (1 - t)),
             child: Transform.scale(scale: (0.97 + .03 * t) * (1 - .03 * g), child: child),
           );
         },
-      ),
-    );
+      );
+    return Hareket.ucuz ? gecis : FadeTransition(opacity: _gir, child: gecis);
   }
 }
 
@@ -172,14 +181,25 @@ class _PencereRotasi<T> extends DialogRoute<T> {
       KlavyePayi(child: super.buildPage(context, animation, secondaryAnimation));
 
   @override
-  Duration get transitionDuration => Hareket.orta;
+  Duration get transitionDuration => Hareket.ucuz ? const Duration(milliseconds: 160) : Hareket.orta;
 
   @override
-  Duration get reverseTransitionDuration => Hareket.kisa;
+  Duration get reverseTransitionDuration => Hareket.ucuz ? const Duration(milliseconds: 80) : Hareket.kisa;
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     if (Hareket.kapali(context)) return child;
+    if (Hareket.ucuz) {
+      // Saydamlıksız: pencere kısa bir kaymayla yerine oturur, kapanırken anında kalkar.
+      final k = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      return AnimatedBuilder(
+        animation: k,
+        child: RepaintBoundary(child: child),
+        builder: (_, c) => animation.status == AnimationStatus.reverse
+            ? Offstage(child: c)
+            : Transform.translate(offset: Offset(0, 14 * (1 - k.value)), child: c),
+      );
+    }
     final buyu = CurvedAnimation(parent: animation, curve: Curves.easeOutBack, reverseCurve: Curves.easeInCubic);
     final son = CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn);
     return FadeTransition(
@@ -238,6 +258,14 @@ class _BelirmeState extends State<Belirme> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (Hareket.ucuz) {
+      // Kart başına saydamlık katmanı yok (siparişler / masalar ızgarası 24 kart birden).
+      return AnimatedBuilder(
+        animation: _t,
+        child: RepaintBoundary(child: widget.child),
+        builder: (_, child) => _c.isCompleted ? child! : Transform.translate(offset: Offset(0, 10 * (1 - _t.value)), child: child),
+      );
+    }
     return FadeTransition(
       opacity: _t,
       child: AnimatedBuilder(
@@ -346,6 +374,8 @@ class _GirenCikanState extends State<_GirenCikan> {
   @override
   Widget build(BuildContext context) {
     final cik = _sonCikis = _cikiyor;
+    // Ucuz: çıkan ekran hemen gizlenir (iki ekran üst üste çizilmez), giren kayarak gelir.
+    if (Hareket.ucuz) return cik ? Offstage(child: widget.cikan(_e)) : widget.yeni(_e);
     return FadeTransition(
       opacity: cik ? kAlwaysCompleteAnimation : _e,
       child: cik ? widget.cikan(_e) : widget.yeni(_e),

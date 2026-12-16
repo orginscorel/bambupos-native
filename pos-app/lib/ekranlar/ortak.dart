@@ -241,7 +241,7 @@ Future<T?> cekmeceAc<T>(BuildContext context, {required String baslik, required 
     ),
     transitionBuilder: (_, a, _, child) => SlideTransition(
       position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-      child: child,
+      child: RepaintBoundary(child: child), // kayarken içerik yeniden boyanmaz
     ),
   );
 }
