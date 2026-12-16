@@ -4,6 +4,7 @@
 //   • Windows: uygulamanın ikinci bir kopyası `--musteri-ekrani --port=N` ile açılır;
 //     çalıştırıcı (windows/runner/main.cpp) onu ikinci monitörde kenarlıksız tam
 //     ekran yerleştirir. Veri 127.0.0.1 üzerindeki WebSocket ile akar.
+//   • macOS: ikinci monitörde kenarlıksız pencere, aynı süreçte ikinci motor (kanal Android ile aynı).
 //   • Android (Sunmi D2 vb. çift ekranlı POS): Presentation API — MainActivity'deki
 //     MusteriEkraniKopru ikinci ekranda `secondaryDisplayMain` girişini çalıştırır;
 //     veri "bambumpos/musteri_ekrani" kanalıyla gider.
@@ -65,9 +66,13 @@ class MusteriEkrani {
 
   bool get _windows => !kIsWeb && Platform.isWindows;
   bool get _android => !kIsWeb && Platform.isAndroid;
+  // macOS (2026-12-16): aynı süreçte ikinci Flutter motoru + ikinci monitörde pencere
+  // (macos/Runner/MainFlutterWindow.swift → BbMusteriEkrani). Kanal sözleşmesi Android ile aynı.
+  bool get _mac => !kIsWeb && Platform.isMacOS;
+  bool get _kanalli => _android || _mac;
 
   /// Bu platformda müşteri ekranı kurulabilir mi (düğme yalnız burada görünür).
-  bool get destekli => sahteDestekli ?? (_windows || _android);
+  bool get destekli => sahteDestekli ?? (_windows || _android || _mac);
 
   /// Testler: platformu destekli say.
   @visibleForTesting
@@ -133,7 +138,7 @@ class MusteriEkrani {
   Future<bool> ikinciEkranVar() async {
     try {
       if (_windows) return _monitorSayisi() > 1;
-      if (_android) return ((await _kanal.invokeMethod<int>('ekranSayisi')) ?? 0) > 0;
+      if (_kanalli) return ((await _kanal.invokeMethod<int>('ekranSayisi')) ?? 0) > 0;
     } catch (_) {}
     return false;
   }
@@ -244,7 +249,7 @@ class MusteriEkrani {
       if (_bagliOldu) return _soketler.isNotEmpty;
       return DateTime.now().difference(_acilis ?? DateTime.now()) < const Duration(seconds: 45);
     }
-    if (_android) {
+    if (_kanalli) {
       try {
         return (await _kanal.invokeMethod<bool>('acikMi')) ?? true;
       } on MissingPluginException {
@@ -270,7 +275,7 @@ class MusteriEkrani {
       _ikinciEkranda = await ikinciEkranVar();
       if (_windows) {
         await _windowsAc();
-      } else if (_android) {
+      } else if (_kanalli) {
         await _androidAc();
       }
     } catch (e) {
