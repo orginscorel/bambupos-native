@@ -1537,4 +1537,38 @@ void main() {
     }, skip: _dizin == null);
   }
 
+
+  // 2026-12-16: tezgâh logo kartı canlı — parıltı ortası, nefes, dönen karşılama.
+  testWidgets('logo-canli', (t) async {
+    await _boyut(t, const Size(460, 120));
+    CanliLogoKarti.testteCanli = true;
+    addTearDown(() => CanliLogoKarti.testteCanli = false);
+    final logo = Container(width: 64, height: 64, color: const Color(0x2EFFFFFF), alignment: Alignment.center,
+        child: const Text('B', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white)));
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: temaKur(),
+      home: Scaffold(body: Padding(padding: const EdgeInsets.all(20), child: RepaintBoundary(key: _sinir, child: CanliLogoKarti(isim: 'BamBumPOS Demo Kafe', kare: 64, logo: logo)))),
+    ));
+    for (final (ms, ad) in [(0, 'a'), (900, 'b'), (1200, 'c'), (4500, 'd'), (220, 'e'), (2000, 'f')]) {
+      await t.pump(Duration(milliseconds: ms));
+      await _yaz(t, '17-logo-canli-$ad');
+    }
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
+
+  // 2026-12-16: müşteri ekranı karşılama v5 — sahne kareleri (açılış, dalga, başlık dönüşü).
+  testWidgets('musteri-karsilama', (t) async {
+    await _boyut(t, const Size(1280, 720));
+    await t.pumpWidget(RepaintBoundary(
+        key: _sinir,
+        child: MusteriEkraniUygulamasi(ilkVeri: const {'durum': 'bos', 'marka': 'Cofil Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'}})));
+    for (final (ms, ad) in [(250, 'a'), (900, 'b'), (2600, 'c'), (6200, 'd'), (700, 'e')]) {
+      await t.pump(Duration(milliseconds: ms));
+      await _yaz(t, '18-karsilama-$ad');
+    }
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
 }

@@ -2091,45 +2091,22 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       child: Text(isim.trim().isEmpty ? 'B' : isim.trim().substring(0, 1).toUpperCase(),
           style: TextStyle(fontSize: alcak ? 24 : 28, fontWeight: FontWeight.w800, color: Colors.white)),
     );
-    // Web .tz-logo: marka degradesi, beyaz çerçeveli logo, "HOŞ GELDİNİZ" + işletme adı.
-    final ad = Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Renk.marka, Color.lerp(Renk.marka, Colors.black, .3)!]),
-        boxShadow: [BoxShadow(color: Renk.marka.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 4))],
-      ),
-      child: Stack(children: [
-        const Positioned(right: -30, top: -40, child: SizedBox(width: 130, height: 130, child: DecoratedBox(decoration: BoxDecoration(color: Color(0x14FFFFFF), shape: BoxShape.circle)))),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-          child: Row(children: [
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xE6FFFFFF), width: 2),
-                boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: logo == null ? harf : SizedBox(width: kare, height: kare, child: _IsletmeLogosu(api: _api, yol: logo, yedek: harf)),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-                const Text('HOŞ GELDİNİZ', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(isim, maxLines: 1, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
-                ),
-              ]),
-            ),
-            SizedBox(width: kare - 8, child: const Icon(Icons.local_cafe_outlined, size: 22, color: Color(0x8CFFFFFF))),
-          ]),
+    // Web .tz-logo: marka degradesi, beyaz çerçeveli logo, karşılama + işletme adı.
+    // 2026-12-16: canlı kart (parıltı geçişi, nefes alan logo, dönen karşılama).
+    final ad = CanliLogoKarti(
+      isim: isim,
+      kare: kare,
+      logo: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xE6FFFFFF), width: 2),
+          boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
         ),
-      ]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: logo == null ? harf : SizedBox(width: kare, height: kare, child: _IsletmeLogosu(api: _api, yol: logo, yedek: harf)),
+        ),
+      ),
     );
 
     Widget segDugme(String k, IconData ikon, String etiket, {required bool genis}) {
@@ -3593,5 +3570,204 @@ class _IsletmeLogosuState extends State<_IsletmeLogosu> {
     final b = _b;
     if (b == null || _hata) return widget.yedek;
     return Image.memory(b, fit: BoxFit.cover, cacheWidth: 256, gaplessPlayback: true, errorBuilder: (_, _, _) => widget.yedek);
+  }
+}
+
+
+/// TEZGÂH LOGO KARTI — CANLI (2026-12-16, web .tz-logo birebir).
+/// Kartın üstünden ara ara ışık geçer, logo yavaşça "nefes alır", arka plandaki
+/// daireler süzülür, karşılama yazısı (Günaydın · Hoş geldiniz · Afiyet olsun)
+/// 6 sn'de bir kayarak değişir. Yalnız dönüşüm/saydamlık + RepaintBoundary →
+/// kasayı yormaz. Sistem "hareketi azalt" diyorsa hepsi durur.
+class CanliLogoKarti extends StatefulWidget {
+  /// Testte animasyonu zorla çalıştırmak için (varsayılan: testte kapalı).
+  @visibleForTesting
+  static bool testteCanli = false;
+
+  const CanliLogoKarti({super.key, required this.isim, required this.kare, required this.logo});
+  final String isim;
+  final double kare;
+  final Widget logo;
+
+  @override
+  State<CanliLogoKarti> createState() => _CanliLogoKartiState();
+}
+
+class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStateMixin {
+  late final AnimationController _dongu = AnimationController(vsync: this, duration: const Duration(seconds: 7));
+  late final AnimationController _nefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
+  Timer? _selamZaman;
+  int _selam = 0;
+  bool _hareket = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Testlerde (pumpAndSettle) ve "hareketi azalt" açıkken sonsuz animasyon yok.
+    final h = !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) && (CanliLogoKarti.testteCanli || !Platform.environment.containsKey('FLUTTER_TEST'));
+    if (h == _hareket && (_dongu.isAnimating || !h)) return;
+    _hareket = h;
+    if (h) {
+      _dongu.repeat();
+      _nefes.repeat(reverse: true);
+      _selamZaman ??= Timer.periodic(const Duration(seconds: 6), (_) {
+        if (mounted) setState(() => _selam++);
+      });
+    } else {
+      _dongu.stop();
+      _nefes.stop();
+      _selamZaman?.cancel();
+      _selamZaman = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _selamZaman?.cancel();
+    _dongu.dispose();
+    _nefes.dispose();
+    super.dispose();
+  }
+
+  List<String> get _selamlar {
+    final s = DateTime.now().hour;
+    return [s < 5 ? 'İYİ GECELER' : s < 12 ? 'GÜNAYDIN' : s < 18 ? 'İYİ GÜNLER' : 'İYİ AKŞAMLAR', 'HOŞ GELDİNİZ', 'AFİYET OLSUN'];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isim = widget.isim;
+    final n = isim.trim().length;
+    final punto = n <= 16 ? 21.0 : n <= 22 ? 18.0 : n <= 28 ? 16.0 : 14.5;
+    final selam = _hareket ? _selamlar[_selam % 3] : 'HOŞ GELDİNİZ';
+    // Daire süsü: 9 sn'lik gidiş-dönüş (7 sn'lik döngüden türetilir, ayrı denetleyici gerekmez).
+    double orb(double kaydir) => (math.sin((_dongu.value + kaydir) * 2 * math.pi) + 1) / 2;
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Renk.marka, Color.lerp(Renk.marka, Colors.black, .3)!]),
+        boxShadow: [BoxShadow(color: Renk.marka.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 4))],
+      ),
+      child: Stack(children: [
+        // Süzülen daireler
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _dongu,
+              builder: (_, _) => Stack(clipBehavior: Clip.none, children: [
+                Positioned(
+                  right: -30,
+                  top: -40,
+                  child: Transform.translate(
+                    offset: Offset(-26 * orb(0), 18 * orb(0)),
+                    child: Transform.scale(scale: 1 + .15 * orb(0), child: const SizedBox(width: 130, height: 130, child: DecoratedBox(decoration: BoxDecoration(color: Color(0x14FFFFFF), shape: BoxShape.circle)))),
+                  ),
+                ),
+                Positioned(
+                  left: -40,
+                  bottom: -60,
+                  child: Transform.translate(
+                    offset: Offset(20 * orb(.4), -14 * orb(.4)),
+                    child: const SizedBox(width: 120, height: 120, child: DecoratedBox(decoration: BoxDecoration(color: Color(0x0FFFFFFF), shape: BoxShape.circle))),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+          child: Row(children: [
+            RepaintBoundary(
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 1, end: 1.045).animate(CurvedAnimation(parent: _nefes, curve: Curves.easeInOut)),
+                child: widget.logo,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  height: 14,
+                  child: ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 450),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (c, a) {
+                        final girer = c.key == ValueKey(selam);
+                        return FadeTransition(
+                          opacity: a,
+                          child: SlideTransition(
+                            position: Tween<Offset>(begin: Offset(0, girer ? 1 : -1), end: Offset.zero).animate(a),
+                            child: c,
+                          ),
+                        );
+                      },
+                      child: Text(selam,
+                          key: ValueKey(selam),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(isim,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: punto, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
+              ]),
+            ),
+            SizedBox(
+              width: widget.kare - 8,
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _nefes,
+                  builder: (_, c) => Transform.translate(
+                    offset: Offset(0, -3 * Curves.easeInOut.transform(_nefes.value)),
+                    child: Transform.rotate(angle: -.1 * Curves.easeInOut.transform(_nefes.value), child: c),
+                  ),
+                  child: const Icon(Icons.local_cafe_outlined, size: 22, color: Color(0x8CFFFFFF)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        // Parıltı: döngünün ilk %28'inde soldan sağa geçer, sonra bekler.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _dongu,
+                builder: (_, _) {
+                  final t = (_dongu.value / .28).clamp(0.0, 1.0);
+                  if (t >= 1 || !_hareket) return const SizedBox.shrink();
+                  final x = -1.6 + 5.2 * Curves.easeInOutCubic.transform(t);
+                  return FractionallySizedBox(
+                    widthFactor: .38,
+                    alignment: Alignment.centerLeft,
+                    child: FractionalTranslation(
+                      translation: Offset(x, 0),
+                      child: Transform(
+                        transform: Matrix4.skewX(-.32),
+                        alignment: Alignment.center,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x38FFFFFF), Color(0x00FFFFFF)]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
   }
 }
