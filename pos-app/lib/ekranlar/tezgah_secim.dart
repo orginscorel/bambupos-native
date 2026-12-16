@@ -68,6 +68,9 @@ Future<UrunSecimi?> tezgahSecimiAc(
   );
 }
 
+/// "Servis · sıcak / soğuk" (ambalaj grubu) kasada yalnız "Servis" görünür.
+String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Servis' : ad;
+
 class _TezgahSecim extends StatefulWidget {
   const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, required this.duzenle, required this.dar, this.genislik = 940});
   final Urun urun;
@@ -360,7 +363,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       return _bolum(
         o,
         ikon: Icon(_grupIkon(x.ad), size: o.baslikH * .58),
-        ad: x.ad,
+        ad: tezgahGrupAdi(x.ad),
         sag: !tek && sec.isNotEmpty ? '${sec.length}${(x.enCok ?? 0) > 0 ? ' / ${x.enCok}' : ''} seçili' : _kural(x),
         sayac: !tek && sec.isNotEmpty,
         dolu: sec.isNotEmpty,
@@ -597,8 +600,11 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 onTap: eksik != null ? null : _onayla,
                 child: Center(
                   child: eksik != null
-                      ? Text('${eksik.ad} seçin', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white))
-                      : Row(mainAxisSize: MainAxisSize.min, children: [
+                      ? Text('${tezgahGrupAdi(eksik.ad)} seçin', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white))
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          // Dar telefonda (fiyat geniş) taşmasın: gerekirse orantılı küçülür.
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
                           const Icon(Icons.add_rounded, size: 22, color: Colors.white),
                           const SizedBox(width: 8),
                           Text(widget.duzenle ? 'Güncelle' : 'Sepete ekle', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, letterSpacing: -.2, color: Colors.white)),
@@ -608,7 +614,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                             decoration: BoxDecoration(color: Colors.white.withValues(alpha: .2), borderRadius: BorderRadius.circular(9)),
                             child: Text(para(_birim * _adet), style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white)),
                           ),
-                        ]),
+                        ])),
+                        ),
                 ),
               ),
             ),

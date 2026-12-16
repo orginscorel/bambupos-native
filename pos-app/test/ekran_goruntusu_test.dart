@@ -1129,6 +1129,8 @@ void main() {
       final d = await _durum(oturumDegis: {
         'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
       }, ek: {
+        // 2026-12-16: servis grubu (Fincan | Karton, soğukta Bardak | Karton) bağlı içecekler.
+        '/api/v1/orders/catalog': _servisliKatalog(),
         '/api/v1/tezgah/ayarlar': jsonEncode({
           'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
           'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
@@ -1163,6 +1165,11 @@ void main() {
       for (final ad in ['Türk Kahvesi', 'Latte', 'Latte']) {
         await t.tap(find.text(ad).first, warnIfMissed: false);
         await _bekle(t);
+        final karton = find.text('Karton bardakta'); // servis grubu zorunlu, varsayılansız
+        if (karton.evaluate().isNotEmpty) {
+          await t.tap(karton.last, warnIfMissed: false);
+          await _bekle(t);
+        }
         final ekle = find.text('Sepete ekle');
         if (ekle.evaluate().isNotEmpty) {
           await t.tap(ekle.last, warnIfMissed: false);
@@ -1618,4 +1625,38 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
+}
+
+/// Örnek menüde kahvelere "Servis · sıcak/soğuk" grubu; Latte boylu (K/O/B).
+String _servisliKatalog() {
+  final k = (jsonDecode(_veri('katalog')) as Map).cast<String, dynamic>();
+  Map<String, dynamic> grup(int id, String ad, String yerinde) => {
+        'id': id, 'name': ad, 'selection_type': 'single', 'is_required': true, 'min_select': 1, 'max_select': 1, 'free_limit': 0,
+        'options': [
+          {'id': id * 10 + 1, 'name': yerinde, 'price_minor': 0, 'is_default': false},
+          {'id': id * 10 + 2, 'name': 'Karton bardakta', 'price_minor': 0, 'is_default': false},
+        ],
+      };
+  for (final u in (k['products'] as List).cast<Map<String, dynamic>>()) {
+    final ad = u['name'] as String;
+    if (['Latte', 'Cappuccino', 'Americano', 'Espresso', 'Filtre Kahve', 'Salep', 'Sıcak Çikolata'].contains(ad)) {
+      u['option_groups'] = [grup(9001, 'Servis · sıcak', 'Fincanda')];
+    } else if (['Ice Latte', 'Ice Americano', 'Limonata', 'Milkshake'].contains(ad)) {
+      u['option_groups'] = [grup(9002, 'Servis · soğuk', 'Bardakta')];
+    }
+    if (ad == 'Çay') {
+      u['variants'] = [
+        {'id': 9201, 'name': 'Bardak', 'price_minor': 3000, 'is_default': true},
+        {'id': 9202, 'name': 'Fincan', 'price_minor': 4500, 'is_default': false},
+      ];
+    }
+    if (ad == 'Latte') {
+      u['variants'] = [
+        {'id': 9101, 'name': 'Küçük', 'price_minor': 12000, 'is_default': false},
+        {'id': 9102, 'name': 'Orta', 'price_minor': 14000, 'is_default': true},
+        {'id': 9103, 'name': 'Büyük', 'price_minor': 16000, 'is_default': false},
+      ];
+    }
+  }
+  return jsonEncode(k);
 }
