@@ -17,6 +17,26 @@ class KatalogDeposu {
 
   Future<Katalog?> yukle(UygulamaDurumu durum) => _suren ??= _yukle(durum).whenComplete(() => _suren = null);
 
+  /// HIZLI AÇILIŞ (2026-12-16): ağı BEKLEMEDEN bellekteki ya da diskteki son katalog.
+  /// Ekran önce bununla çizilir, ardından [yukle] sunucudan tazeler (ETag/304).
+  Future<Katalog?> yerel(UygulamaDurumu durum) async {
+    final sube = durum.oturum?.subeId ?? 0;
+    if (_sube == sube && katalog != null) return katalog;
+    final ad = 'katalog_$sube';
+    try {
+      final ham = await durum.onbellekOku(ad);
+      if (ham == null) return null;
+      if (_sube != sube || katalog == null) {
+        _sube = sube;
+        katalog = Katalog(ham);
+        _etag = durum.tercihOku('${ad}_etag');
+      }
+      return katalog;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Katalog?> _yukle(UygulamaDurumu durum) async {
     final sube = durum.oturum?.subeId ?? 0;
     final ad = 'katalog_$sube';

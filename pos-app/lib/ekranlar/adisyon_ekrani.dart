@@ -332,8 +332,14 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
   }
 
   Future<void> _kataloguYukle() async {
+    final d = context.durum;
+    // Hızlı açılış: önce diskteki son katalog, sonra sunucu tazelemesi.
+    if (_katalog == null) {
+      final y = await KatalogDeposu.ornek.yerel(d);
+      if (mounted && y != null && _katalog == null) setState(() => _katalog = y);
+    }
     try {
-      final k = await KatalogDeposu.ornek.yukle(context.durum);
+      final k = await KatalogDeposu.ornek.yukle(d);
       if (mounted && k != null) setState(() => _katalog = k);
     } catch (_) {
       // Katalog gelmezse ızgara boş kalır, adisyon çalışır (§5.2).
