@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../app/hareket.dart' show pencereGecisi;
 import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/cizim_modu.dart';
@@ -392,7 +393,7 @@ class _BildirimZiliState extends State<BildirimZili> {
       barrierLabel: 'Kapat',
       barrierColor: Colors.black.withValues(alpha: .12),
       transitionDuration: const Duration(milliseconds: 180),
-      transitionBuilder: (_, a, _, child) {
+      transitionBuilder: (_, a, _, child) => pencereGecisi(a, child, (a, child) {
         final e = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return FadeTransition(
           opacity: e,
@@ -401,7 +402,7 @@ class _BildirimZiliState extends State<BildirimZili> {
             child: child,
           ),
         );
-      },
+      }),
       pageBuilder: (ctx, _, _) {
         final ekran = MediaQuery.sizeOf(ctx);
         final genislik = math.min(380.0, ekran.width - 24);

@@ -11,6 +11,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:dio/dio.dart' show FormData, MultipartFile;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app/tema.dart';
@@ -97,10 +98,10 @@ Future<T?> tezgahPencere<T>(
         ),
       );
     },
-    transitionBuilder: (_, a, _, c) => FadeTransition(
+    transitionBuilder: (_, a, _, c) => pencereGecisi(a, c, (a, c) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .98, end: 1.0).animate(a), child: c),
-    ),
+    )),
   );
 }
 

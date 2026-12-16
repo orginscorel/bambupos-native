@@ -1,6 +1,7 @@
 // HIZLI SATIŞ — pencerelerin ortak parçaları (tuş takımı, bip, düğmeler).
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../app/hareket.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
@@ -229,7 +230,7 @@ Future<T?> hsPencere<T>(
           ),
         );
       },
-      transitionBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
+      transitionBuilder: (_, a, _, c) => pencereGecisi(a, c, (a, c) => FadeTransition(opacity: a, child: c)),
     );
 
 /// Pencere gövdesi: kayan içerik (web px-5 py-4) + kenarlıklı alt düğme çubuğu (sağa yaslı, sarmalı).
