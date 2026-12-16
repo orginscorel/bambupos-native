@@ -160,7 +160,10 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
 
   /* ───────── yükleme ───────── */
 
+  /* HIZLI AÇILIŞ (2026-12-16): ayarlar ve ürünler AYNI ANDA istenir; ürünler önce
+     diskteki son listeden anında çizilir, sunucu yanıtı gelince tazelenir. */
   Future<void> _yukle() async {
+    final katF = _katalogYukle(onbellekIlk: true);
     try {
       final a = await _hs.ayarlar();
       if (!mounted) return;
@@ -171,7 +174,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Satış ayarları alınamadı', e.mesaj, hata: true);
     }
-    await _katalogYukle();
+    await katF;
     _kampanyaHesapla();
     _okuyucuBildir();
     unawaited(_osYukle());
@@ -264,11 +267,10 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     unawaited(_osYukle());
   }
 
-  Future<void> _katalogYukle() async {
-    try {
-      final k = await _hs.katalog();
-      if (!mounted) return;
-      setState(() {
+  String get _katalogDepo => 'hs_katalog_${_d.oturum?.subeId ?? 0}';
+
+  void _katalogKoy(HsKatalog k) {
+    setState(() {
         _urunler = k.urunler;
         _kategoriler = k.kategoriler;
         _reyonlar = k.reyonlar;
@@ -277,7 +279,22 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         _sktSira = [for (final s in k.skt) s.urunId];
         if (_ilkYukleme && _hizli.isNotEmpty && _kat == null) _kat = 'hizli';
         _ilkYukleme = false;
+        _yukleniyor = false;
       });
+  }
+
+  Future<void> _katalogYukle({bool onbellekIlk = false}) async {
+    if (onbellekIlk) {
+      try {
+        final ham = await _d.onbellekOku(_katalogDepo);
+        if (ham != null && mounted && _urunler.isEmpty) _katalogKoy(HsKatalog(ham));
+      } catch (_) {}
+    }
+    try {
+      final ham = await _hs.katalogHam();
+      if (!mounted) return;
+      _katalogKoy(HsKatalog(ham));
+      unawaited(_d.onbellekYaz(_katalogDepo, ham));
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Ürünler yüklenemedi', e.mesaj, hata: true);
     } finally {

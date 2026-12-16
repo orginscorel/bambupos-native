@@ -1395,7 +1395,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   }
 
   Future<void> _kalemDegistir(Kalem k) async {
-    final katalog = KatalogDeposu.ornek.katalog ?? await KatalogDeposu.ornek.yukle(context.durum);
+    final kd = context.durum;
+    final katalog = KatalogDeposu.ornek.katalog ?? await KatalogDeposu.ornek.yerel(kd) ?? await KatalogDeposu.ornek.yukle(kd);
     final u = k.urunId == null ? null : katalog?.urun(k.urunId!);
     if (!mounted) return;
     if (u == null) {
@@ -1417,7 +1418,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   }
 
   Future<void> _urunEkle() async {
-    final katalog = KatalogDeposu.ornek.katalog ?? await KatalogDeposu.ornek.yukle(context.durum);
+    final kd = context.durum;
+    final katalog = KatalogDeposu.ornek.katalog ?? await KatalogDeposu.ornek.yerel(kd) ?? await KatalogDeposu.ornek.yukle(kd);
     if (!mounted) return;
     if (katalog == null) {
       context.bildir2('Katalog getirilemedi', 'Bağlantıyı kontrol edip tekrar deneyin.', hata: true);

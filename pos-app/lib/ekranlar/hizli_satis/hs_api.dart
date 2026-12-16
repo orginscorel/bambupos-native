@@ -130,7 +130,9 @@ class HsApi {
 
   Future<HsAyarlar> ayarlar() async => HsAyarlar(hsJ(await api.get('$_k/ayarlar')));
 
-  Future<HsKatalog> katalog() async => HsKatalog(hsJ(await api.get('$_k/katalog')));
+  Future<HsKatalog> katalog() async => HsKatalog(await katalogHam());
+
+  Future<Map<String, dynamic>> katalogHam() async => hsJ(await api.get('$_k/katalog'));
 
   /// GET barkod: 404 → null.
   Future<({HsUrun urun, int? gram, int adet})?> barkod(String kod) async {

@@ -540,16 +540,27 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   /* ───────── yükleme ───────── */
 
-  Future<void> _yukle() async {
-    final k = await KatalogDeposu.ornek.yukle(_d);
+  void _katalogKoy(Katalog? k) {
     if (!mounted) return;
     setState(() {
-      _katalog = k;
+      final once = _katalog;
+      _katalog = k ?? once;
       _yukleniyor = false;
-      if (k != null && k.sikKullanilan.isEmpty && _gorunurKategoriler(k).isNotEmpty) _kat = _gorunurKategoriler(k).first.id;
+      if (once == null && k != null && k.sikKullanilan.isEmpty && _gorunurKategoriler(k).isNotEmpty) _kat = _gorunurKategoriler(k).first.id;
     });
+  }
+
+  /* HIZLI AÇILIŞ (2026-12-16, işletme: "sağ taraf hemen, sol kategori/ürün bekliyor"):
+     katalog önce diskten anında çizilir; sunucu tazelemesi, ayarlar ve açık siparişler
+     AYNI ANDA istenir (eskiden sırayla: katalog ağ → ayarlar → siparişler). */
+  Future<void> _yukle() async {
+    final ayarF = _api.get('/api/v1/tezgah/ayarlar');
+    unawaited(_siparisYukle());
+    final yerel = await KatalogDeposu.ornek.yerel(_d);
+    if (yerel != null) _katalogKoy(yerel);
+    unawaited(KatalogDeposu.ornek.yukle(_d).then((k) => _katalogKoy(k), onError: (_) => _katalogKoy(null)));
     try {
-      final r = (await _api.get('/api/v1/tezgah/ayarlar') as Map).cast<String, dynamic>();
+      final r = (await ayarF as Map).cast<String, dynamic>();
       if (!mounted) return;
       setState(() {
         _yontemler = [
@@ -571,7 +582,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
     }
-    unawaited(_siparisYukle());
   }
 
   Future<void> _katalogYokla() async {
