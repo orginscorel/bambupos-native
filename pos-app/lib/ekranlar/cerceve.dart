@@ -45,6 +45,24 @@ String platformAdi() => switch (defaultTargetPlatform) {
   _ => 'Cihaz',
 };
 
+/// Cihaz türü (2026-12-16, web PanelSerit ile aynı dil): telefon / tablet / bilgisayar.
+(String, IconData) cihazTuru(BuildContext context) {
+  final mobil = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+  if (!mobil) return ('Bilgisayar', Icons.desktop_windows_outlined);
+  return MediaQuery.sizeOf(context).shortestSide >= 600 ? ('Tablet', Icons.tablet_android_outlined) : ('Telefon', Icons.smartphone_outlined);
+}
+
+/// Şeritteki cihaz satırı: "Bilgisayar · Kasa PC · Windows · Uygulama" (yinelenen parça yazılmaz).
+String cihazKunyesi(BuildContext context, String? ad) {
+  final p = platformAdi();
+  final l = <String>[cihazTuru(context).$1];
+  final a = (ad ?? '').trim();
+  if (a.isNotEmpty && a != 'Cihaz' && a != p) l.add(a);
+  l.add(p);
+  l.add('Uygulama');
+  return l.join(' · ');
+}
+
 /// Web AppIcon adı → Material simgesi (şerit/çekmece/cihaz için).
 IconData webSimge(String? ad) => switch (ad) {
   'orders' => Icons.content_paste_rounded,
@@ -693,6 +711,7 @@ class AltCubuk extends StatelessWidget {
     super.key,
     required this.isletme,
     this.cihaz,
+    this.cihazIkon,
     this.kisi,
     this.rol,
     this.kisiMenusu,
@@ -709,6 +728,7 @@ class AltCubuk extends StatelessWidget {
 
   final String isletme;
   final String? cihaz;
+  final IconData? cihazIkon;
   final String? kisi;
   final String? rol;
 
@@ -727,7 +747,7 @@ class AltCubuk extends StatelessWidget {
     final g = MediaQuery.sizeOf(context).width;
     final telefon = g <= 700;
 
-    final kim = _Kunye(isletme: isletme, cihaz: cihaz, kisi: kisi, rol: rol, kisiMenusu: kisiMenusu);
+    final kim = _Kunye(isletme: isletme, cihaz: cihaz, cihazIkon: cihazIkon, kisi: kisi, rol: rol, kisiMenusu: kisiMenusu, genis: !telefon);
     final kisaSatir = Row(
       mainAxisSize: MainAxisSize.min,
       children: [for (final k in kisayollar) _KisayolDugmesi(k: k, g: g)],
@@ -826,15 +846,48 @@ class AltCubuk extends StatelessWidget {
 }
 
 class _Kunye extends StatelessWidget {
-  const _Kunye({required this.isletme, this.cihaz, this.kisi, this.rol, this.kisiMenusu});
+  const _Kunye({required this.isletme, this.cihaz, this.cihazIkon, this.kisi, this.rol, this.kisiMenusu, this.genis = false});
   final String isletme;
   final String? cihaz;
+  final IconData? cihazIkon;
   final String? kisi;
   final String? rol;
   final Widget Function(BuildContext)? kisiMenusu;
 
+  /// Masaüstü/tablet şeridi (web ≥701 px): solda mor baş harf yuvarlağı, mor "Yetki:" etiketi.
+  final bool genis;
+
+  String get _basHarf {
+    final p = (kisi ?? '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    if (p.isEmpty) return '';
+    final h = p.first[0] + (p.length > 1 ? p.last[0] : '');
+    return h.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final govde = _govde(context);
+    if (!genis || _basHarf.isEmpty) return govde;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Builder(
+        builder: (ctx) => InkWell(
+          customBorder: const CircleBorder(),
+          onTap: kisiMenusu == null ? null : () => _kisiMenusuAc(ctx),
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Kabuk.brand, shape: BoxShape.circle),
+            child: Text(_basHarf, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: .2)),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Flexible(child: govde),
+    ]);
+  }
+
+  Widget _govde(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -843,16 +896,23 @@ class _Kunye extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(text: isletme),
-              if (cihaz != null && cihaz!.isNotEmpty)
+              if (cihaz != null && cihaz!.isNotEmpty) ...[
+                TextSpan(text: ' · ', style: TextStyle(fontWeight: FontWeight.w500, color: Kabuk.soft)),
+                if (genis && cihazIkon != null)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(padding: const EdgeInsets.only(right: 3), child: Icon(cihazIkon, size: 12, color: Kabuk.soft)),
+                  ),
                 TextSpan(
-                  text: ' · $cihaz',
-                  style: TextStyle(fontWeight: FontWeight.w600, color: Kabuk.soft),
+                  text: cihaz,
+                  style: TextStyle(fontSize: genis ? 11.5 : null, fontWeight: genis ? FontWeight.w500 : FontWeight.w600, color: Kabuk.soft),
                 ),
+              ],
             ],
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Kabuk.ink, height: 1.3),
+          style: TextStyle(fontSize: genis ? 13.5 : 13, fontWeight: genis ? FontWeight.w800 : FontWeight.w700, color: Kabuk.ink, height: 1.3),
         ),
         if (kisi != null)
           Builder(
@@ -869,17 +929,25 @@ class _Kunye extends StatelessWidget {
                         kisi!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: Kabuk.soft),
+                        style: genis
+                            ? TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Kabuk.ink)
+                            : TextStyle(fontSize: 11.5, color: Kabuk.soft),
                       ),
                     ),
                     if (rol != null && rol!.isNotEmpty) ...[
-                      const SizedBox(width: 6),
+                      SizedBox(width: genis ? 7 : 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(color: Kabuk.sunken, borderRadius: BorderRadius.circular(7)),
-                        child: Text(
-                          rol!,
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Kabuk.ink, height: 1.5),
+                        padding: EdgeInsets.symmetric(horizontal: genis ? 7 : 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: genis ? Kabuk.brand.withValues(alpha: .10) : Kabuk.sunken,
+                          borderRadius: BorderRadius.circular(genis ? 6 : 7),
+                        ),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: 'Yetki: ', style: TextStyle(fontWeight: FontWeight.w500, color: genis ? Kabuk.brand.withValues(alpha: .8) : Kabuk.soft)),
+                            TextSpan(text: rol!),
+                          ]),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: genis ? Kabuk.brand : Kabuk.ink, height: 1.5),
                         ),
                       ),
                     ],
@@ -1236,6 +1304,20 @@ class _CihazSimgesi extends StatelessWidget {
   }
 
   Widget _ciz(BuildContext context, SeritCihaz x) {
+    final simge = _simge(context, x);
+    // 2026-12-16 (web ile aynı): bağlantı sorunu yalnız nokta rengiyle gözden kaçıyordu.
+    if (telefon || x.ad != 'İnternet' || x.durum == 'iyi') return simge;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      simge,
+      Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Text(x.durum == 'kopuk' ? 'Çevrimdışı' : 'Bağlantı zayıf',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _durumRengi(x.durum))),
+      ),
+    ]);
+  }
+
+  Widget _simge(BuildContext context, SeritCihaz x) {
     final boyut = telefon ? 32.0 : 36.0;
     final renk = _durumRengi(x.durum);
     return Tooltip(

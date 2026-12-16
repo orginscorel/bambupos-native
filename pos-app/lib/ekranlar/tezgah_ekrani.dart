@@ -721,8 +721,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _sakla();
   }
 
-  /// En çok 3 sepet (web SEPET_MAX, 2026-12-13); 4. bölmede Siparişler durur.
-  static const _sepetMax = 3;
+  /// En çok 2 sepet (web SEPET_MAX, 2026-12-16 işletme isteği); 3. bölmede Siparişler durur.
+  static const _sepetMax = 2;
 
   void _yeniSepet() {
     if (_sepetler.length >= _sepetMax) {
@@ -1335,14 +1335,15 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       if (_musteri.destekli)
         ValueListenableBuilder<bool>(
           valueListenable: _musteri.acik,
+          // 2026-12-16 (web ile aynı): açıkken simge yeşil, kapalıyken mevcut renk.
           builder: (_, acik, _) => _ub(
             ikon: Icons.desktop_windows_outlined,
-            ipucu: acik ? 'Müşteri ekranını kapat' : 'Müşteri ekranı — ikinci ekranda sepet, fiyat ve toplam',
-            vurgu: acik,
+            ipucu: acik ? 'Müşteri ekranı açık — kapatmak için dokunun' : 'Müşteri ekranı kapalı — açmak için dokunun',
+            ikonRengi: acik ? Renk.basari : null,
             bas: _musteriDegistir,
           ),
         ),
-      if (_d.oturum?.operatorVar == true) _ub(ikon: Icons.lock_outline_rounded, ipucu: 'Ekranı kilitle — geri dönmek için PIN gerekir', bas: _d.kilitle),
+      if (_d.oturum?.operatorVar == true) _ub(ikon: Icons.lock_outline_rounded, ipucu: 'Ekranı kilitle — geri dönmek için PIN gerekir', ikonRengi: Renk.hata, bas: _d.kilitle),
     ];
     final aralikli = <Widget>[
       for (var i = 0; i < dugmeler.length; i++) ...[if (i > 0) const SizedBox(width: 6), dugmeler[i]],
@@ -1851,38 +1852,38 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     );
   }
 
-  /// Web .tz-sekmeler: kart sekmeler (seçili: üstte 3px marka çizgisi) + kesik çizgili "+".
+  /// Web .tz-sekmeler v2 (2026-12-16): kart dili — 12 px köşe, tam ince kenarlık;
+  /// en çok 2 sepet (+ yeni), 3. sütunda Siparişler (beyaz zemin, mor kenar,
+  /// koyu mor simge kutusu + sayaç; hazırda yeşil).
   Widget _sekmeler(void Function(VoidCallback) tazele) {
+    const yk = BorderRadius.all(Radius.circular(12));
     Widget sekme(_Sepet s) {
       final on = s.id == _aktifId;
-      // × düğmesi sekmenin İÇİNDE (sağdaki 20px boşlukta) durur; önceki sürümde
-      // Stack sınırının dışına taşıyordu → dokunuş algılanmıyor, sepet kapanmıyordu.
-      return ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-        child: Container(
-          decoration: BoxDecoration(
-            color: on ? Renk.yuzey : Renk.ic,
-            border: Border(top: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: on ? 3 : 1), left: BorderSide(color: Renk.cizgi), right: BorderSide(color: Renk.cizgi)),
-          ),
-          child: Stack(children: [
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                key: ValueKey('sepet-sekme-${s.id}'),
-                onTap: () => tazele(() => _aktifId = s.id),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(9, on ? 3 : 5, 22, 6),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(_etiket(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.yazi : Renk.soluk)),
-                    Text(s.satirlar.isEmpty ? 'boş' : para(_toplamOf(s)), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
-                  ]),
-                ),
+      return Material(
+        color: on ? Renk.yuzey : Renk.ic,
+        shape: RoundedRectangleBorder(borderRadius: yk, side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(children: [
+          InkWell(
+            key: ValueKey('sepet-sekme-${s.id}'),
+            onTap: () => tazele(() => _aktifId = s.id),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 24, 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                  Text(_etiket(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.yazi : Renk.soluk)),
+                  Text(s.satirlar.isEmpty ? 'boş' : para(_toplamOf(s)), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: on ? Renk.yazi : Renk.soluk)),
+                ]),
               ),
             ),
-            if (_sepetler.length > 1)
-              Positioned(
-                top: 0,
-                right: 0,
+          ),
+          if (_sepetler.length > 1)
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: 0,
+              child: Center(
                 child: Tooltip(
                   message: 'Sepeti kapat',
                   child: Material(
@@ -1899,74 +1900,108 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                   ),
                 ),
               ),
-          ]),
-        ),
+            ),
+        ]),
       );
     }
 
-    // Web .tz-sekmeler (2026-12-13): 4 eşit sütun — en çok 3 sepet (+ yeni), 4. sütun Siparişler.
     final hazir = _siparisler.where((x) => x['durum'] == 'hazir').length;
     final acik = _siparisler.where((x) => x['durum'] != 'teslim').length;
-    final siparisler = Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        // Sabit marka rengi: liste açılışta geç gelince siyah→mor sıçraması olmasın (hazır sayısı alt satırda).
-        color: Renk.marka,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          key: const ValueKey('sepet-siparisler'),
-          borderRadius: BorderRadius.circular(10),
-          onTap: _siparislerCekmecesi,
-          child: SizedBox(
-            height: 40,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Text('Siparişler', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
-              Text(hazir > 0 ? '$hazir hazır' : (acik > 0 ? '$acik açık' : 'tümü'),
-                  maxLines: 1, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: .8))),
+    final sayac = hazir > 0 ? hazir : acik;
+    final yesil = hazir > 0;
+    final siparisler = Material(
+      color: Renk.yuzey,
+      shape: RoundedRectangleBorder(
+        borderRadius: yk,
+        side: BorderSide(color: yesil ? Renk.basari : Color.lerp(Renk.cizgi, Renk.marka, .45)!),
+      ),
+      child: InkWell(
+        key: const ValueKey('sepet-siparisler'),
+        borderRadius: yk,
+        onTap: _siparislerCekmecesi,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(children: [
+              Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Renk.marka, Color.lerp(Renk.marka, Colors.black, .25)!]),
+                  ),
+                  child: const Icon(Icons.assignment_turned_in_outlined, size: 17, color: Colors.white),
+                ),
+                if (sayac > 0)
+                  Positioned(
+                    top: -6,
+                    right: -7,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 18),
+                      height: 18,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: yesil ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Renk.yuzey, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text('$sayac', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
+                    ),
+                  ),
+              ]),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text('Siparişler', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                  Text(hazir > 0 ? '$hazir hazır' : (acik > 0 ? '$acik açık' : 'tümü'),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: yesil ? Renk.basari : Renk.soluk)),
+                ]),
+              ),
             ]),
           ),
         ),
       ),
     );
-    final hucreler = <Widget>[
-      for (final s in _sepetler) sekme(s),
-      if (_sepetler.length < _sepetMax)
-        Align(
-          alignment: Alignment.bottomLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Tooltip(
-              message: 'Yeni sipariş (sıradaki müşteri)',
-              child: CustomPaint(
-                painter: _KesikKenar(renk: Renk.marka, yaricap: 10),
-                child: Material(
-                  color: Renk.markaAcik,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      _yeniSepet();
-                      tazele(() {});
-                    },
-                    child: SizedBox(width: 36, height: 36, child: Icon(Icons.add_rounded, size: 18, color: Renk.marka)),
-                  ),
-                ),
-              ),
+    final yeni = Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: 'Yeni sipariş (sıradaki müşteri)',
+        child: CustomPaint(
+          painter: _KesikKenar(renk: Renk.marka, yaricap: 12),
+          child: Material(
+            color: Renk.markaAcik,
+            borderRadius: yk,
+            child: InkWell(
+              borderRadius: yk,
+              onTap: () {
+                _yeniSepet();
+                tazele(() {});
+              },
+              child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 18, color: Renk.marka)),
             ),
           ),
         ),
+      ),
+    );
+    final hucreler = <Widget>[
+      // Eski oturumdan 2'den fazla sepet geldiyse hepsi görünür kalır (yalnız yenisi açılmaz).
+      for (final s in _sepetler) sekme(s),
+      if (_sepetler.length < _sepetMax) yeni,
     ];
-    while (hucreler.length < 3) {
+    while (hucreler.length < 2) {
       hucreler.add(const SizedBox.shrink());
     }
-    hucreler.add(siparisler);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.cizgi))),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        for (var i = 0; i < hucreler.length; i++)
-          Expanded(child: Padding(padding: EdgeInsets.only(right: i < hucreler.length - 1 ? 4 : 0), child: hucreler[i])),
-      ]),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final h in hucreler) ...[Expanded(child: h), const SizedBox(width: 6)],
+          Expanded(child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 136), child: siparisler)),
+        ]),
+      ),
     );
   }
 
