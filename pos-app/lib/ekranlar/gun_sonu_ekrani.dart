@@ -57,6 +57,9 @@ class _GunSonuEkraniState extends State<GunSonuEkrani> {
 
   /// Self Satış özeti (sales-self › summary); eklenti kapalıysa null.
   Map<String, dynamic>? _self;
+
+  /// Self kafe: tezgâh iptalleri özeti (ops-tezgah-iptal › summary + en sık sebep).
+  Map<String, dynamic>? _tzIptal;
   /// SELF SERVİS KAFE (tezgâh): ödeme önden → borç, açık masa, misafir yok (web EodTab ile aynı).
   bool get _tezgah => context.durum.oturum?.tezgahTuru ?? false;
   bool get _selfAcik => !_tezgah && (context.durum.oturum?.eklenti('self_satis', varsayilan: false) ?? false);
@@ -171,6 +174,16 @@ class _GunSonuEkraniState extends State<GunSonuEkrani> {
       }
     } else if (_self != null) {
       setState(() => _self = null);
+    }
+    if (_tezgah) {
+      try {
+        final r = await al('ops-tezgah-iptal');
+        final d = _harita(r is Map ? r['data'] : null);
+        final ilk = _liste(d['by_reason']).firstOrNull;
+        if (mounted && no == _istekNo) setState(() => _tzIptal = {..._harita(d['summary']), 'sebep': ilk?['label']});
+      } on ApiHata {
+        // sessiz
+      }
     }
     try {
       final r = await al('receivables-collections');
@@ -781,6 +794,10 @@ class _GunSonuEkraniState extends State<GunSonuEkrani> {
       _Kutu('İndirim', _tl(tamSayi(s['discount_total_minor'])), 'kapanan adisyonlarda'),
       _Kutu('İkram', _tl(tamSayi(s['comp_minor'])), tamSayi(s['comp_count']) > 0 ? '${tamSayi(s['comp_count'])} adet · maliyet ${_tl(tamSayi(s['comp_cost_minor']))}' : 'yok'),
       _Kutu('İptal', '${tamSayi(s['cancelled_orders'])}', tamSayi(s['cancelled_orders']) > 0 ? _tl(tamSayi(s['cancelled_minor'])) : 'yok'),
+      // SELF KAFE: ödeme alınmadan sepetten iptal edilenler (ciroya girmez).
+      if (_tezgah && _tzIptal != null)
+        _Kutu('Tezgâh iptali', _tl(tamSayi(_tzIptal!['value_minor'])),
+            tamSayi(_tzIptal!['qty']) > 0 ? '${tamSayi(_tzIptal!['qty'])} ürün${_tzIptal!['sebep'] != null ? ' · en sık: ${_tzIptal!['sebep']}' : ''}' : 'yok'),
       _Kutu('İade', _tl(tamSayi(s['refunded_minor'])), tamSayi(s['refund_payments_count']) > 0 ? '${tamSayi(s['refund_payments_count'])} işlem' : 'yok'),
       if (!_tezgah) _Kutu('Açık borç', borcAcik ? _tl(tamSayi(s['open_receivables_total_minor'])) : '—', borcAcik ? '${tamSayi(s['open_receivables_count'])} şahıs (güncel)' : 'şahıs modülü kapalı'),
     ];
