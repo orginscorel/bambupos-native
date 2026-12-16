@@ -794,8 +794,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   List<int> _varsayilanlar(Urun u) => [for (final g in u.gruplar) ...g.secenekler.where((s) => s.varsayilan).map((s) => s.id)];
 
   /// Zorunlu grupların varsayılanı varsa tek dokunuşla eklenebilir.
-  bool _hizliEklenir(Urun u, {int? haric}) => u.gruplar.every((g) {
-        if (g.id == haric) return true;
+  bool _hizliEklenir(Urun u) => u.gruplar.every((g) {
         final n = g.secenekler.where((s) => s.varsayilan).length;
         return n >= g.enAz && (!g.zorunlu || n >= math.max(1, g.enAz));
       });
@@ -923,35 +922,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   /// Stok paneli (web /api/v1/tezgah/stok — kritik/azalan hammaddeler, salt-okunur).
   Future<void> _stokAc() async {
     await cekmeceAc<void>(context, baslik: 'Stok', genislik: 520, icerik: (_) => const _StokPaneli());
-  }
-
-  /* SERVİS DÜĞMELERİ (2026-12-16, web birebir): "Servis · sıcak/soğuk" grubu bağlı
-     üründe kartın altı "Fincan | Karton" (soğukta "Bardak | Karton"); boy düğmesi
-     gibi tek dokunuş. Fiyat aynı, yalnız düşen ambalajı belirler. Boylu üründe
-     (K/O/B) seçim penceresi servis işaretli açılır, boy orada seçilir. */
-  SecenekGrubu? _servisGrubu(Urun u) => u.gruplar.where((g) => g.ad.startsWith('Servis · ') && g.secenekler.length == 2).firstOrNull;
-
-  (String, String) _servisDugmesi(SecenekGrubu g, Secenek s) {
-    if (s.ad.toLowerCase().contains('karton')) return ('Karton', 'karton-bardak');
-    if (s.ad.toLowerCase().contains('plastik')) return ('Plastik', 'plastik-bardak');
-    return g.ad.toLowerCase().contains('soğuk') ? ('Bardak', 'cam-bardak') : ('Fincan', 'fincan');
-  }
-
-  Future<void> _servisDokun(Urun u, SecenekGrubu g, Secenek s) async {
-    if (_duzenleModu) {
-      await _urunDuzenle(u);
-      return;
-    }
-    if (!u.mevcut) return;
-    final grupIdleri = {for (final x in g.secenekler) x.id};
-    final ids = [..._varsayilanlar(u).where((id) => !grupIdleri.contains(id)), s.id];
-    if (u.varyantlar.length > 1 || !_hizliEklenir(u, haric: g.id)) {
-      final r = await tezgahSecimiAc(context, u, secili: ids, adet: 1, duzenle: false);
-      if (r == null || !mounted) return;
-      _koy(u, r.varyantId, r.secenekler, r.adet, (r.not ?? '').trim(), birim: r.birimFiyat);
-      return;
-    }
-    _koy(u, u.varyantlar.firstOrNull?.id, ids, 1, '');
   }
 
   Future<void> _boyDokun(Urun u, Varyant v) async {
@@ -1734,29 +1704,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           ),
         );
 
-    final servis = _duzenleModu ? null : _servisGrubu(u);
-    final eylem = servis != null
-        ? [
-            for (var i = 0; i < servis.secenekler.length; i++) ...[
-              if (i > 0) Container(width: 1, color: Renk.cizgi),
-              alt(
-                LayoutBuilder(builder: (_, k) {
-                  final (ad, simge) = _servisDugmesi(servis, servis.secenekler[i]);
-                  // Geniş: simge + yazı; dar: küçük simge + küçük yazı; çok dar: yalnız simge.
-                  final w = k.maxWidth;
-                  if (w < 56) return Tooltip(message: servis.secenekler[i].ad, child: KategoriSimgesi(simge, boyut: 17, renk: Renk.yazi));
-                  final genis = w >= 84;
-                  return Row(mainAxisSize: MainAxisSize.min, children: [
-                    KategoriSimgesi(simge, boyut: genis ? 17 : 14, renk: Renk.yazi),
-                    SizedBox(width: genis ? 5 : 3),
-                    Flexible(child: Text(ad, maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(fontSize: genis ? 13.5 : 11.5, fontWeight: FontWeight.w700, color: Renk.yazi))),
-                  ]);
-                }),
-                () => _servisDokun(u, servis, servis.secenekler[i]),
-              ),
-            ],
-          ]
-        : (_duzenleModu || boylar.length <= 1)
+    final eylem = (_duzenleModu || boylar.length <= 1)
         ? [
             alt(
               Row(mainAxisSize: MainAxisSize.min, children: [

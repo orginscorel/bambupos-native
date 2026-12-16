@@ -68,8 +68,8 @@ Future<UrunSecimi?> tezgahSecimiAc(
   );
 }
 
-/// "Servis · sıcak / soğuk" (ambalaj grubu) kasada yalnız "Servis" görünür.
-String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Servis' : ad;
+/// "Servis · sıcak / soğuk" (ambalaj grubu) seçim penceresinde "Bardak tipi" görünür (2026-12-16 işletme).
+String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Bardak tipi' : ad;
 
 class _TezgahSecim extends StatefulWidget {
   const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, required this.duzenle, required this.dar, this.genislik = 940});
@@ -655,6 +655,7 @@ class _Olcu {
 }
 
 IconData _grupIkon(String ad) {
+  if (ad.startsWith('Servis · ')) return Icons.local_cafe_outlined; // Bardak tipi
   final a = ad.toLowerCase();
   if (a.contains('süt')) return Icons.local_drink_outlined;
   if (a.contains('shot') || a.contains('espresso')) return Icons.coffee_outlined;

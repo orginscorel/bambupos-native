@@ -1166,6 +1166,9 @@ void main() {
         await t.tap(find.text(ad).first, warnIfMissed: false);
         await _bekle(t);
         final karton = find.text('Karton bardakta'); // servis grubu zorunlu, varsayılansız
+        if (karton.evaluate().isNotEmpty && boyut == const Size(1366, 600)) {
+          await _yaz(t, '14-tezgah-bardak-tipi-cofil');
+        }
         if (karton.evaluate().isNotEmpty) {
           await t.tap(karton.last, warnIfMissed: false);
           await _bekle(t);
@@ -1634,6 +1637,7 @@ String _servisliKatalog() {
         'id': id, 'name': ad, 'selection_type': 'single', 'is_required': true, 'min_select': 1, 'max_select': 1, 'free_limit': 0,
         'options': [
           {'id': id * 10 + 1, 'name': yerinde, 'price_minor': 0, 'is_default': false},
+          if (ad.endsWith('soğuk')) {'id': id * 10 + 3, 'name': 'Pipetli bardakta', 'price_minor': 0, 'is_default': false},
           {'id': id * 10 + 2, 'name': ad.endsWith('soğuk') ? 'Plastik bardakta' : 'Karton bardakta', 'price_minor': 0, 'is_default': false},
         ],
       };
