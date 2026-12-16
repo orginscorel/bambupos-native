@@ -1712,18 +1712,18 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                   const SizedBox(height: 5),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Text(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: adY, height: 1.25, fontWeight: FontWeight.w800, color: Renk.yazi)),
+                    child: Text(u.ad, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: adY, height: 1.25, fontWeight: FontWeight.w800, color: Renk.yazi)),
                   ),
                   if (gorselsiz && !u.mevcut)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 9),
-                      child: Text('Tükendi', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.hata)),
+                      child: Text('Tükendi', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.hata)),
                     ),
                   const SizedBox(height: 1),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
                     child: hhF == null
-                        ? Text('$fiyat${boylar.length > 1 ? '’den' : ''}', style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka))
+                        ? Text('$fiyat${boylar.length > 1 ? '’den' : ''}', textAlign: TextAlign.center, style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka))
                         : Text.rich(
                             TextSpan(children: [
                               TextSpan(text: '${para(hhF.l)} ', style: TextStyle(fontSize: fiyatY - 1.5, fontWeight: FontWeight.w500, color: Renk.soluk, decoration: TextDecoration.lineThrough)),
@@ -1737,6 +1737,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
                               ),
                             ]),
                             maxLines: 2,
+                            textAlign: TextAlign.center,
                             style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: _turuncuKoyu),
                           ),
                   ),
