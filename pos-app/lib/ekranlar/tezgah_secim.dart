@@ -6,6 +6,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../app/hareket.dart';
 
 import '../app/tema.dart';
 import '../core/bicim.dart';
@@ -61,10 +62,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
         ),
       );
     },
-    transitionBuilder: (_, a, _, c) => FadeTransition(
+    transitionBuilder: (_, a, _, c) => pencereGecisi(a, c, (a, c) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .98, end: 1.0).animate(a), child: c),
-    ),
+    )),
   );
 }
 

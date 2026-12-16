@@ -209,6 +209,19 @@ class _PencereRotasi<T> extends DialogRoute<T> {
   }
 }
 
+/// Kendi showGeneralDialog'unu açan pencereler (tezgâh seçimi, tezgâh/hızlı
+/// satış pencereleri, bildirim kutusu) için ortak geçiş: Hareket.ucuz'da
+/// saydamlıksız kısa kayma, kapanırken anında gizlenir; değilse eski görünüm [eski].
+Widget pencereGecisi(Animation<double> a, Widget child, Widget Function(Animation<double> a, Widget c) eski) {
+  if (!Hareket.ucuz) return eski(a, child);
+  final k = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+  return AnimatedBuilder(
+    animation: k,
+    child: RepaintBoundary(child: child),
+    builder: (_, c) => a.status == AnimationStatus.reverse ? Offstage(child: c) : Transform.translate(offset: Offset(0, 14 * (1 - k.value)), child: c),
+  );
+}
+
 /// BELİRME: ızgaradaki kartlar (masalar, paket siparişler) ilk çizimde sırayla
 /// aşağıdan yukarı süzülerek gelir. Yalnız İLK çizimde çalışır: pano her
 /// yenilendiğinde kartlar yeniden zıplamaz.
