@@ -10,6 +10,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/hareket.dart';
 import '../core/bicim.dart';
 import 'reklam_video.dart';
 import 'urun_gorseli.dart';
@@ -44,12 +45,14 @@ class _MusteriEkrani extends StatefulWidget {
 class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderStateMixin {
   /* v4 görünüm animasyonları (web Index.vue): bulut zemin, nefes alan logo,
      teşekkür tiki + konfeti, yeni kalemde liste en alta kayar. */
-  late final AnimationController _bulut = AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat(reverse: true);
-  late final AnimationController _nefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500))..repeat(reverse: true);
+  late final AnimationController _bulut = AnimationController(vsync: this, duration: const Duration(seconds: 30));
+  late final AnimationController _nefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
+  // Süs döngüleri: zayıf bilgisayarda 20 karede (OrtamDongusu), diğerlerinde aynen 60.
+  late final _ortam = [OrtamDongusu(_bulut, gidisDonus: true), OrtamDongusu(_nefes, gidisDonus: true), OrtamDongusu(_sahne)];
   late final AnimationController _tesekkurA = AnimationController(vsync: this, duration: const Duration(milliseconds: 3600));
   /* KARŞILAMA v5 "sahne" (2026-12-16, web birebir): parçacıklar + sinyal dalgaları +
      yörüngeler tek CustomPainter'da, süre kronometreden (döngü sınırında sıçrama yok). */
-  late final AnimationController _sahne = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+  late final AnimationController _sahne = AnimationController(vsync: this, duration: const Duration(seconds: 1));
   final Stopwatch _sahneSaat = Stopwatch()..start();
   Timer? _karsilamaZaman;
   int _karsilamaTik = 0;
@@ -75,6 +78,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   @override
   void initState() {
     super.initState();
+    for (final o in _ortam) {
+      o.baslat();
+    }
     _saat = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
@@ -108,6 +114,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     _soket?.close();
     _saat?.cancel();
     _karsilamaZaman?.cancel();
+    for (final o in _ortam) {
+      o.durdur();
+    }
     _sahne.dispose();
     _sahneSaat.stop();
     _bulut.dispose();

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/cizim_modu.dart';
 import '../ekranlar/ekran_klavyesi.dart' show KlavyePayi;
 
 /// HAREKET DİLİ (2026-10-27): uygulamanın bütün geçişleri buradan.
@@ -97,7 +99,9 @@ class _SayfaGecisiState extends State<_SayfaGecisi> {
       child: AnimatedBuilder(
         animation: Listenable.merge([_gir, _arka]),
         // Alttaki sayfa %35 kararır: saydamlık katmanı yerine üstüne siyah örtü.
-        child: CustomPaint(foregroundPainter: _Karartma(_arka), child: widget.child),
+        // AKICILIK (2026-12-16): sayfa kendi katmanında bir kez boyanır; geçiş
+        // boyunca yalnız konum/ölçek/saydamlık değişir, sayfa her karede yeniden boyanmaz.
+        child: CustomPaint(foregroundPainter: _Karartma(_arka), child: RepaintBoundary(child: widget.child)),
         builder: (context, child) {
           final t = _gir.value;
           final g = _arka.value;
@@ -180,7 +184,7 @@ class _PencereRotasi<T> extends DialogRoute<T> {
     final son = CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn);
     return FadeTransition(
       opacity: son,
-      child: ScaleTransition(scale: Tween(begin: .92, end: 1.0).animate(buyu), child: child),
+      child: ScaleTransition(scale: Tween(begin: .92, end: 1.0).animate(buyu), child: RepaintBoundary(child: child)),
     );
   }
 }
@@ -272,9 +276,9 @@ class EkranGecisi extends StatelessWidget {
         animation: a,
         yeni: (a) => SlideTransition(
           position: Tween(begin: Offset(.035 * yon, 0), end: Offset.zero).animate(a),
-          child: IgnorePointer(ignoring: false, child: cocuk),
+          child: IgnorePointer(ignoring: false, child: RepaintBoundary(child: cocuk)),
         ),
-        cikan: (a) => SlideTransition(position: const AlwaysStoppedAnimation(Offset.zero), child: IgnorePointer(child: cocuk)),
+        cikan: (a) => SlideTransition(position: const AlwaysStoppedAnimation(Offset.zero), child: IgnorePointer(child: RepaintBoundary(child: cocuk))),
       ),
       child: KeyedSubtree(key: ValueKey(anahtar), child: child),
     );
@@ -286,8 +290,8 @@ class EkranGecisi extends StatelessWidget {
 /// AnimatedSwitcher'ın reverseDuration'ı girişle aynı olmalı (main.dart).
 Widget asamaGecisi(Widget child, Animation<double> a) => _GirenCikan(
       animation: a,
-      yeni: (e) => ScaleTransition(scale: Tween(begin: .97, end: 1.0).animate(e), child: child),
-      cikan: (_) => ScaleTransition(scale: const AlwaysStoppedAnimation(1.0), child: child),
+      yeni: (e) => ScaleTransition(scale: Tween(begin: .97, end: 1.0).animate(e), child: RepaintBoundary(child: child)),
+      cikan: (_) => ScaleTransition(scale: const AlwaysStoppedAnimation(1.0), child: RepaintBoundary(child: child)),
     );
 
 /// AnimatedSwitcher geçişi: GİREN ekran eğriyle söner/belirir, ÇIKAN ekran
@@ -380,4 +384,57 @@ class _BasilirState extends State<Basilir> {
           child: widget.child,
         ),
       );
+}
+
+/// ORTAM DÖNGÜSÜ (2026-12-16, akıcılık): sürekli dönen SÜS animasyonları
+/// (süzülen daireler, nefes alan logo, karşılama sahnesi, nabız noktası).
+///
+/// Windows masaüstünde her animasyon karesi bütün pencereyi yeniden oluşturur;
+/// ekran kartı sürücüsü olmayan / zayıf bilgisayarda (CizimModu.zayif) 60 kare
+/// sürekli dönen süs işlemciyi doldurur, dokunuşlar gecikir. Zayıf cihazda bu
+/// döngüler aynı hız ve görünümle saniyede [zayifKare] kareyle ilerler (yavaş
+/// hareket olduğundan göze fark etmez); diğer cihazlarda AnimationController
+/// .repeat() ile aynen 60 kare. Animasyon kaldırılmaz.
+class OrtamDongusu {
+  OrtamDongusu(this.c, {this.gidisDonus = false});
+  final AnimationController c;
+  final bool gidisDonus;
+  static const zayifKare = 20;
+
+  Timer? _t;
+  final _sure = Stopwatch();
+  double _bas = 0;
+
+  bool get calisiyor => _t != null || c.isAnimating;
+
+  void baslat() {
+    if (calisiyor) return;
+    if (!CizimModu.zayif) {
+      c.repeat(reverse: gidisDonus);
+      return;
+    }
+    _bas = c.value;
+    _sure
+      ..reset()
+      ..start();
+    _t = Timer.periodic(const Duration(milliseconds: 1000 ~/ zayifKare), (_) => _ilerle());
+  }
+
+  void _ilerle() {
+    final p = c.duration?.inMicroseconds ?? 1;
+    final x = _bas + _sure.elapsedMicroseconds / p;
+    if (gidisDonus) {
+      final m = x % 2;
+      c.value = m <= 1 ? m : 2 - m;
+    } else {
+      c.value = x % 1;
+    }
+  }
+
+  void durdur() {
+    _t?.cancel();
+    _t = null;
+    _sure.stop();
+    c.stop();
+  }
 }

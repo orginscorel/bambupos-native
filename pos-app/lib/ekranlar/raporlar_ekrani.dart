@@ -118,6 +118,8 @@ const _yapraklar = <(String, String, String)>[
   ('borclar', 'Borçlar', 'Borçlar'),
   ('adisyon-dokum', 'Adisyonlar', 'Döküm'),
   ('indirim', 'Adisyonlar', 'İndirim · iptal'),
+  // SELF KAFE (web TezgahIptalTab): yalnız tezgâh işletmesinde listelenir.
+  ('tezgah-iptal', 'Adisyonlar', 'Tezgâh iptalleri'),
   ('servis', 'Operasyon', 'Servis'),
   ('personel', 'Operasyon', 'Personel'),
 ];
@@ -421,6 +423,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
         'borclar' => ['receivables-summary', 'receivables-aging', 'receivables-collections', 'ops-open-receivables'],
         'adisyon-dokum' => [_dokum],
         'indirim' => ['finance-discounts', 'finance-summary', 'ops-cancellations', 'ops-eod-details'],
+        'tezgah-iptal' => ['ops-tezgah-iptal'],
         'servis' => ['ops-delayed', 'ops-station-prep', 'ops-delivery-sla', 'ops-service-requests', 'ops-channel-usage'],
         'personel' => ['staff-performance'],
         _ => const [],
@@ -527,7 +530,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     final h = tel ? 36.0 : 38.0;
     final filtre = _aktif != 'gunsonu';
     final ozet = _aktif == 'ozet';
-    final rapor = _yapraklar.firstWhere((y) => y.$1 == _aktif).$3;
+    final rapor = _yaprakAdi(_yapraklar.firstWhere((y) => y.$1 == _aktif)).$2;
 
     final sol = [
       Text('Raporlar', style: TextStyle(fontSize: tel ? 15 : 16, fontWeight: FontWeight.w700, color: Kabuk.ink)),
@@ -693,7 +696,10 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   }
 
   Future<void> _raporAc() async {
-    final s = await _secimAc('Rapor', [for (final (k, grup, ad) in _yapraklar) if (_yaprakGorunur(k)) (grup, k, ad)], _aktif);
+    final s = await _secimAc('Rapor', [
+      for (final y in _yapraklar)
+        if (_yaprakGorunur(y.$1)) (_yaprakAdi(y).$1, y.$1, _yaprakAdi(y).$2),
+    ], _aktif);
     if (s != null) _raporSec(s);
   }
 
@@ -810,6 +816,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       'mutabakat' => _mutabakat(g),
       'borclar' => _borclar(g),
       'indirim' => _indirim(g),
+      'tezgah-iptal' => _tezgahIptal(g),
       'servis' => _servis(g),
       'personel' => _personel(g),
       _ => const <Widget>[],
@@ -1538,6 +1545,79 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     ];
   }
 
+  /* ───────────────────────── TEZGÂH İPTALLERİ (web TezgahIptalTab) ───────────────────────── */
+
+  /// Ödeme alınmadan tezgâh sepetinden iptal edilen ürünler ve seçilen sebep
+  /// (ciroya girmez). Kaynak ops-tezgah-iptal.
+  List<Widget> _tezgahIptal(double g) {
+    final d = _veri('ops-tezgah-iptal');
+    final s = _harita(d?['summary']);
+    final sebep = _liste(d?['by_reason']);
+    final ilk = sebep.isEmpty ? null : sebep.first;
+    final kpi = <_Kpi>[
+      _Kpi('İptal edilen ürün', d == null ? null : _sayi(s['qty'] ?? 0), alt: '${_sayi(s['items'] ?? 0)} kayıt · ödeme alınmadı', ton: Kabuk.negative),
+      _Kpi('Tutarı', d == null ? null : _tl(tamSayi(s['value_minor'])), alt: 'ciroya yansımaz'),
+      _Kpi('En sık sebep', d == null ? null : '${ilk?['label'] ?? '—'}', alt: ilk == null ? 'kayıt yok' : '${_sayi(ilk['qty'] ?? 0)} ürün · ${_tl(tamSayi(ilk['value_minor']))}'),
+      _Kpi('Sepetin tamamı', d == null ? null : _sayi(s['carts'] ?? 0), alt: '${_sayi(s['staff'] ?? 0)} personel iptal etti'),
+    ];
+    if (d != null && tamSayi(s['items']) == 0) {
+      return [_kpiler(kpi, g, xl: 4), _bosDonem('Bu dönemde tezgâhta iptal yok', 'Tezgâhta sepetten bir ürün iptal edilirken seçilen sebep burada görünür.')];
+    }
+    List<_Sutun> kirilim(String ad) => [_Sutun('label', ad), const _Sutun('qty', 'Adet', _Tur.sayi), const _Sutun('value_minor', 'Tutar', _Tur.para), const _Sutun('share', 'Pay', _Tur.yuzde)];
+    List<Map<String, dynamic>> pay(Object? l) => _liste(l);
+    String zaman(Object? v) {
+      final t = DateTime.tryParse('${v ?? ''}'.replaceFirst(' ', 'T') + ('$v'.contains('T') || '$v'.contains('Z') || '$v'.contains('+') ? '' : 'Z'))?.toLocal();
+      if (t == null) return '${v ?? '—'}';
+      String iki(int n) => n.toString().padLeft(2, '0');
+      return '${iki(t.day)}.${iki(t.month)} ${iki(t.hour)}:${iki(t.minute)}';
+    }
+
+    return [
+      _kpiler(kpi, g, xl: 4),
+      ..._diz([
+        _Bolum('Sebep, ürün, personel', ['ops-tezgah-iptal'], () {
+          final v = _m('ops-tezgah-iptal');
+          Widget tablo(String baslik, String ad, Object? l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  child: Text(baslik.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .5, color: Kabuk.soft)),
+                ),
+                _Tablo(sutunlar: kirilim(ad), satirlar: pay(l)),
+              ]);
+          final ogeler = [tablo('Sebebe göre', 'Sebep', v['by_reason']), tablo('Ürüne göre', 'Ürün', v['by_product']), tablo('Personele göre', 'Personel', v['by_staff'])];
+          return _Kart(
+            baslik: 'Sebep, ürün, personel',
+            child: g >= 1024
+                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: ogeler[0]),
+                      Expanded(child: DecoratedBox(decoration: BoxDecoration(border: Border(left: BorderSide(color: Kabuk.line))), child: ogeler[1])),
+                    ]),
+                    Container(height: 1, color: Kabuk.line),
+                    Row(children: [Expanded(child: ogeler[2]), const Expanded(child: SizedBox())]),
+                  ])
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [ogeler[0], Container(height: 1, color: Kabuk.line), ogeler[1], Container(height: 1, color: Kabuk.line), ogeler[2]]),
+          );
+        }, iskelet: 200),
+        _tabloBolumu('İptal edilen ürünler', 'ops-tezgah-iptal', const [
+          _Sutun('zaman', 'Zaman'),
+          _Sutun('urun', 'Ürün'),
+          _Sutun('reason', 'Sebep'),
+          _Sutun('by', 'Personel'),
+          _Sutun('kind', 'Tür'),
+          _Sutun('amount_minor', 'Tutar', _Tur.para, true),
+        ], satirlar: (v) => [
+              for (final k in _liste(v['rows']))
+                {
+                  ...k,
+                  'zaman': zaman(k['at']),
+                  'urun': '${tamSayi(k['qty']) > 1 ? '${k['qty']}× ' : ''}${k['name'] ?? ''}${'${k['detail'] ?? ''}'.isNotEmpty ? ' — ${k['detail']}' : ''}${'${k['customer'] ?? ''}'.isNotEmpty ? ' (${k['customer']})' : ''}',
+                },
+            ], toplam: true, bos: 'İptal yok.', ozet: (v) => v['truncated'] == true ? 'İlk 2.000 kayıt' : '${_sayi(_liste(v['rows']).length)} kayıt'),
+      ], g),
+    ];
+  }
+
   /* ───────────────────────── SERVİS (web OpsTab) ───────────────────────── */
 
   List<Widget> _servis(double g) {
@@ -1584,7 +1664,17 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   /// borç tahsilatı, masa hizmeti raporları YOK (web TEZGAH_GIZLI_SEKMELER ile aynı).
   bool get _tezgah => context.durum.oturum?.tezgahTuru ?? false;
   bool get _selfAcik => !_tezgah && (context.durum.oturum?.eklenti('self_satis', varsayilan: false) ?? false);
-  bool _yaprakGorunur(String k) => (k != 'self-satis' || _selfAcik) && !(_tezgah && k == 'borclar');
+  bool _yaprakGorunur(String k) => (k != 'self-satis' || _selfAcik) && !(_tezgah && k == 'borclar') && (k != 'tezgah-iptal' || _tezgah);
+
+  /// Web TEZGAH_ADLAR: self kafede adisyon yerine "Siparişler" grubu ve adları.
+  (String, String) _yaprakAdi((String, String, String) y) {
+    if (!_tezgah) return (y.$2, y.$3);
+    return switch (y.$1) {
+      'adisyon-dokum' => ('Siparişler', 'Sipariş dökümü'),
+      'indirim' || 'tezgah-iptal' => ('Siparişler', y.$3),
+      _ => (y.$2, y.$3),
+    };
+  }
 
   /// SELF SATIŞ (web Raporlar › Self satış — SelfSatisTab). Kaynak sales-self.
   List<Widget> _selfSatis(double g) {

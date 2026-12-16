@@ -335,6 +335,50 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // TEZGÂH İPTALLERİ (2026-12-16): self kafede Rapor ▾ › Siparişler › Tezgâh iptalleri (web TezgahIptalTab).
+  for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
+    testWidgets('raporlar tezgah-iptal $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/reports/ops-tezgah-iptal': jsonEncode({
+          'summary': {'items': 4, 'qty': 5, 'value_minor': 61000, 'carts': 1, 'staff': 2},
+          'by_reason': [
+            {'label': 'Müşteri vazgeçti', 'count': 2, 'qty': 3, 'value_minor': 39000, 'share': 64},
+            {'label': 'Yanlış ürün', 'count': 2, 'qty': 2, 'value_minor': 22000, 'share': 36},
+          ],
+          'by_product': [
+            {'label': 'Latte', 'count': 2, 'qty': 3, 'value_minor': 40500, 'share': 66},
+            {'label': 'Americano', 'count': 2, 'qty': 2, 'value_minor': 20500, 'share': 34},
+          ],
+          'by_staff': [
+            {'label': 'Ayşe K.', 'count': 3, 'qty': 4, 'value_minor': 48000, 'share': 79},
+            {'label': 'Mert D.', 'count': 1, 'qty': 1, 'value_minor': 13000, 'share': 21},
+          ],
+          'rows': [
+            {'at': '2026-12-16 09:12:00', 'name': 'Latte', 'detail': 'Büyük · Yulaf sütü', 'customer': 'Elif', 'qty': 2, 'amount_minor': 27000, 'by': 'Ayşe K.', 'reason': 'Müşteri vazgeçti', 'kind': 'Ürün'},
+            {'at': '2026-12-16 10:40:00', 'name': 'Americano', 'detail': '', 'customer': '', 'qty': 1, 'amount_minor': 9500, 'by': 'Mert D.', 'reason': 'Yanlış ürün', 'kind': 'Ürün'},
+            {'at': '2026-12-16 11:05:00', 'name': 'Latte', 'detail': 'Orta', 'customer': '', 'qty': 1, 'amount_minor': 13500, 'by': 'Ayşe K.', 'reason': 'Müşteri vazgeçti', 'kind': 'Sepetin tamamı'},
+            {'at': '2026-12-16 12:30:00', 'name': 'Americano', 'detail': 'Büyük', 'customer': 'Can', 'qty': 1, 'amount_minor': 11000, 'by': 'Ayşe K.', 'reason': 'Yanlış ürün', 'kind': 'Ürün'},
+          ],
+          'truncated': false,
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: RaporlarEkrani()))));
+      await _bekle(t);
+      await t.tap(find.text('Özet').first);
+      await _bekle(t);
+      await _yaz(t, '10-raporlar-tezgah-liste-$ad');
+      await t.tap(find.text('Tezgâh iptalleri').last);
+      await _bekle(t);
+      await t.pump(const Duration(seconds: 1));
+      await _yaz(t, '10-raporlar-tezgah-iptal-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
   // MUHASEBELEŞTİRME (2026-12-09): Tümü › Muhasebeleştirme sayfası (yalnız nakit fişsiz satışlar).
   for (final (ad, boyut, koyu) in [
     ('tablet', tablet, false),
@@ -1079,7 +1123,7 @@ void main() {
     d2.ajan?.dispose();
   });
 
-  for (final (ad, boyut) in [('posbank', posbank), ('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) {
+  for (final (ad, boyut) in [('posbank', posbank), ('genis', const Size(1440, 900)), ('cofil', const Size(1366, 600)), ('telefon', const Size(400, 860))]) {
     testWidgets('tezgah $ad', (t) async {
       await _boyut(t, boyut);
       final d = await _durum(oturumDegis: {
