@@ -561,9 +561,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final canli = _goster('nefes');
     final marka = '${_d['marka'] ?? ''}'.trim();
     final ayarMetni = _yazi('karsilama', 'Hoş geldiniz');
-    final baslik = canli && (_karsilamaTik ~/ 2).isOdd && marka.isNotEmpty ? marka : ayarMetni;
-    final ipuclari = [_tyazi('ipucu', 'Siparişiniz bu ekranda anlık görünür'), 'Kampanya ve indirimler sepetinize otomatik yansır', 'Bizi tercih ettiğiniz için teşekkür ederiz'];
-    final ipucu = canli ? ipuclari[_karsilamaTik % ipuclari.length] : ipuclari.first;
+    final baslik = canli && _goster('karsilama_dongu') && (_karsilamaTik ~/ 2).isOdd && marka.isNotEmpty ? marka : ayarMetni;
+    // 2026-12-16: işletmenin kendi bilgi satırları (tema.ipuclari, konsoldan); dönüş kapatılabilir.
+    final ozelIp = [for (final x in (_tema['ipuclari'] as List?) ?? const []) if ('$x'.trim().isNotEmpty) '$x'.trim()];
+    final ipuclari = ozelIp.isNotEmpty
+        ? ozelIp
+        : [_tyazi('ipucu', 'Siparişiniz bu ekranda anlık görünür'), 'Kampanya ve indirimler sepetinize otomatik yansır', 'Bizi tercih ettiğiniz için teşekkür ederiz'];
+    final ipucu = canli && _goster('ipucu_dongu') ? ipuclari[_karsilamaTik % ipuclari.length] : ipuclari.first;
     final sahneBoy = 16.5 * em;
     final ikinci = _c('harf_2', 0xFF2563EB);
     final basStil = TextStyle(fontSize: 3.8 * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.8 * em, height: 1.1, color: _ink);
