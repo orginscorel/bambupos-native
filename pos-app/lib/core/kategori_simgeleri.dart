@@ -5,6 +5,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Anahtar → 24x24 SVG iç çizimi (stroke=currentColor yerine renk ile boyanır).
 const Map<String, String> kategoriSimgeleri = {
+  // Servis seçimi (2026-12-16, web AppIcon ile aynı).
+  'fincan': '<path d="M4 10h12v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H15"/><path d="M3 21h16"/><path d="M8 3c-.6 1 .6 2 0 3"/><path d="M12 3c-.6 1 .6 2 0 3"/>',
+  'cam-bardak': '<path d="M5.12 4.1A1 1 0 0 1 6.11 3h11.78a1 1 0 0 1 1 1.1L17.19 20.21A2 2 0 0 1 15.2 22H8.8a2 2 0 0 1-2-1.79z"/><path d="M6 12a5 5 0 0 1 6 0 5 5 0 0 0 6 0"/>',
+  'karton-bardak': '<path d="M5 6h14"/><path d="M6.2 6 7 3h10l.8 3"/><path d="m6.5 6 1.6 14.2A1.5 1.5 0 0 0 9.6 21.5h4.8a1.5 1.5 0 0 0 1.5-1.3L17.5 6"/><path d="M7.3 11h9.4"/><path d="M7.9 16h8.2"/>',
   'espresso': '<path d="M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5Z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M3 21h16"/><path d="M9 3c-.8 1 .8 2 0 3"/><path d="M12.5 3c-.8 1 .8 2 0 3"/>',
   'kahve': '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>',
   'turk_kahvesi': '<path d="M5 9h9l-1.2 9.2A2 2 0 0 1 10.8 20H8.2a2 2 0 0 1-2-1.8Z"/><path d="M4 9h11"/><path d="m14.5 11 7-3"/><path d="M8 3c-.7.9.7 1.8 0 3"/><path d="M11 3c-.7.9.7 1.8 0 3"/>',
