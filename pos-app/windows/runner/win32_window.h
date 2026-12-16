@@ -55,6 +55,10 @@ class Win32Window {
   // BamBumPOS: açılışta ekranı kaplasın (büyütülmüş). Müşteri ekranı kapatır.
   void SetBaslangictaBuyut(bool buyut) { baslangicta_buyut_ = buyut; }
 
+  // MÜŞTERİ EKRANI: pencere bulunduğu monitörün TAM piksel alanında kalır; ölçek
+  // (DPI) değişince Windows'un önerdiği yeniden ölçeklenmiş boyut kullanılmaz.
+  void SetMonitoruKapla(bool kapla) { monitoru_kapla_ = kapla; }
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -96,6 +100,7 @@ class Win32Window {
   bool quit_on_close_ = false;
 
   bool baslangicta_buyut_ = true;
+  bool monitoru_kapla_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

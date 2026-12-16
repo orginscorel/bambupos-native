@@ -1426,6 +1426,9 @@ void main() {
     await t.pump(const Duration(seconds: 30));
   }, skip: _dizin == null);
 
+  // Müşteri ekranı boyutu: MUSTERI_BOYUT=1024x768 ile ikinci ekran ölçüleri denenir.
+  final meB = (Platform.environment['MUSTERI_BOYUT'] ?? '1280x720').split('x').map(double.parse).toList();
+  final _meBoyut = Size(meB[0], meB[1]);
   // MÜŞTERİ EKRANI (web Panel/MusteriEkran birebir): sipariş + bekleme + teşekkür.
   for (final (ad, veri) in [
     ('siparis', {
@@ -1461,7 +1464,7 @@ void main() {
     }),
   ]) {
     testWidgets('musteri-ekrani $ad', (t) async {
-      await _boyut(t, const Size(1280, 720));
+      await _boyut(t, _meBoyut);
       await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
       await t.pump(const Duration(milliseconds: 300));
       await t.pump(const Duration(milliseconds: 300));

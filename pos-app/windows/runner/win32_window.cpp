@@ -191,6 +191,19 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
+      // MÜŞTERİ EKRANI (2026-12-16, Cofil): kasa %125, müşteri monitörü %100 gibi
+      // farklı ölçekte taşınınca önerilen dikdörtgen monitörden küçük/büyük
+      // geliyordu → görüntü basık ve pikselli. Monitörün tam alanı korunur.
+      if (monitoru_kapla_) {
+        MONITORINFO bilgi{};
+        bilgi.cbSize = sizeof(bilgi);
+        if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &bilgi)) {
+          const RECT& m = bilgi.rcMonitor;
+          SetWindowPos(hwnd, nullptr, m.left, m.top, m.right - m.left, m.bottom - m.top,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+          return 0;
+        }
+      }
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;

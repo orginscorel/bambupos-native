@@ -313,7 +313,7 @@ class HsTuslar extends StatelessWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kose), side: BorderSide(color: Renk.cizgi)),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(kose),
-                        onTap: etkin ? () => bas(t) : null,
+                        onTapDown: etkin ? (_) => bas(t) : null, // değdiği an işler
                         child: Center(
                           child: t == 'sil'
                               ? Icon(Icons.undo_rounded, size: 18, color: Renk.yazi)
