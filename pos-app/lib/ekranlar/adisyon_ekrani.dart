@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../app/hareket.dart';
 import '../app/tema.dart';
+import '../core/cizim_modu.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/katalog_deposu.dart';
@@ -1978,7 +1979,8 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
                 child: IgnorePointer(
                   child: Opacity(
                     opacity: .45,
-                    child: ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2), child: w),
+                    // Zayıf cihazda bulanıklık yok (her satır her karede yeniden filtrelenir); soluk görünüm aynı.
+                    child: CizimModu.zayif ? w : RepaintBoundary(child: ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2), child: w)),
                   ),
                 ),
               )
