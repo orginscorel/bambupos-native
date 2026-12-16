@@ -106,7 +106,7 @@ class _Sepet {
   _Sepet(this.id);
   factory _Sepet.jsondan(Map<String, dynamic> j) => _Sepet((j['id'] as num).toInt())
     ..musteri = '${j['musteri'] ?? ''}'
-    ..nerede = j['nerede'] == 'burada' ? 'burada' : 'paket'
+    ..nerede = j['nerede'] == 'paket' && (j['satirlar'] as List?)?.isNotEmpty == true ? 'paket' : 'burada'
     ..satirlar.addAll(_ayriSatirlar([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())], (j['odenen'] as List?)?.isNotEmpty == true))
     ..indirim = (j['indirim'] as Map?)?.cast<String, dynamic>()
     ..uye = (j['uye'] as Map?)?.cast<String, dynamic>()
@@ -121,7 +121,8 @@ class _Sepet {
   int odenenAdet(String k) => odenen.fold(0, (t, o) => t + (((o['adet'] as Map?)?[k] as num?)?.toInt() ?? 0));
   int get alinan => odenen.fold(0, (t, o) => t + ((o['amount_minor'] as num?)?.toInt() ?? 0));
   String musteri = '';
-  String nerede = 'paket';
+  // 2026-12-16 (işletme): self kafede varsayılan BURADA — al-götür nadiren seçilir.
+  String nerede = 'burada';
   final List<_Satir> satirlar = [];
   // SADAKAT · İNDİRİM (2026-12-04): seçim burada, tutar sunucuda (/tezgah/hesapla).
   Map<String, dynamic>? indirim;
@@ -1051,7 +1052,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         _degis(() {
           s.satirlar.clear();
           s.musteri = '';
-          s.nerede = 'paket';
+          s.nerede = 'burada';
           s.ekleriTemizle();
           s.odenen.clear();
         });
@@ -2140,8 +2141,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(12)),
           child: Row(mainAxisSize: genis ? MainAxisSize.max : MainAxisSize.min, children: [
-            segDugme('paket', Icons.inventory_2_outlined, 'Al-götür', genis: genis),
             segDugme('burada', Icons.local_cafe_outlined, 'Burada', genis: genis),
+            segDugme('paket', Icons.inventory_2_outlined, 'Al-götür', genis: genis),
           ]),
         );
 
