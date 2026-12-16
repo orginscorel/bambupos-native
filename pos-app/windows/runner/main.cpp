@@ -68,6 +68,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   window.SetQuitOnClose(true);
   window.SetBaslangictaBuyut(!musteri_ekrani);
   if (musteri_ekrani) {
+    window.SetMonitoruKapla(true);
+    MusteriEkraniYerlestir(window.GetHandle());
+    // Ölçek değişimi (WM_DPICHANGED) yerleşimi bozduysa son kez tam alana oturt.
     MusteriEkraniYerlestir(window.GetHandle());
   }
 

@@ -222,8 +222,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                 child: Row(
                   children: [
                     for (var i = 0; i < (_pin.length < 4 ? 4 : _pin.length); i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 120),
+                      Container(
                         width: 11,
                         height: 11,
                         margin: const EdgeInsets.only(right: 9),
@@ -288,7 +287,9 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: bas,
+          // ANINDA TEPKİ (2026-12-16): tuş parmak DEĞDİĞİ an işler (bırakınca değil);
+          // dalga efekti aynen kalır. Hızlı art arda basışta her dokunuş sayılır.
+          onTapDown: (_) => bas(),
           child: Container(
             height: 54,
             alignment: Alignment.center,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -38,15 +40,33 @@ class UrunGorseli extends StatelessWidget {
         ]),
       );
     }
-    return CachedNetworkImage(
-      imageUrl: url,
-      fit: fit,
-      width: genislik,
-      height: yukseklik,
-      memCacheWidth: onbellekGenislik,
-      fadeInDuration: const Duration(milliseconds: 120),
-      placeholder: (_, _) => alt,
-      errorWidget: (_, _, _) => alt,
-    );
+    Widget resim(int? cozum) => CachedNetworkImage(
+          imageUrl: url,
+          fit: fit,
+          width: genislik,
+          height: yukseklik,
+          memCacheWidth: cozum,
+          fadeInDuration: const Duration(milliseconds: 120),
+          placeholder: (_, _) => alt,
+          errorWidget: (_, _, _) => alt,
+        );
+    if (onbellekGenislik != null) return resim(onbellekGenislik);
+    /* BELLEK/AKICILIK (2026-12-16): genişlik verilmemişse resim kutunun boyunda
+       çözülür (ör. 1200 px fotoğraf 130 px kart için 1200 px açılmaz). Kutunun
+       büyük kenarı esas alınır; 16'lık adımlarla yuvarlanır (pencere boyu
+       değişince önbellek patlamasın). */
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    if (genislik != null) return resim(_adim(math.max(genislik!, yukseklik ?? 0) * dpr));
+    return LayoutBuilder(builder: (_, k) {
+      final g = k.maxWidth.isFinite ? k.maxWidth : 0.0;
+      final y = k.maxHeight.isFinite ? k.maxHeight : 0.0;
+      final kenar = math.max(g, y);
+      // Ölçü bilinmiyorsa (sınırsız) ya da tam ekran büyütmede asıl çözünürlük.
+      return resim(kenar <= 0 || kenar * dpr > 1400 ? null : _adim(kenar * dpr));
+    });
   }
+
+  /// Yalnız genişlik sınırlanır (en-boy korunur); yatay fotoğraf kare kutuyu
+  /// kapak olarak doldururken bulanıklaşmasın diye 1,6 kat pay.
+  static int _adim(double px) => ((px * 1.6 / 16).ceil() * 16).clamp(64, 1600).toInt();
 }

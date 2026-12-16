@@ -71,7 +71,7 @@ class _CesitliState extends State<_Cesitli> {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
     child: InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _tutar.text = hsTusUygula(_tutar.text, t)),
+      onTapDown: (_) => setState(() => _tutar.text = hsTusUygula(_tutar.text, t)), // değdiği an
       child: SizedBox(
         height: 50,
         child: Center(

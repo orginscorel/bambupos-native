@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../app/tema.dart';
 import '../core/bicim.dart';
+import '../core/cizim_modu.dart';
 import '../core/bildirim_merkezi.dart';
 import 'ortak.dart';
 import 'surum_notlari.dart';
@@ -1091,9 +1093,92 @@ class KisiMenusuIci extends StatelessWidget {
             ),
           ),
         ),
+        // ÇİZİM (2026-12-16): yalnız Windows'ta — zayıf / ekran kartsız bilgisayar ayarı.
+        if (!kIsWeb && Platform.isWindows)
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              final kok = Navigator.of(context, rootNavigator: true).context;
+              Navigator.pop(context);
+              cizimAyariAc(kok);
+            },
+            child: SizedBox(
+              height: 38,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.speed_rounded, size: 17, color: Kabuk.ink),
+                    const SizedBox(width: 10),
+                    Text('Akıcılık', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kabuk.ink)),
+                    const Spacer(),
+                    Text(
+                      switch (CizimModu.tercih) { 'hafif' => 'Hafif', 'tam' => 'Tam', _ => 'Otomatik' },
+                      style: TextStyle(fontSize: 12, color: Kabuk.soft),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// AKICILIK AYARI: Otomatik (zayıf bilgisayar algılanır, animasyonlar açık) ·
+/// Hafif (animasyonsuz, yeniden açılınca) · Tam (her zaman tam çizim).
+Future<void> cizimAyariAc(BuildContext context) {
+  var secim = CizimModu.tercih;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, yen) {
+        Widget satir(String k, String baslik, String alt) => RadioListTile<String>(
+              value: k,
+              // Windows 7 derlemesi (Flutter 3.19) RadioGroup bilmiyor: eski API.
+              // ignore: deprecated_member_use
+              groupValue: secim,
+              // ignore: deprecated_member_use
+              onChanged: (v) => yen(() => secim = v!),
+              title: Text(baslik, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              subtitle: Text(alt, style: const TextStyle(fontSize: 12.5)),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            );
+        return AlertDialog(
+          title: const Text('Akıcılık'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              satir('oto', 'Otomatik (önerilen)',
+                  CizimModu.otomatikHafif ? 'Bu bilgisayar zayıf algılandı: süs animasyonları daha az karede, resimler küçük boyutta çizilir. Animasyonlar açık.' : 'Bu bilgisayar yeterli algılandı: tam çizim.'),
+              satir('hafif', 'Hafif', 'Animasyonlar kapanır, en az işlemci kullanılır. Çok yavaş bilgisayarlar için.'),
+              satir('tam', 'Tam', 'Her zaman tam çizim (algılamayı yok sayar).'),
+              if (CizimModu.donanim.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(CizimModu.donanim, style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+            FilledButton(
+              onPressed: () {
+                final animasyonDegisti = (secim == 'hafif') != (CizimModu.tercih == 'hafif');
+                CizimModu.tercihDegistir(secim);
+                Navigator.pop(ctx);
+                if (animasyonDegisti) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Animasyon ayarı uygulama yeniden açılınca geçerli olur.')));
+                }
+              },
+              child: const Text('Kaydet'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// TELEFON ALT ŞERİDİ (2026-10-27, web pos-kabuk.css "TELEFON DÜZENİ v2" ile

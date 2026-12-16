@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app/hareket.dart';
 import 'app/tema.dart';
+import 'core/cizim_modu.dart';
 import 'core/durum.dart';
 import 'core/eski_windows.dart';
 import 'core/gezgin_temizleyici.dart';
@@ -27,6 +28,9 @@ import 'ekranlar/ust_bildirim.dart';
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Zayıf / ekran kartsız Windows algılaması (müşteri ekranı süreci de kullanır).
+  await CizimModu.kur();
 
   // MÜŞTERİ EKRANI (Windows): ana uygulama kendini `--musteri-ekrani --port=N` ile
   // ikinci kez açar; çalıştırıcı bu pencereyi ikinci monitöre tam ekran koyar.
@@ -128,6 +132,20 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
     super.dispose();
   }
 
+  Widget _kok(Widget? child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => widget.durum.etkinlik(),
+        onPointerMove: (_) => widget.durum.etkinlik(),
+        onPointerHover: (_) => widget.durum.etkinlik(),
+        onPointerSignal: (_) => widget.durum.etkinlik(),
+        child: Stack(children: [
+          ?child,
+          BildirimBaloncuklari(merkez: widget.durum.bildirim),
+          KasaHatirlatma(durum: widget.durum),
+          UstBildirim(durum: widget.durum),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     return DurumKapsami(
@@ -144,18 +162,11 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           // Bildirim baloncukları her ekranın (adisyon dahil) üstünde.
           // Dinleyici her dokunuşu "etkinlik" sayar (boşta kilit sayacı).
-          builder: (context, child) => Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => widget.durum.etkinlik(),
-            onPointerMove: (_) => widget.durum.etkinlik(),
-            onPointerHover: (_) => widget.durum.etkinlik(),
-            onPointerSignal: (_) => widget.durum.etkinlik(),
-            child: Stack(children: [
-              ?child,
-              BildirimBaloncuklari(merkez: widget.durum.bildirim),
-              KasaHatirlatma(durum: widget.durum),
-              UstBildirim(durum: widget.durum),
-            ]),
+          builder: (context, child) => ValueListenableBuilder<bool>(
+            valueListenable: CizimModu.hafif,
+            builder: (context, hafif, _) => hafif
+                ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: _kok(child))
+                : _kok(child),
           ),
           // Açılış perdesi bütün aşamaların üstünde oynar, oturum denetimi
           // bitince açılır; aşamalar arası geçiş asamaGecisi ile.

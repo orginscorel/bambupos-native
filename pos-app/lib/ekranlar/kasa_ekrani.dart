@@ -369,6 +369,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     if (s != null && d.ilgilendirir(s.id)) unawaited(_canliTazele());
   }
 
+  String? _listeHam;
+  String? _posHam;
+
   Future<void> _yukle({bool sessiz = false}) async {
     // Sürerken gelen istek düşmez: bitince bir kez daha çalışır; eski yanıt
     // yenisinin üstüne yazılmaz (sıra numarası).
@@ -383,6 +386,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       final l = (r is Map ? r['orders'] as List? : null) ?? const [];
       final yl = r is Map ? r['odeme_yontemleri'] : null;
       if (!mounted || no != _listeNo) return;
+      // AKICILIK (2026-12-16): 5 sn'lik sessiz turların çoğunda liste aynıdır; o zaman
+      // bütün kasa ekranı yeniden kurulmaz (süre yazıları için 20 sn'de bir yine çizilir).
+      final ham = jsonEncode([l, yl]);
+      if (sessiz && ham == _listeHam && !_yukleniyor && DateTime.now().difference(_listeAn) < const Duration(seconds: 20)) return;
+      _listeHam = ham;
       setState(() {
         if (yl is List) {
           acikKasaYontemleri = yl.map((e) => '$e').toSet();
@@ -409,7 +417,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   Future<void> _posDurumu({bool sessiz = false}) async {
     try {
       final r = await _api.get('/api/v1/payments/terminal-status');
-      if (mounted && r is Map) setState(() => _pos = r.cast<String, dynamic>());
+      if (!mounted || r is! Map) return;
+      final ham = jsonEncode(r);
+      if (ham == _posHam && _pos != null) return; // değişmediyse yeniden çizme
+      _posHam = ham;
+      setState(() => _pos = r.cast<String, dynamic>());
     } on ApiHata {
       if (!sessiz && mounted) setState(() => _pos = null);
     }

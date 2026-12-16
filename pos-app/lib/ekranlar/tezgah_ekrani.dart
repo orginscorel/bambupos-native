@@ -594,11 +594,21 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   /// Açık çekmece (ve başka dinleyiciler) liste değişince yeniden çizilir.
   final _siparisSurum = ValueNotifier<int>(0);
   bool _siparisIlk = false;
+  String? _siparisHam;
 
   Future<void> _siparisYukle() async {
     try {
       final r = (await _api.get('/api/v1/tezgah/aktif') as Map).cast<String, dynamic>();
       if (!mounted) return;
+      // AKICILIK (2026-12-16): 8 sn'lik turların çoğunda liste aynıdır; o zaman bütün
+      // tezgâh (ürün ızgarası + sepet) yeniden kurulmaz. Açık çekmece yine tazelenir
+      // ("… dk" süreleri ilerlesin).
+      final ham = jsonEncode(r);
+      if (_siparisIlk && ham == _siparisHam) {
+        _siparisSurum.value++;
+        return;
+      }
+      _siparisHam = ham;
       setState(() {
         _siparisler = (r['siparisler'] as List? ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
         _siradaki = (r['siradaki_no'] as num?)?.toInt() ?? _siradaki;
@@ -1469,10 +1479,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   Widget _katDikey() {
     final l = _katOgeleri();
+    // ALÇAK EKRAN (2026-12-16, Cofil 1366×768): kategoriler sığmıyorsa satırlar
+    // 62 px'ten en çok 44 px'e kadar sıkışır (simge/yazı orantılı); yine sığmazsa kayar.
+    return LayoutBuilder(builder: (_, k) {
+    final n = l.length;
+    final bosluk = n > 1 && k.maxHeight.isFinite && (k.maxHeight - 7 * (n - 1)) / n < 62 ? 5.0 : 7.0;
+    final pay = k.maxHeight.isFinite && n > 0 ? ((k.maxHeight - bosluk * (n - 1)) / n).floorToDouble() : 62.0;
+    final boy = pay.clamp(44.0, 62.0);
+    final sik = boy < 62;
+    final kutu = sik ? (boy - 16).clamp(28.0, 40.0) : 40.0;
     return ListView.separated(
       padding: EdgeInsets.zero,
       itemCount: l.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 7),
+      separatorBuilder: (_, _) => SizedBox(height: bosluk),
       itemBuilder: (_, i) {
         final o = l[i];
         final on = _kat == o.id && _ara.text.trim().isEmpty;
@@ -1484,19 +1503,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
             customBorder: sekil,
             onTap: () => _katSec(o.id),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 62),
+              constraints: BoxConstraints(minHeight: boy),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 9, 8),
+                padding: EdgeInsets.fromLTRB(8, sik ? 6 : 8, 9, sik ? 6 : 8),
                 child: Row(children: [
                   Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, borderRadius: BorderRadius.circular(11)),
-                    child: _katSimge(o.ikon, 21, on ? Colors.white : Renk.soluk),
+                    width: kutu,
+                    height: kutu,
+                    decoration: BoxDecoration(color: on ? Renk.marka : Renk.ic, borderRadius: BorderRadius.circular(sik ? 9 : 11)),
+                    child: _katSimge(o.ikon, sik ? kutu * .52 : 21, on ? Colors.white : Renk.soluk),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(o.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                    child: Text(o.ad, maxLines: sik && boy < 52 ? 1 : 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: sik ? 14 : 14.5, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
                   ),
                   const SizedBox(width: 6),
                   if (o.adet != null)
@@ -1513,6 +1532,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
         );
       },
     );
+    });
   }
 
   /// <1100px: yatay haplar (web .tz-kat flex-direction: row; sayı gizli).
@@ -3642,6 +3662,9 @@ class CanliLogoKarti extends StatefulWidget {
 class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStateMixin {
   late final AnimationController _dongu = AnimationController(vsync: this, duration: const Duration(seconds: 7));
   late final AnimationController _nefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
+  // Zayıf bilgisayarda süs döngüleri 20 karede (OrtamDongusu); diğerlerinde aynen.
+  late final _donguO = OrtamDongusu(_dongu);
+  late final _nefesO = OrtamDongusu(_nefes, gidisDonus: true);
   Timer? _selamZaman;
   int _selam = 0;
   bool _hareket = true;
@@ -3651,17 +3674,17 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
     super.didChangeDependencies();
     // Testlerde (pumpAndSettle) ve "hareketi azalt" açıkken sonsuz animasyon yok.
     final h = !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) && (CanliLogoKarti.testteCanli || !Platform.environment.containsKey('FLUTTER_TEST'));
-    if (h == _hareket && (_dongu.isAnimating || !h)) return;
+    if (h == _hareket && (_donguO.calisiyor || !h)) return;
     _hareket = h;
     if (h) {
-      _dongu.repeat();
-      _nefes.repeat(reverse: true);
+      _donguO.baslat();
+      _nefesO.baslat();
       _selamZaman ??= Timer.periodic(const Duration(seconds: 6), (_) {
         if (mounted) setState(() => _selam++);
       });
     } else {
-      _dongu.stop();
-      _nefes.stop();
+      _donguO.durdur();
+      _nefesO.durdur();
       _selamZaman?.cancel();
       _selamZaman = null;
     }
@@ -3670,6 +3693,8 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
   @override
   void dispose() {
     _selamZaman?.cancel();
+    _donguO.durdur();
+    _nefesO.durdur();
     _dongu.dispose();
     _nefes.dispose();
     super.dispose();

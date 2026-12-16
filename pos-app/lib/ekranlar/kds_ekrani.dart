@@ -1574,10 +1574,18 @@ class _NabizNoktasi extends StatefulWidget {
 }
 
 class _NabizNoktasiState extends State<_NabizNoktasi> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
+  late final _o = OrtamDongusu(_c); // zayıf bilgisayarda 20 kare
+
+  @override
+  void initState() {
+    super.initState();
+    _o.baslat();
+  }
 
   @override
   void dispose() {
+    _o.durdur();
     _c.dispose();
     super.dispose();
   }

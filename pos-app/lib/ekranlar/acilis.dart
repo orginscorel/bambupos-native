@@ -93,7 +93,8 @@ class _AcilisKatmaniState extends State<AcilisKatmani> with TickerProviderStateM
       // Perde açılırken alttaki ekran hafifçe büyüyerek gelir.
       AnimatedBuilder(
         animation: _cikis,
-        child: widget.child,
+        // Alttaki uygulama kendi katmanında: perde açılırken her karede yeniden boyanmaz.
+        child: RepaintBoundary(child: widget.child),
         builder: (_, child) {
           final t = Curves.easeOutCubic.transform(_cikis.value);
           return Transform.scale(scale: .94 + .06 * t, child: child);
