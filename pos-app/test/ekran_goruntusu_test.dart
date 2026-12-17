@@ -380,6 +380,25 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
 
+  // K/O/B'siz ürün (tatlı): Boy "Standart" sol sütunda (2026-12-17).
+  testWidgets('tezgah secim v5 tatli', (t) async {
+    await _boyut(t, const Size(1366, 768));
+    final d = await _durum();
+    Map<String, dynamic> sec(int id, String ad, [int f = 0]) => {'id': id, 'name': ad, 'price_minor': f, 'is_default': false};
+    final urun = Urun({
+      'id': 601, 'name': 'New York Cheesecake', 'price_minor': 24000, 'variants': [],
+      'option_groups': [
+        {'id': 20, 'name': 'Yanında', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(201, 'Top vanilyalı dondurma', 4500), sec(202, 'Krem şanti', 2000)]},
+      ],
+    });
+    await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
+    await t.tap(find.text('Aç'));
+    await _bekle(t);
+    expect(find.text('Standart'), findsOneWidget);
+    await _yaz(t, '14-secim-v5-tatli');
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
+
   // TEZGÂH İPTALLERİ (2026-12-16): self kafede Rapor ▾ › Siparişler › Tezgâh iptalleri (web TezgahIptalTab).
   for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
     testWidgets('raporlar tezgah-iptal $ad', (t) async {

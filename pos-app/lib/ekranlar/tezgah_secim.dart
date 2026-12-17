@@ -262,7 +262,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// Sağ akış öğeleri: grup (SecenekGrubu), 'not'. (Boy ve Bardak tipi sol sütunda.)
   List<Object> get _ogeler => [..._akisGruplari];
 
-  bool get _solVar => u.varyantlar.length > 1 || _bardakGrubu != null || _solGruplar.isNotEmpty;
+  /// K/O/B yoksa Boy "Standart" (tek, seçili) gösterilir; her üründe sol sütun olur
+  /// (2026-12-17, işletme isteği, web ile birebir). Yalnız görünüm: menü verisi değişmez.
+  bool get _solVar => true;
 
   /* ───────── v5 YERLEŞİM (2026-12-17, işletme: "en baştaki gibi: solda Boy, Bardak tipi
      da büyük-orta-küçük tarzı solda; sağda en üstte isim alanı, altında özellikler;
@@ -383,7 +385,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               focusedBorder: InputBorder.none,
               contentPadding: EdgeInsets.zero,
               hintText: buyuk
-                  ? 'Müşteri adı — bardağa yazılır'
+                  ? (_bardakGrubu != null ? 'Müşteri adı — bardağa yazılır' : 'Müşteri adı')
                   : onceki != null
                       ? '$onceki (aynı ad)'
                       : '${i + 1}. bardağın adı',
@@ -419,6 +421,21 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               on: _varyant == v.id,
               bas: () => setState(() => _varyant = v.id),
             ),
+        ]),
+        SizedBox(height: dar ? 14 : 18),
+      ] else ...[
+        _solBaslik(_BoyIkon(boyut: 15, renk: Colors.white), 'Boy', 'tek boy', dolu: true),
+        _kutular([
+          _buyukKutu(
+            const ValueKey('tz-boy-standart'),
+            simge: (on) => _BoyIkon(boyut: 28, renk: on ? Colors.white : Renk.marka),
+            ad: 'Standart',
+            alt: para(u.varyantlar.firstOrNull?.fiyat ?? u.kanalFiyati('pickup')),
+            on: true,
+            bas: () {},
+          ),
+          const SizedBox(),
+          const SizedBox(),
         ]),
         SizedBox(height: dar ? 14 : 18),
       ],
@@ -464,7 +481,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             _buyukKutu(
               ValueKey('tz-sec-${s.id}'),
               yukseklik: 78,
-              simge: (on) => _SecenekIkon(s.ad, renk: on ? Colors.white : Renk.marka),
+              simge: (on) => _SecenekIkon(s.ad, grup: g.ad, renk: on ? Colors.white : Renk.marka),
               ad: s.ad,
               alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : null,
               on: _secim[g.id]!.contains(s.id),
@@ -589,7 +606,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final ogeler = _ogeler;
     // v5 (2026-12-17, işletme: "3 sütun sıkışık, seçenekler küçülmüş"): en çok 2 sütun, rahat ölçü;
     // sığmazsa önce kart boşlukları daralır (çipler aynı boyda), yine sığmazsa akış kayar.
-    final adaylar = dar ? const [(_Olcu.rahat, 1)] : const [(_Olcu.rahat, 2), (_Olcu.rahatSiki, 2)];
+    final adaylar = dar ? const [(_Olcu.rahat, 1)] : const [(_Olcu.rahat, 2)];
     final temel = DefaultTextStyle.of(ctx).style;
     final olcek = MediaQuery.textScalerOf(ctx);
     const ustBos = 4.0, altBos = 12.0, yanBos = 16.0;
@@ -757,7 +774,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       o,
       ikon: Icon(Icons.edit_note_rounded, size: o.baslikH * .62),
       ad: 'Not',
-      sag: 'bardağa ve barista ekranına yazılır',
+      sag: _bardakGrubu != null ? 'bardağa ve barista ekranına yazılır' : 'barista ekranına yazılır',
       dolu: dolu,
       cipler: const [],
       alt: KlavyeliAlan(
@@ -812,7 +829,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               child: IconTheme(data: IconThemeData(color: dolu || eksik ? Colors.white : Renk.soluk), child: ikon),
             ),
             const SizedBox(width: 9),
-            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, height: 1.2, color: Renk.yazi))),
+            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.2, color: Renk.yazi))),
             const SizedBox(width: 8),
             sayac
                 ? Container(
@@ -1027,9 +1044,7 @@ class _Olcu {
   final double cipH, cipYan, cipIc, cipR, yazi, fiyatYazi, notH, notYazi;
   final double kartUst, kartAlt, kartYan, kartIc, kartR, kartArasi, izgara, baslikH;
 
-  static const rahat = _Olcu(cipH: 44, cipYan: 15, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 38, notYazi: 13, kartUst: 12, kartAlt: 14, kartYan: 14, kartIc: 10, kartR: 18, kartArasi: 10, izgara: 12, baslikH: 28);
-  /// Çipler rahat boyda, yalnız kart iç boşlukları daha sık.
-  static const rahatSiki = _Olcu(cipH: 42, cipYan: 14, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 36, notYazi: 13, kartUst: 9, kartAlt: 11, kartYan: 12, kartIc: 8, kartR: 18, kartArasi: 8, izgara: 10, baslikH: 26);
+  static const rahat = _Olcu(cipH: 44, cipYan: 13, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 38, notYazi: 13, kartUst: 12, kartAlt: 14, kartYan: 14, kartIc: 10, kartR: 18, kartArasi: 12, izgara: 12, baslikH: 32);
 }
 
 IconData _grupIkon(String ad) {
@@ -1087,8 +1102,8 @@ class _BardakCizer extends CustomPainter {
 /// Buz / sıcaklık seçeneği simgesi (web secenekSimgesi birebir): Normal buz iki küp,
 /// Az buz tek küp, Ekstra buz üç küp, Buzsuz üstü çizili küp; sıcaklıkta alev/termometre.
 class _SecenekIkon extends StatelessWidget {
-  const _SecenekIkon(this.ad, {required this.renk});
-  final String ad;
+  const _SecenekIkon(this.ad, {this.grup = '', required this.renk});
+  final String ad, grup;
   final Color renk;
 
   @override
@@ -1103,7 +1118,7 @@ class _SecenekIkon extends StatelessWidget {
       kupler = const [Rect.fromLTWH(3, 11, 9, 9), Rect.fromLTWH(12, 11, 9, 9), Rect.fromLTWH(7.5, 2, 9, 9)];
     } else if (a.contains('buz') && a.contains('az')) {
       kupler = const [Rect.fromLTWH(7, 8, 10, 10)];
-    } else if (a.contains('buz')) {
+    } else if (a.contains('buz') || grup.toLowerCase().contains('buz')) {
       kupler = const [Rect.fromLTWH(3, 8, 9, 9), Rect.fromLTWH(12, 8, 9, 9)];
     } else {
       final IconData i = a.contains('ılık')
@@ -1112,7 +1127,7 @@ class _SecenekIkon extends StatelessWidget {
               ? Icons.local_fire_department_outlined
               : a.contains('soğuk')
                   ? Icons.ac_unit_rounded
-                  : Icons.circle_outlined;
+                  : Icons.local_fire_department_outlined; // "Normal" sıcaklık
       return Icon(i, size: 28, color: renk);
     }
     return CustomPaint(size: const Size(30, 30), painter: _KupBoyaci(kupler, cizgi, renk));
