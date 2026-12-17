@@ -698,9 +698,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   }
 
   double _cipW(String ad, int fiyat, bool kutu, _Olcu o, TextStyle temel, TextScaler olcek, {bool hap = false}) {
-    var w = o.cipYan * 2 + _yaziW(ad, hap ? o.notYazi : o.yazi, FontWeight.w700, temel, olcek);
+    var w = o.cipYan * 2 +
+        math.max(_yaziW(ad, hap ? o.notYazi : o.yazi, FontWeight.w700, temel, olcek), fiyat > 0 ? _yaziW('+${para(fiyat)}', o.fiyatYazi, FontWeight.w800, temel, olcek) : 0);
     if (kutu) w += 18 + o.cipIc;
-    if (fiyat > 0) w += o.cipIc + 14 + _yaziW('+${para(fiyat)}', o.fiyatYazi, FontWeight.w800, temel, olcek);
     return w + 2;
   }
 
@@ -722,6 +722,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   }
 
   static const _cipAra = 7.0;
+  static const _cipEnAz = 150.0;
+  static int _sutunSayisi(double w) => math.max(1, ((w + _cipAra) / (_cipEnAz + _cipAra)).floor());
 
   double _kartBoyu(Object x, _Olcu o, double kolW, TextStyle temel, TextScaler olcek) {
     final ic = kolW - o.kartYan * 2 - 2;
@@ -729,8 +731,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     if (x == 'boy') {
       govde = _sarH([for (final v in u.varyantlar) _cipW(v.ad, v.fiyat, false, o, temel, olcek)], ic, o.cipH);
     } else if (x is SecenekGrubu) {
-      final kutu = !_tekli(x);
-      govde = _sarH([for (final s in x.secenekler) _cipW(s.ad, s.fiyat, kutu, o, temel, olcek)], ic, o.cipH);
+      final n = _sutunSayisi(ic);
+      final satir = (x.secenekler.length / n).ceil();
+      govde = satir * o.cipH + math.max(0, satir - 1) * _cipAra;
     } else {
       govde = 74; // Not: 2 satırlık yazı alanı
     }
@@ -841,7 +844,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           ]),
         ),
         SizedBox(height: o.kartIc),
-        if (cipler.isNotEmpty) Wrap(spacing: _cipAra, runSpacing: _cipAra, children: cipler),
+        // Eşit boy düğmeler (2026-12-17, işletme: "seçeneklerin boyları aynı olsun").
+        if (cipler.isNotEmpty)
+          LayoutBuilder(builder: (_, k) {
+            final n = _sutunSayisi(k.maxWidth);
+            final w = (k.maxWidth - _cipAra * (n - 1)) / n;
+            return Wrap(spacing: _cipAra, runSpacing: _cipAra, children: [for (final c in cipler) SizedBox(width: w, child: c)]);
+          }),
         if (alt != null) ...[if (cipler.isNotEmpty) const SizedBox(height: _cipAra), alt],
       ]),
     );
@@ -885,19 +894,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               ),
               SizedBox(width: o.cipIc),
             ],
-            Text(ad, maxLines: 1, style: TextStyle(fontSize: hap ? o.notYazi : o.yazi, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.yazi)),
-            if (fiyat > 0) ...[
-              SizedBox(width: o.cipIc),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: on ? Colors.white.withValues(alpha: .2) : Renk.basari.withValues(alpha: .11),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text('${arti ? '+' : ''}${para(fiyat)}',
-                    style: TextStyle(fontSize: o.fiyatYazi, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
-              ),
-            ],
+            // Fiyat adın ALTINDA (2026-12-17, işletme: "yanına yerine altına, daha az yer kaplar").
+            Flexible(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: hap ? o.notYazi : o.yazi, height: 1.15, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.yazi)),
+              if (fiyat > 0)
+                Text('${arti ? '+' : ''}${para(fiyat)}',
+                    style: TextStyle(fontSize: o.fiyatYazi, height: 1.2, fontWeight: FontWeight.w800, color: on ? Colors.white.withValues(alpha: .9) : Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
+            ])),
           ]),
         ),
       ),
@@ -1044,7 +1047,7 @@ class _Olcu {
   final double cipH, cipYan, cipIc, cipR, yazi, fiyatYazi, notH, notYazi;
   final double kartUst, kartAlt, kartYan, kartIc, kartR, kartArasi, izgara, baslikH;
 
-  static const rahat = _Olcu(cipH: 44, cipYan: 13, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 38, notYazi: 13, kartUst: 12, kartAlt: 14, kartYan: 14, kartIc: 10, kartR: 18, kartArasi: 12, izgara: 12, baslikH: 32);
+  static const rahat = _Olcu(cipH: 50, cipYan: 13, cipIc: 7, cipR: 13, yazi: 14, fiyatYazi: 12, notH: 38, notYazi: 13, kartUst: 12, kartAlt: 14, kartYan: 14, kartIc: 10, kartR: 18, kartArasi: 12, izgara: 12, baslikH: 32);
 }
 
 IconData _grupIkon(String ad) {
