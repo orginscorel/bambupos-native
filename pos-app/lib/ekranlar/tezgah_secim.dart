@@ -31,6 +31,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
   String? not,
   String? kisi,
   bool duzenle = false,
+  ({String simge, String ad})? kategori,
 }) {
   return showGeneralDialog<UrunSecimi>(
     context: context,
@@ -46,7 +47,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
       final pay = kucuk ? 8.0 : 16.0;
       final pw = math.min(1360.0, g.width - pay * 2);
       final ph = math.min(940.0, g.height - pay * 2);
-      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw);
+      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw, kategori: kategori);
       final kutu = Material(
         color: Renk.yuzey,
         borderRadius: dar ? null : BorderRadius.circular(26),
@@ -93,8 +94,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
 String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Bardak tipi' : ad;
 
 class _TezgahSecim extends StatefulWidget {
-  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940});
+  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940, this.kategori});
   final Urun urun;
+  /// Ürünün kategorisi (simge anahtarı + ad): içecek / yiyecek ayrımı için.
+  final ({String simge, String ad})? kategori;
   final int? varyantId;
   final List<int>? secili;
   final int adet;
@@ -279,7 +282,19 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   /// İçecek mi? Bardak tipi / buz-sıcaklık grubu varsa ya da adı içecek türündeyse.
   /// Değilse (tatlı vb.) "Standart" bardak değil ürüne uygun simgeyle gösterilir (2026-12-17).
-  bool get _icecek => _bardakGrubu != null || _solGruplar.isNotEmpty || !_yiyecekTurleri.contains(kategoriSimgeTahmin(u.ad));
+  // Isıtma yiyecekte de olur: içecek kararını yalnız bardak tipi / buz grubu ve kategori verir.
+  bool get _icecek => _bardakGrubu != null || u.gruplar.any((g) => g.ad.toLowerCase().contains('buz')) || !_yiyecekTurleri.contains(_tur);
+
+  /// Ürün türü: önce kategori (sunucu simgesi, sonra adı), yoksa ürün adı ("Su böreği" su sayılmasın).
+  String get _tur {
+    final k = widget.kategori;
+    if (k != null) {
+      if (kategoriSimgeleri.containsKey(k.simge) && k.simge != 'diger') return k.simge;
+      final t = kategoriSimgeTahmin(k.ad);
+      if (t != 'diger') return t;
+    }
+    return kategoriSimgeTahmin(u.ad);
+  }
 
   /* ───────── v5 YERLEŞİM (2026-12-17, işletme: "en baştaki gibi: solda Boy, Bardak tipi
      da büyük-orta-küçük tarzı solda; sağda en üstte isim alanı, altında özellikler;
@@ -490,12 +505,12 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final enBuyuk = u.varyantlar.length;
     return [
       if (u.varyantlar.length > 1) ...[
-        _solBaslik(_BoyIkon(boyut: 15, renk: Colors.white), 'Boy', 'birini seçin', dolu: true),
+        _solBaslik(_icecek ? _BoyIkon(boyut: 15, renk: Colors.white) : KategoriSimgesi(_tur, boyut: 16, renk: Colors.white), _icecek ? 'Boy' : 'Porsiyon', 'birini seçin', dolu: true),
         _kutular([
           for (final (i, v) in u.varyantlar.indexed)
             _buyukKutu(
               ValueKey('tz-boy-${v.id}'),
-              simge: _boySimge(v.ad, i, enBuyuk),
+              simge: _icecek ? _boySimge(v.ad, i, enBuyuk) : (on) => KategoriSimgesi(_tur, boyut: 24.0 + 8.0 * (enBuyuk <= 1 ? 1 : i / (enBuyuk - 1)), renk: on ? Colors.white : Renk.marka),
               ad: v.ad,
               alt: para(v.fiyat),
               on: _varyant == v.id,
@@ -504,13 +519,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ]),
         SizedBox(height: dar ? 14 : (_alcak ? 9 : 14)),
       ] else ...[
-        _solBaslik(_icecek ? _BoyIkon(boyut: 15, renk: Colors.white) : KategoriSimgesi(kategoriSimgeTahmin(u.ad), boyut: 16, renk: Colors.white), 'Boy', 'tek boy', dolu: true),
+        _solBaslik(_icecek ? _BoyIkon(boyut: 15, renk: Colors.white) : KategoriSimgesi(_tur, boyut: 16, renk: Colors.white), _icecek ? 'Boy' : 'Porsiyon', _icecek ? 'tek boy' : 'tek porsiyon', dolu: true),
         _kutular([
           _buyukKutu(
             const ValueKey('tz-boy-standart'),
             simge: (on) => _icecek
                 ? _BoyIkon(boyut: 28, renk: on ? Colors.white : Renk.marka)
-                : KategoriSimgesi(kategoriSimgeTahmin(u.ad), boyut: 30, renk: on ? Colors.white : Renk.marka),
+                : KategoriSimgesi(_tur, boyut: 30, renk: on ? Colors.white : Renk.marka),
             ad: 'Standart',
             alt: para(u.varyantlar.firstOrNull?.fiyat ?? u.kanalFiyati('pickup')),
             on: true,
