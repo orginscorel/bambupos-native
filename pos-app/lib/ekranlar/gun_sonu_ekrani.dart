@@ -152,45 +152,39 @@ class _GunSonuEkraniState extends State<GunSonuEkrani> {
     final f = _filtre;
     setState(() => _hata = null);
     Future<dynamic> al(String k) => _api.get('/api/v1/reports/$k', sorgu: f);
-    try {
-      final r = await al('ops-eod');
-      if (!mounted || no != _istekNo) return;
-      setState(() => _s = _harita(r is Map ? r['data'] : null));
-    } on ApiHata catch (e) {
-      if (mounted && no == _istekNo) setState(() => _hata = e.mesaj.isEmpty ? 'Rapor yüklenemedi.' : e.mesaj);
-    }
-    try {
-      final r = await al('sales-hourly');
-      if (mounted && no == _istekNo) setState(() => _saatler = _liste(_harita(r is Map ? r['data'] : null)['hours']));
-    } on ApiHata {
-      // sessiz
-    }
-    if (_selfAcik) {
+    // HIZ (2026-12-17): uçlar tek tek beklenmez, hepsi AYNI ANDA istenir; her biri
+    // gelince kendi bölümü çizilir (sıra ve hata davranışı öncekiyle aynı).
+    Future<void> ozet() async {
       try {
-        final r = await al('sales-self');
-        if (mounted && no == _istekNo) setState(() => _self = _harita(_harita(r is Map ? r['data'] : null)['summary']));
-      } on ApiHata {
-        // sessiz
+        final r = await al('ops-eod');
+        if (!mounted || no != _istekNo) return;
+        setState(() => _s = _harita(r is Map ? r['data'] : null));
+      } on ApiHata catch (e) {
+        if (mounted && no == _istekNo) setState(() => _hata = e.mesaj.isEmpty ? 'Rapor yüklenemedi.' : e.mesaj);
       }
-    } else if (_self != null) {
-      setState(() => _self = null);
     }
-    if (_tezgah) {
+
+    Future<void> sessiz(String k, void Function(Map<String, dynamic> d) koy) async {
       try {
-        final r = await al('ops-tezgah-iptal');
-        final d = _harita(r is Map ? r['data'] : null);
-        final ilk = _liste(d['by_reason']).firstOrNull;
-        if (mounted && no == _istekNo) setState(() => _tzIptal = {..._harita(d['summary']), 'sebep': ilk?['label']});
+        final r = await al(k);
+        if (mounted && no == _istekNo) setState(() => koy(_harita(r is Map ? r['data'] : null)));
       } on ApiHata {
         // sessiz
       }
     }
-    try {
-      final r = await al('receivables-collections');
-      if (mounted && no == _istekNo) setState(() => _tahsilatlar = _liste(_harita(r is Map ? r['data'] : null)['rows']));
-    } on ApiHata {
-      // sessiz
-    }
+
+    if (!_selfAcik && _self != null) setState(() => _self = null);
+    await Future.wait([
+      ozet(),
+      sessiz('sales-hourly', (d) => _saatler = _liste(d['hours'])),
+      if (_selfAcik) sessiz('sales-self', (d) => _self = _harita(d['summary'])),
+      if (_tezgah)
+        sessiz('ops-tezgah-iptal', (d) {
+          final ilk = _liste(d['by_reason']).firstOrNull;
+          _tzIptal = {..._harita(d['summary']), 'sebep': ilk?['label']};
+        }),
+      sessiz('receivables-collections', (d) => _tahsilatlar = _liste(d['rows'])),
+    ]);
   }
 
   void _secimDegis(String s) {

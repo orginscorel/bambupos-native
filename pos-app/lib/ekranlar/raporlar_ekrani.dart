@@ -281,8 +281,28 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   bool _basiliyor = false;
 
   /// "dönem|uç" → yanıt (data sarmalı açılmış). Dönemler arası da korunur.
-  final Map<String, Map<String, dynamic>> _bellek = {};
+  /// HIZ (2026-12-17, işletme: "rapor/özet içerikleri geç geliyor"): bellek ekran
+  /// kapanınca SİLİNMEZ — cihaz+şube+kullanıcı başına uygulama boyunca tutulur.
+  /// Raporlar yeniden açılınca son veriler ANINDA çizilir, arka planda sessizce
+  /// tazelenir (bekleme göstergesi yok). Yanıtlar ve yetki kişiye göre ayrı kalır.
+  static final Map<String, Map<String, Map<String, dynamic>>> _ortakBellek = {};
+  static final Map<String, Map<String, DateTime>> _ortakZaman = {};
+  static final Map<String, int> _ortakGunSaati = {};
+
+  String get _kapsam {
+    final o = context.durum.oturum;
+    return '${_api.tabanUrl}|${o?.cihazId}|${o?.subeId}|${o?.operatorId}';
+  }
+
+  late final Map<String, Map<String, dynamic>> _bellek = _ortakBellek.putIfAbsent(_kapsam, () => {});
+  late final Map<String, DateTime> _bellekZaman = _ortakZaman.putIfAbsent(_kapsam, () => {});
+
+  /// Bu süreden yeni veri yeniden istenmez (sekme/dönem arası gidip gelince).
+  static const _taze = Duration(seconds: 20);
   final Set<String> _yukleniyor = {};
+
+  /// Elde veri varken sessizce tazelenen uçlar (gösterge çıkmaz).
+  final Set<String> _arkada = {};
   final Map<String, String> _hatalar = {};
 
   /// Dökümde açılan adisyonlar.
@@ -298,6 +318,22 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       if (mounted) _yukle();
     });
     _isGunuOku();
+  }
+
+  bool _saatOkundu = false;
+
+  /// İş günü saati önceki açılıştan biliniyorsa ilk istek doğru pencereyle gider
+  /// (eod/durum yanıtını bekleyip Özet'i ikinci kez yüklemez).
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_saatOkundu) return;
+    _saatOkundu = true;
+    final s = _ortakGunSaati[_kapsam];
+    if (s != null && s != _gunSaati) {
+      _gunSaati = s;
+      _pencereKur(_bugun, _bugun);
+    }
   }
 
   /// İş günü aralığı → saatli pencere: from günü SS:00 → (to + 1 gün) SS:00.
@@ -318,6 +354,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       final g = '${d['takvim_bugun'] ?? d['is_gunu'] ?? ''}';
       if (g.length >= 10) _bugun = g.substring(0, 10);
       _gunSaati = tamSayi(d['gun_baslangic_saati']).clamp(0, 23);
+      if (mounted) _ortakGunSaati[_kapsam] = _gunSaati;
       final dun = d['takvim_dun'] ?? _harita(d['son_kapanis'])['is_gunu'];
       _dun = dun == null ? null : '$dun'.substring(0, math.min(10, '$dun'.length));
     } on ApiHata {
@@ -434,15 +471,25 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
   Future<void> _yukle({bool zorla = false}) async {
     final donem = _donem;
     final sorgu = _sorgu;
+    final simdi = DateTime.now();
     final istenen = _uclar(_aktif).where((uc) {
       final k = '$donem|$uc';
-      return !_yukleniyor.contains(k) && (zorla || !_bellek.containsKey(k));
+      if (_yukleniyor.contains(k) || _arkada.contains(k)) return false;
+      if (zorla || !_bellek.containsKey(k)) return true;
+      final z = _bellekZaman[k];
+      return z == null || simdi.difference(z) > _taze; // eskimiş: sessizce tazele
     }).toList();
     if (istenen.isEmpty) return;
     setState(() {
       for (final uc in istenen) {
-        _yukleniyor.add('$donem|$uc');
-        _hatalar.remove('$donem|$uc');
+        final k = '$donem|$uc';
+        // Elde veri varsa ekran onu göstermeye devam eder (gösterge yok), yenisi gelince değişir.
+        if (_bellek.containsKey(k) && !zorla) {
+          _arkada.add(k);
+        } else {
+          _yukleniyor.add(k);
+        }
+        _hatalar.remove(k);
       }
     });
     await Future.wait(istenen.map((uc) async {
@@ -460,11 +507,16 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
           hata = e.kod == 403 ? 'Bu raporu görme yetkiniz yok.' : e.mesaj;
         }
       }
+      if (veri != null) {
+        _bellek[k] = veri;
+        _bellekZaman[k] = DateTime.now();
+      }
+      final arkadaydi = _arkada.remove(k);
       if (!mounted) return;
       setState(() {
         _yukleniyor.remove(k);
-        if (veri != null) _bellek[k] = veri;
-        if (hata != null) _hatalar[k] = hata;
+        // Arka plan tazelemesi hata verdiyse eldeki veri kalır, kırmızı şerit çıkmaz.
+        if (hata != null && !(arkadaydi && _bellek.containsKey(k))) _hatalar[k] = hata;
       });
     }));
   }

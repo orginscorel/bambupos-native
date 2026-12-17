@@ -9,6 +9,8 @@ import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
+import 'package:bambumpos_pos/core/modeller.dart';
+import 'package:bambumpos_pos/ekranlar/tezgah_secim.dart';
 import 'package:bambumpos_pos/ekranlar/cerceve.dart' show BildirimZili, UstCubuk;
 import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
@@ -334,6 +336,47 @@ void main() {
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
   }
+
+  // SEÇİM PENCERESİ v5 (2026-12-17): zengin soğuk ürün — Boy + Bardak tipi solda, isim + özellikler sağda.
+  testWidgets('tezgah secim v5 zengin', (t) async {
+    await _boyut(t, const Size(1366, 768));
+    final d = await _durum();
+    Map<String, dynamic> sec(int id, String ad, [int f = 0]) => {'id': id, 'name': ad, 'price_minor': f, 'is_default': false};
+    final urun = Urun({
+      'id': 501, 'name': 'Mocha Frappe', 'price_minor': 18000,
+      'variants': [
+        {'id': 1, 'name': 'Küçük', 'price_minor': 17000},
+        {'id': 2, 'name': 'Orta', 'price_minor': 19000, 'is_default': true},
+        {'id': 3, 'name': 'Büyük', 'price_minor': 21000},
+      ],
+      'option_groups': [
+        {'id': 10, 'name': 'Servis · soğuk', 'is_required': true, 'selection_type': 'single', 'options': [sec(101, 'Bardakta'), sec(102, 'Pipetli bardakta'), sec(103, 'Plastik bardakta')]},
+        {'id': 11, 'name': 'Süt seçimi', 'is_required': false, 'selection_type': 'single', 'options': [sec(111, 'Yulaf sütü', 2500), sec(112, 'Badem sütü', 2500), sec(113, 'Laktozsuz', 1500), sec(114, 'Hindistan cevizi', 2500)]},
+        {'id': 12, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(121, 'Karamel', 1500), sec(122, 'Vanilya', 1500), sec(123, 'Fındık', 1500)]},
+        {'id': 13, 'name': 'Ekstra shot', 'is_required': false, 'selection_type': 'single', 'options': [sec(131, 'Tek shot', 2000), sec(132, 'Çift shot', 3500)]},
+        {'id': 14, 'name': 'Sos / krema', 'is_required': false, 'selection_type': 'multiple', 'options': [sec(141, 'Krema', 1000), sec(142, 'Çikolata sos', 1000)]},
+      ],
+    });
+    await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
+    await t.tap(find.text('Aç'));
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-soguk');
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim')), matching: find.byType(TextField)), 'Mehmet');
+    await t.tap(find.byKey(const ValueKey('tz-sec-102')));
+    await t.tap(find.byKey(const ValueKey('tz-sec-111')));
+    await t.tap(find.byKey(const ValueKey('tz-sec-121')));
+    await t.tap(find.byTooltip('Artır'));
+    await _bekle(t);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-not')), matching: find.byType(TextField)), 'Fındık alerjisi var');
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-soguk-dolu');
+    await t.tap(find.byTooltip('Artır'));
+    await _bekle(t);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim-2')), matching: find.byType(TextField)), 'Ayşe');
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-uc-bardak');
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
 
   // TEZGÂH İPTALLERİ (2026-12-16): self kafede Rapor ▾ › Siparişler › Tezgâh iptalleri (web TezgahIptalTab).
   for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon)]) {
@@ -1167,9 +1210,13 @@ void main() {
       for (final ad in ['Türk Kahvesi', 'Latte', 'Latte']) {
         await t.tap(find.text(ad).first, warnIfMissed: false);
         await _bekle(t);
-        final karton = find.text('Karton bardakta'); // servis grubu zorunlu, varsayılansız
+        final karton = find.text('Karton bardak'); // servis grubu zorunlu, varsayılansız (v5 kutu adı)
         if (karton.evaluate().isNotEmpty && boyut == const Size(1366, 600)) {
           await _yaz(t, '14-tezgah-bardak-tipi-cofil');
+          await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim')), matching: find.byType(TextField)), 'Elif');
+          await t.tap(karton.first);
+          await _bekle(t);
+          await _yaz(t, '14-tezgah-bardak-tipi-dolu-cofil');
         }
         if (karton.evaluate().isNotEmpty) {
           await t.tap(karton.last, warnIfMissed: false);

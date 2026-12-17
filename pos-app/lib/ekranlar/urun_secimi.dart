@@ -8,7 +8,11 @@ import 'urun_gorseli.dart';
 import 'ortak.dart';
 
 class UrunSecimi {
-  UrunSecimi({required this.varyantId, required this.secenekler, required this.adet, this.not, required this.birimFiyat, required this.etiket});
+  UrunSecimi({required this.varyantId, required this.secenekler, required this.adet, this.not, required this.birimFiyat, required this.etiket, this.kisi, this.kisiler});
+  /// Tezgâh, adet > 1: her bardağın adı (boş olan bir öncekinin adını alır); null = hepsi [kisi].
+  final List<String?>? kisiler;
+  /// Tezgâh: ürün bazında müşteri adı (bardağa yazılır); boş = isimsiz.
+  final String? kisi;
   final int? varyantId;
   final List<int> secenekler;
   final int adet;
