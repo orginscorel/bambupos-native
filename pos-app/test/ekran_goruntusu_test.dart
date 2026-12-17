@@ -355,6 +355,8 @@ void main() {
         {'id': 12, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(121, 'Karamel', 1500), sec(122, 'Vanilya', 1500), sec(123, 'Fındık', 1500)]},
         {'id': 13, 'name': 'Ekstra shot', 'is_required': false, 'selection_type': 'single', 'options': [sec(131, 'Tek shot', 2000), sec(132, 'Çift shot', 3500)]},
         {'id': 14, 'name': 'Sos / krema', 'is_required': false, 'selection_type': 'multiple', 'options': [sec(141, 'Krema', 1000), sec(142, 'Çikolata sos', 1000)]},
+        {'id': 15, 'name': 'Buz', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(151, 'Normal buz'), 'is_default': true}, sec(152, 'Az buz'), sec(153, 'Ekstra buz'), sec(154, 'Buzsuz')]},
+        {'id': 16, 'name': 'Tatlandırıcı', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(161, 'Beyaz şeker'), sec(162, 'Esmer şeker'), sec(163, 'Bal', 1000), sec(164, 'Stevia')]},
       ],
     });
     await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
