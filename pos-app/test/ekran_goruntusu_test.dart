@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bambumpos_pos/ekranlar/ekran_klavyesi.dart' show EkranKlavyesi;
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
@@ -355,6 +356,8 @@ void main() {
         {'id': 12, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(121, 'Karamel', 1500), sec(122, 'Vanilya', 1500), sec(123, 'Fındık', 1500)]},
         {'id': 13, 'name': 'Ekstra shot', 'is_required': false, 'selection_type': 'single', 'options': [sec(131, 'Tek shot', 2000), sec(132, 'Çift shot', 3500)]},
         {'id': 14, 'name': 'Sos / krema', 'is_required': false, 'selection_type': 'multiple', 'options': [sec(141, 'Krema', 1000), sec(142, 'Çikolata sos', 1000)]},
+        {'id': 15, 'name': 'Buz', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(151, 'Normal buz'), 'is_default': true}, sec(153, 'Ekstra buz'), sec(154, 'Buzsuz')]},
+        {'id': 16, 'name': 'Tatlandırıcı', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(161, 'Beyaz şeker'), sec(162, 'Esmer şeker'), sec(163, 'Bal', 1000), sec(164, 'Stevia')]},
       ],
     });
     await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
@@ -374,7 +377,36 @@ void main() {
     await _bekle(t);
     await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim-2')), matching: find.byType(TextField)), 'Ayşe');
     await _bekle(t);
+    await t.tap(find.byTooltip('Artır'));
+    await _bekle(t);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim-3')), matching: find.byType(TextField)), 'Can');
+    await _bekle(t);
     await _yaz(t, '14-secim-v5-uc-bardak');
+    // Ekran klavyesi açıkken pencere klavyenin üstüne küçülür, üst üste binmez.
+    EkranKlavyesi.yukseklik.value = 300;
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-klavye');
+    EkranKlavyesi.yukseklik.value = 0;
+    await _bekle(t);
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
+
+  // K/O/B'siz ürün (tatlı): Boy "Standart" sol sütunda (2026-12-17).
+  testWidgets('tezgah secim v5 tatli', (t) async {
+    await _boyut(t, const Size(1366, 768));
+    final d = await _durum();
+    Map<String, dynamic> sec(int id, String ad, [int f = 0]) => {'id': id, 'name': ad, 'price_minor': f, 'is_default': false};
+    final urun = Urun({
+      'id': 601, 'name': 'New York Cheesecake', 'price_minor': 24000, 'variants': [],
+      'option_groups': [
+        {'id': 20, 'name': 'Yanında', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(201, 'Top vanilyalı dondurma', 4500), sec(202, 'Krem şanti', 2000)]},
+      ],
+    });
+    await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
+    await t.tap(find.text('Aç'));
+    await _bekle(t);
+    expect(find.text('Standart'), findsOneWidget);
+    await _yaz(t, '14-secim-v5-tatli');
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
 
