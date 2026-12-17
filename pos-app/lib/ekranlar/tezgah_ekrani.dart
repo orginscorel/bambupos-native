@@ -936,9 +936,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   Future<void> _pencere(Urun u, {_Satir? duzenle}) async {
     // Web tezgâh seçim penceresi (tzp) birebir: boy kartları, özel istek, iki sütunlu gruplar.
+    final kat = _katalog?.kategoriler.where((c) => c.id == u.kategoriId).firstOrNull;
     final s = await tezgahSecimiAc(
       context,
       u,
+      kategori: kat == null ? null : (simge: kat.simge, ad: kat.ad),
       varyantId: duzenle?.varyantId,
       secili: duzenle?.secenekler,
       adet: duzenle?.adet ?? 1,

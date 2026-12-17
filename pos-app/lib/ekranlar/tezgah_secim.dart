@@ -31,6 +31,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
   String? not,
   String? kisi,
   bool duzenle = false,
+  ({String simge, String ad})? kategori,
 }) {
   return showGeneralDialog<UrunSecimi>(
     context: context,
@@ -46,7 +47,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
       final pay = kucuk ? 8.0 : 16.0;
       final pw = math.min(1360.0, g.width - pay * 2);
       final ph = math.min(940.0, g.height - pay * 2);
-      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw);
+      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw, kategori: kategori);
       final kutu = Material(
         color: Renk.yuzey,
         borderRadius: dar ? null : BorderRadius.circular(26),
@@ -93,8 +94,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
 String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Bardak tipi' : ad;
 
 class _TezgahSecim extends StatefulWidget {
-  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940});
+  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940, this.kategori});
   final Urun urun;
+  /// Ürünün kategorisi (simge anahtarı + ad): içecek / yiyecek ayrımı için.
+  final ({String simge, String ad})? kategori;
   final int? varyantId;
   final List<int>? secili;
   final int adet;
@@ -274,6 +277,24 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// K/O/B yoksa Boy "Standart" (tek, seçili) gösterilir; her üründe sol sütun olur
   /// (2026-12-17, işletme isteği, web ile birebir). Yalnız görünüm: menü verisi değişmez.
   bool get _solVar => true;
+
+  static const _yiyecekTurleri = {'tatli', 'pasta', 'kurabiye', 'firin', 'simit', 'sandvic', 'kahvalti', 'salata', 'dondurma', 'atistirmalik', 'yemek', 'diger'};
+
+  /// İçecek mi? Bardak tipi / buz-sıcaklık grubu varsa ya da adı içecek türündeyse.
+  /// Değilse (tatlı vb.) "Standart" bardak değil ürüne uygun simgeyle gösterilir (2026-12-17).
+  // Isıtma yiyecekte de olur: içecek kararını yalnız bardak tipi / buz grubu ve kategori verir.
+  bool get _icecek => _bardakGrubu != null || u.gruplar.any((g) => g.ad.toLowerCase().contains('buz')) || !_yiyecekTurleri.contains(_tur);
+
+  /// Ürün türü: önce kategori (sunucu simgesi, sonra adı), yoksa ürün adı ("Su böreği" su sayılmasın).
+  String get _tur {
+    final k = widget.kategori;
+    if (k != null) {
+      if (kategoriSimgeleri.containsKey(k.simge) && k.simge != 'diger') return k.simge;
+      final t = kategoriSimgeTahmin(k.ad);
+      if (t != 'diger') return t;
+    }
+    return kategoriSimgeTahmin(u.ad);
+  }
 
   /* ───────── v5 YERLEŞİM (2026-12-17, işletme: "en baştaki gibi: solda Boy, Bardak tipi
      da büyük-orta-küçük tarzı solda; sağda en üstte isim alanı, altında özellikler;
@@ -484,12 +505,12 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final enBuyuk = u.varyantlar.length;
     return [
       if (u.varyantlar.length > 1) ...[
-        _solBaslik(_BoyIkon(boyut: 15, renk: Colors.white), 'Boy', 'birini seçin', dolu: true),
+        _solBaslik(_icecek ? _BoyIkon(boyut: 15, renk: Colors.white) : KategoriSimgesi(_tur, boyut: 16, renk: Colors.white), _icecek ? 'Boy' : 'Porsiyon', 'birini seçin', dolu: true),
         _kutular([
           for (final (i, v) in u.varyantlar.indexed)
             _buyukKutu(
               ValueKey('tz-boy-${v.id}'),
-              simge: _boySimge(v.ad, i, enBuyuk),
+              simge: _icecek ? _boySimge(v.ad, i, enBuyuk) : (on) => KategoriSimgesi(_tur, boyut: 24.0 + 8.0 * (enBuyuk <= 1 ? 1 : i / (enBuyuk - 1)), renk: on ? Colors.white : Renk.marka),
               ad: v.ad,
               alt: para(v.fiyat),
               on: _varyant == v.id,
@@ -498,11 +519,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ]),
         SizedBox(height: dar ? 14 : (_alcak ? 9 : 14)),
       ] else ...[
-        _solBaslik(_BoyIkon(boyut: 15, renk: Colors.white), 'Boy', 'tek boy', dolu: true),
+        _solBaslik(_icecek ? _BoyIkon(boyut: 15, renk: Colors.white) : KategoriSimgesi(_tur, boyut: 16, renk: Colors.white), _icecek ? 'Boy' : 'Porsiyon', _icecek ? 'tek boy' : 'tek porsiyon', dolu: true),
         _kutular([
           _buyukKutu(
             const ValueKey('tz-boy-standart'),
-            simge: (on) => _BoyIkon(boyut: 28, renk: on ? Colors.white : Renk.marka),
+            simge: (on) => _icecek
+                ? _BoyIkon(boyut: 28, renk: on ? Colors.white : Renk.marka)
+                : KategoriSimgesi(_tur, boyut: 30, renk: on ? Colors.white : Renk.marka),
             ad: 'Standart',
             alt: para(u.varyantlar.firstOrNull?.fiyat ?? u.kanalFiyati('pickup')),
             on: true,
@@ -797,7 +820,16 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   static const _cipAra = 7.0;
   static const _cipEnAz = 150.0;
-  static int _sutunSayisi(double w) => math.max(1, ((w + _cipAra) / (_cipEnAz + _cipAra)).floor());
+  static int _sutunSayisi(double w, [double enAz = _cipEnAz]) => math.max(1, ((w + _cipAra) / (math.min(enAz, w) + _cipAra)).floor());
+
+  /// Grup düğme genişliği: en uzun seçenek adı sığsın, grup içinde hepsi eşit (web grupDugmeEn).
+  double _grupEn(SecenekGrubu g, _Olcu o, TextStyle temel, TextScaler olcek) {
+    var en = 0.0;
+    for (final s in g.secenekler) {
+      en = math.max(en, _yaziW(s.ad, o.yazi, FontWeight.w700, temel, olcek));
+    }
+    return (en + o.cipYan * 2 + 2 + (_tekli(g) ? 0 : 18 + o.cipIc)).clamp(_cipEnAz, 320.0);
+  }
 
   double _kartBoyu(Object x, _Olcu o, double kolW, TextStyle temel, TextScaler olcek) {
     final ic = kolW - o.kartYan * 2 - 2;
@@ -805,7 +837,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     if (x == 'boy') {
       govde = _sarH([for (final v in u.varyantlar) _cipW(v.ad, v.fiyat, false, o, temel, olcek)], ic, o.cipH);
     } else if (x is SecenekGrubu) {
-      final n = _sutunSayisi(ic);
+      final n = _sutunSayisi(ic, _grupEn(x, o, temel, olcek));
       final satir = (x.secenekler.length / n).ceil();
       govde = satir * o.cipH + math.max(0, satir - 1) * _cipAra;
     } else {
@@ -833,6 +865,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       final tek = _tekli(x);
       return _bolum(
         o,
+        cipEnAz: _grupEn(x, o, DefaultTextStyle.of(context).style, MediaQuery.textScalerOf(context)),
         ikon: Icon(_grupIkon(x.ad), size: o.baslikH * .58),
         ad: tezgahGrupAdi(x.ad),
         sag: !tek && sec.isNotEmpty ? '${sec.length}${(x.enCok ?? 0) > 0 ? ' / ${x.enCok}' : ''} seçili' : _kural(x),
@@ -879,7 +912,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     );
   }
 
-  Widget _bolum(_Olcu o, {required Widget ikon, required String ad, required String sag, required List<Widget> cipler, Widget? alt, bool dolu = false, bool eksik = false, bool sayac = false}) {
+  Widget _bolum(_Olcu o, {required Widget ikon, required String ad, required String sag, required List<Widget> cipler, Widget? alt, bool dolu = false, bool eksik = false, bool sayac = false, double cipEnAz = _cipEnAz}) {
     final ikonZemin = eksik ? Renk.uyari : (dolu ? Renk.marka : Renk.yuzey);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
@@ -921,7 +954,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         // Eşit boy düğmeler (2026-12-17, işletme: "seçeneklerin boyları aynı olsun").
         if (cipler.isNotEmpty)
           LayoutBuilder(builder: (_, k) {
-            final n = _sutunSayisi(k.maxWidth);
+            final n = _sutunSayisi(k.maxWidth, cipEnAz);
             final w = (k.maxWidth - _cipAra * (n - 1)) / n;
             return Wrap(spacing: _cipAra, runSpacing: _cipAra, children: [for (final c in cipler) SizedBox(width: w, child: c)]);
           }),
