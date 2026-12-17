@@ -15,7 +15,7 @@ import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
-import 'ekran_klavyesi.dart' show KlavyeliAlan;
+import 'ekran_klavyesi.dart' show KlavyeliAlan, KlavyePayi;
 import 'urun_gorseli.dart';
 import 'urun_secimi.dart' show UrunSecimi;
 
@@ -53,21 +53,30 @@ Future<UrunSecimi?> tezgahSecimiAc(
         clipBehavior: Clip.antiAlias,
         child: SafeArea(top: dar, bottom: dar, child: icerik),
       );
-      if (dar) return kutu;
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(pay),
-          // SABİT BOYUT (2026-12-05): pencere en çok seçenekli ürünün boyunda sabit —
-          // az seçenekli üründe de aynı büyüklük, iç içe/dengesiz alt kısım yok.
-          child: SizedBox(
-            width: pw,
-            height: ph,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(26),
-                boxShadow: const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
+      // EKRAN KLAVYESİ (2026-12-17): isim / Not'a dokununca açılan klavye pencerenin
+      // üstüne binmez — pencere klavyenin üstünde kalan alana küçülür, odaktaki alan
+      // görünür alana kayar (KlavyePayi; ağaç her durumda aynı kalır, odak kaybolmaz).
+      if (dar) return KlavyePayi(dolgu: true, child: kutu);
+      return KlavyePayi(
+        dolgu: true,
+        child: LayoutBuilder(
+          builder: (_, k) => Align(
+            alignment: Alignment.center,
+            child: Padding(
+              padding: EdgeInsets.all(pay),
+              // SABİT BOYUT (2026-12-05): pencere en çok seçenekli ürünün boyunda sabit —
+              // az seçenekli üründe de aynı büyüklük, iç içe/dengesiz alt kısım yok.
+              child: SizedBox(
+                width: pw,
+                height: math.min(ph, k.maxHeight - pay * 2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(26),
+                    boxShadow: const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
+                  ),
+                  child: kutu,
+                ),
               ),
-              child: kutu,
             ),
           ),
         ),
@@ -284,22 +293,33 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         _kart('not', _Olcu.rahat),
       ]);
     } else {
+      _alcak = MediaQuery.sizeOf(context).height <= 800;
       final sag = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: _isimAlani()),
-        if (_ogeler.isNotEmpty) Flexible(child: LayoutBuilder(builder: (ctx, k) => _akis(ctx, k, false))),
-        // Not akışta değil: özelliklerin hemen altında, tam genişlikte (web .v5-not).
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _kart('not', _Olcu.rahat)),
+        if (_ogeler.isNotEmpty) Expanded(child: LayoutBuilder(builder: (ctx, k) => _akis(ctx, k, false))),
       ]);
       govde = !_solVar
           ? sag
           : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Container(
-                width: (widget.genislik * .40).clamp(360.0, 500.0),
+                // Sol biraz dar, ağırlık sağda (2026-12-17, web .v5 clamp(320px, 33%, 440px)).
+                width: (widget.genislik * .33).clamp(320.0, 440.0),
                 decoration: BoxDecoration(color: Renk.ic, border: Border(right: BorderSide(color: Renk.cizgi))),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _solBloklar(dar: false)),
-                ),
+                child: CustomScrollView(slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(14, _alcak ? 10 : 14, 14, _alcak ? 10 : 14),
+                    sliver: SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        ..._solBloklar(dar: false),
+                        const Spacer(),
+                        const SizedBox(height: 10),
+                        // Not sol sütunun dibinde (web .v5-not.sol).
+                        _solNot(),
+                      ]),
+                    ),
+                  ),
+                ]),
               ),
               Expanded(child: sag),
             ]);
@@ -309,6 +329,58 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       Expanded(child: govde),
       _alt(dar),
     ]);
+  }
+
+  /// Alçak ekran (≤800 px): sol kutular daha sıkı (web @media max-height: 800px).
+  bool _alcak = false;
+  double get _kutuH => _alcak ? 84 : 94;
+
+  Widget _solNot() {
+    final dolu = _not.text.trim().isNotEmpty;
+    return Container(
+      padding: EdgeInsets.fromLTRB(10, _alcak ? 8 : 10, 10, _alcak ? 10 : 12),
+      decoration: BoxDecoration(
+        color: Renk.yuzey,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [BoxShadow(color: Color(0x0F0F172A), blurRadius: 2, offset: Offset(0, 1))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: dolu ? Renk.marka : Renk.markaAcik, borderRadius: BorderRadius.circular(9)),
+            child: Icon(Icons.edit_note_rounded, size: 17, color: dolu ? Colors.white : Renk.marka),
+          ),
+          const SizedBox(width: 9),
+          Text('Not', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Renk.yazi)),
+        ]),
+        SizedBox(height: _alcak ? 6 : 8),
+        KlavyeliAlan(
+          key: const ValueKey('tz-not'),
+          controller: _not,
+          maxLength: 160,
+          minLines: _alcak ? 2 : 3,
+          maxLines: 4,
+          multiline: true,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(fontSize: 14.5, height: 1.35, color: Renk.yazi),
+          decoration: InputDecoration(
+            counterText: '',
+            isDense: true,
+            filled: true,
+            fillColor: Renk.ic,
+            hintText: 'Önemli bir durum varsa yazın (alerji, şekersiz…)',
+            hintStyle: TextStyle(fontSize: 13.5, color: Renk.soluk),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.marka, width: 2)),
+          ),
+        ),
+      ]),
+    );
   }
 
   /// İSİM ALANI: dokununca POS bilgisayarında ekran klavyesi açılır (KlavyeliAlan).
@@ -330,11 +402,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ]),
       ),
       ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 108),
+        constraints: const BoxConstraints(maxHeight: 96),
         child: SingleChildScrollView(
           child: LayoutBuilder(builder: (_, k) {
-            final w = (k.maxWidth - 10) / 2;
-            return Wrap(spacing: 10, runSpacing: 8, children: [for (final x in satirlar) SizedBox(width: w, child: x)]);
+            // 4 bardağa kadar tek satır: isimler seçenekleri aşağı itmez (2026-12-17).
+            final n = math.min(_kisiler.length, 4);
+            final w = (k.maxWidth - 8 * (n - 1)) / n;
+            return Wrap(spacing: 8, runSpacing: 8, children: [for (final x in satirlar) SizedBox(width: w, child: x)]);
           }),
         ),
       ),
@@ -344,7 +418,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   Widget _isimSatiri(int i, {required bool buyuk}) {
     final c = _kisiler[i];
     final dolu = c.text.trim().isNotEmpty;
-    final onceki = i > 0 ? _etkinAd(i - 1) : null;
+    final onceki = i > 0 ? _etkinAd(i - 1) : null; // ipucu: "Mehmet (aynı)"
     final h = buyuk ? 52.0 : 44.0;
     final rozet = buyuk ? 40.0 : 32.0;
     return AnimatedContainer(
@@ -387,8 +461,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               hintText: buyuk
                   ? (_bardakGrubu != null ? 'Müşteri adı — bardağa yazılır' : 'Müşteri adı')
                   : onceki != null
-                      ? '$onceki (aynı ad)'
-                      : '${i + 1}. bardağın adı',
+                      ? '$onceki (aynı)'
+                      : '${i + 1}. bardak',
               hintStyle: TextStyle(fontSize: buyuk ? 15 : 14, fontWeight: FontWeight.w500, color: Renk.soluk),
             ),
           ),
@@ -422,7 +496,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               bas: () => setState(() => _varyant = v.id),
             ),
         ]),
-        SizedBox(height: dar ? 14 : 18),
+        SizedBox(height: dar ? 14 : (_alcak ? 9 : 14)),
       ] else ...[
         _solBaslik(_BoyIkon(boyut: 15, renk: Colors.white), 'Boy', 'tek boy', dolu: true),
         _kutular([
@@ -437,7 +511,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           const SizedBox(),
           const SizedBox(),
         ]),
-        SizedBox(height: dar ? 14 : 18),
+        SizedBox(height: dar ? 14 : (_alcak ? 9 : 14)),
       ],
       if (b != null) ...[
         _solBaslik(const Icon(Icons.local_cafe_outlined, size: 15), 'Bardak tipi', _secim[b.id]!.isEmpty ? _kural(b) : 'fiyat aynı',
@@ -456,7 +530,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ]),
         // İşletme (2026-12-17): ambalaj stoğu bu seçime göre düşer.
         Container(
-          margin: const EdgeInsets.only(top: 10),
+          margin: EdgeInsets.only(top: _alcak ? 7 : 10),
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           decoration: BoxDecoration(
             color: Renk.uyari.withValues(alpha: .09),
@@ -472,7 +546,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             ),
           ]),
         ),
-        SizedBox(height: dar ? 14 : 16),
+        SizedBox(height: dar ? 14 : (_alcak ? 9 : 14)),
       ],
       for (final g in _solGruplar) ...[
         _solBaslik(Icon(_grupIkon(g.ad), size: 15), tezgahGrupAdi(g.ad), _kural(g), dolu: _secim[g.id]!.isNotEmpty, eksik: _eksik?.id == g.id),
@@ -480,7 +554,6 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           for (final s in g.secenekler)
             _buyukKutu(
               ValueKey('tz-sec-${s.id}'),
-              yukseklik: 78,
               simge: (on) => _SecenekIkon(s.ad, grup: g.ad, renk: on ? Colors.white : Renk.marka),
               ad: s.ad,
               alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : null,
@@ -489,7 +562,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               bas: () => _dokun(g, s),
             ),
         ], enCok: 4),
-        SizedBox(height: dar ? 14 : 16),
+        SizedBox(height: dar ? 14 : (_alcak ? 0 : 6)),
       ],
     ];
   }
@@ -527,7 +600,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     return Column(children: [for (var i = 0; i < satirlar.length; i++) ...[if (i > 0) const SizedBox(height: 9), satirlar[i]]]);
   }
 
-  Widget _buyukKutu(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas, bool eksik = false, double yukseklik = 104}) {
+  Widget _buyukKutu(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas, bool eksik = false, double? yukseklik}) {
+    final yk = yukseklik ?? _kutuH;
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
     return Material(
       color: Colors.transparent,
@@ -537,8 +611,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         onTap: bas,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: yukseklik,
-          padding: EdgeInsets.symmetric(horizontal: 6, vertical: yukseklik < 90 ? 6 : 10),
+          height: yk,
+          padding: EdgeInsets.symmetric(horizontal: 6, vertical: yk < 90 ? 5 : 8),
           decoration: BoxDecoration(
             color: on ? null : Renk.yuzey,
             gradient: on ? LinearGradient(colors: [Renk.marka, marka2], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
@@ -549,8 +623,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 : const [BoxShadow(color: Color(0x120F172A), blurRadius: 3, offset: Offset(0, 1))],
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            SizedBox(height: yukseklik < 90 ? 30 : 34, child: Center(child: simge(on))),
-            SizedBox(height: yukseklik < 90 ? 4 : 6),
+            SizedBox(height: yk < 70 ? 24 : (yk < 90 ? 28 : 32), child: Center(child: simge(on))),
+            SizedBox(height: yk < 90 ? 2 : 5),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(ad, maxLines: 1, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.yazi)),
