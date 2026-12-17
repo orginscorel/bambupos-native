@@ -824,7 +824,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
   }
 
-  void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim, String? kisi}) {
+  void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim, String? kisi, List<String?>? kisiler}) {
     _bip(true);
     final v = u.varyantlar.where((x) => x.id == varyantId).firstOrNull;
     final sirali = [...ids]..sort();
@@ -834,7 +834,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       final s = _aktif;
       // Her adet ayrı satır: birleşme / adet artırma yok (5. parça kişi, 6. parça tekil).
       for (var i = 0; i < adet.clamp(1, 30); i++) {
-        anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not, kisi ?? '', _tekil()].join('|');
+        // Seçim penceresinde adet > 1: her bardak kendi adıyla (2026-12-17).
+        final kisi_ = kisiler != null && i < kisiler.length ? kisiler[i] : kisi;
+        anahtar = [u.id, v?.id ?? 0, sirali.join('-'), not, kisi_ ?? '', _tekil()].join('|');
         s.satirlar.add(_Satir(
           anahtar: anahtar,
           urunId: u.id,
@@ -846,7 +848,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           adet: 1,
           not: not,
           birim: birim ?? _birim(u, v?.id, ids),
-          kisi: kisi,
+          kisi: kisi_,
         ));
       }
       _sonEklenen = anahtar;
@@ -941,11 +943,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       secili: duzenle?.secenekler,
       adet: duzenle?.adet ?? 1,
       not: duzenle?.not,
+      kisi: duzenle?.kisi,
       duzenle: duzenle != null,
     );
     if (s == null || !mounted) return;
     if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
-    _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: duzenle?.kisi);
+    _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: s.kisi, kisiler: s.kisiler);
   }
 
   /* ───────── İPTAL PENCERESİ (2026-12-14): sepetten çıkarma sebebiyle ─────────
