@@ -422,7 +422,7 @@ class KapakIzgarasi extends StatelessWidget {
   const KapakIzgarasi({super.key, this.boyut = 180});
   final double boyut;
   @override
-  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(size: Size.square(boyut), painter: _IzgaraDekor()));
+  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(size: Size.square(boyut), painter: IzgaraDekor()));
 }
 
 /// Lacivert kapak üstündeki yarı saydam küçük gösterge kutusu (Özet "Açık masa / Mesaide" kutularıyla aynı).
@@ -435,5 +435,5 @@ class KapakKutusu extends StatelessWidget {
   final String? altYazi;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => _CanliKutu(ikon: ikon, ad: ad, deger: deger, yaz: yaz, altYazi: altYazi, onTap: onTap);
+  Widget build(BuildContext context) => KapakKutu(ikon: ikon, ad: ad, deger: deger, yaz: yaz, altYazi: altYazi, onTap: onTap);
 }
