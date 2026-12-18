@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Mesai ve mola QR kodunu okutmak ve tamamlanan göreve fotoğraf eklemek için kamera kullanılır.</string>
+	<string>Mesai ve mola QR kodunu okutmak, tamamlanan göreve fotoğraf eklemek, alış faturasının fotoğrafını çekmek ve ürün barkodu okutmak için kamera kullanılır.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Mesai/mola QR'ının işletmede okutulduğunu doğrulamak için konumun yalnızca QR okuturken kullanılır.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Tamamlanan göreve galeriden fotoğraf eklemek için fotoğraflarınıza erişilir.</string>
+	<string>Tamamlanan göreve ya da alış faturasına galeriden fotoğraf eklemek için fotoğraflarınıza erişilir.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

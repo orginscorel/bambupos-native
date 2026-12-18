@@ -72,7 +72,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
   Future<void> _ac(Map<String, dynamic> n) async {
     final id = (n['id'] as num).toInt();
     if (n['read'] != true) BildirimMerkezi.okundu(id);
-    final url = n['url']?.toString() ?? '';
+    final url = bildirimUrl(n) ?? '';
     if (url.isNotEmpty) adreseGit(url);
   }
 
@@ -101,6 +101,8 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
       'shift_reminder' => (zemin: Marka.gok.withValues(alpha: .16), renk: r.koyu ? Marka.gok : const Color(0xFF0284C7)),
       'leave_decided' => (zemin: Marka.zumrut.withValues(alpha: .14), renk: r.koyu ? const Color(0xFF6EE7B7) : const Color(0xFF047857)),
       'leave_requested' => (zemin: Marka.kehribar.withValues(alpha: .16), renk: const Color(0xFFB45309)),
+      'purchase_invoice' => (zemin: const Color(0xFF0284C7).withValues(alpha: .14), renk: r.koyu ? Marka.gok : const Color(0xFF0369A1)),
+      'supplier_due' => (zemin: Marka.gul.withValues(alpha: .13), renk: r.koyu ? const Color(0xFFFDA4AF) : Marka.gul),
       _ => (zemin: r.birincilYumusak, renk: r.birincil),
     };
   }
@@ -110,6 +112,8 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
         'shift_reminder' => Icons.calendar_month_rounded,
         'leave_decided' || 'leave_requested' => Icons.beach_access_rounded,
         'staff_break' => Icons.coffee_rounded,
+        'purchase_invoice' => Icons.receipt_long_rounded,
+        'supplier_due' => Icons.event_busy_rounded,
         _ => Icons.notifications_rounded,
       };
 

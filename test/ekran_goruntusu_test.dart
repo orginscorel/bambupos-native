@@ -10,6 +10,7 @@ import 'package:bambumpos_personel/core/durum.dart';
 import 'package:bambumpos_personel/core/guncelleme.dart';
 import 'package:bambumpos_personel/core/hatirlatma.dart';
 import 'package:bambumpos_personel/core/konum.dart';
+import 'package:bambumpos_personel/core/tedarik.dart';
 import 'package:bambumpos_personel/core/tema.dart';
 import 'package:bambumpos_personel/ekranlar/ana_sayfa.dart';
 import 'package:bambumpos_personel/ekranlar/bildirimler.dart';
@@ -26,6 +27,10 @@ import 'package:bambumpos_personel/ekranlar/mesaim.dart';
 import 'package:bambumpos_personel/ekranlar/primler.dart';
 import 'package:bambumpos_personel/ekranlar/profil.dart';
 import 'package:bambumpos_personel/ekranlar/puantaj.dart';
+import 'package:bambumpos_personel/ekranlar/tedarik.dart';
+import 'package:bambumpos_personel/ekranlar/tedarik_fatura.dart';
+import 'package:bambumpos_personel/ekranlar/tedarik_fatura_ekle.dart';
+import 'package:bambumpos_personel/ekranlar/tedarik_stok.dart';
 import 'package:bambumpos_personel/ekranlar/vardiyam.dart';
 import 'package:bambumpos_personel/ortak/ortak.dart';
 import 'package:dio/dio.dart';
@@ -240,15 +245,195 @@ Map<String, dynamic> _yanit(String yol, String sorgu) {
   }
 }
 
+
+/* ───────── Stok & Tedarik sahte yanıtları ───────── */
+
+/// /tedarik/tara yoklaması: 'okunuyor' → hep okunuyor; 'hemen' → yüklemede sonuç.
+String _taraKip = 'hemen';
+
+Map<String, dynamic> _fs(int id, String t, int tid, int gun, int? vadeGun, int toplam, int odenen, String durum, {String? no, bool irsaliye = false}) => {
+      'id': id, 'no': no ?? 'ETA2026${(1200 + id * 37).toString().padLeft(6, '0')}', 'tedarikci': t, 'tedarikci_id': tid,
+      'tarih': _gun(gun), 'vade': vadeGun == null ? null : _gun(vadeGun),
+      'toplam_minor': toplam, 'odenen_minor': odenen, 'kalan_minor': toplam - odenen, 'durum': durum, 'irsaliye': irsaliye,
+    };
+
+final _faturalar = [
+  _fs(41, 'Anadolu Süt Ürünleri', 2, -1, 29, 1845000, 0, 'acik'),
+  _fs(40, 'Karadeniz Kahve Ltd.', 3, -3, 4, 3260050, 1000000, 'kismi'),
+  _fs(39, 'Erbaa Toptan Gıda', 1, -9, -2, 1268040, 0, 'gecikti'),
+  _fs(38, 'Yıldız Ambalaj', 4, -12, null, 412500, 412500, 'odendi'),
+  _fs(37, 'Tokat Et Entegre', 5, -14, 1, 2715000, 0, 'acik', irsaliye: true),
+  _fs(36, 'Erbaa Toptan Gıda', 1, -20, -5, 986075, 300000, 'gecikti'),
+  _fs(35, 'Anadolu Süt Ürünleri', 2, -24, 6, 1520000, 1520000, 'odendi'),
+  _fs(34, 'Karadeniz Kahve Ltd.', 3, -33, -3, 2980000, 2980000, 'odendi'),
+  _fs(33, 'Yıldız Ambalaj', 4, -38, null, 238000, 238000, 'odendi'),
+  _fs(32, 'Tokat Et Entegre', 5, -41, -11, 3310000, 3310000, 'odendi'),
+];
+
+Map<String, dynamic> _ss(int id, String ad, String birim, String miktar, String? kritik, String? asgari, int deger, String durum) => {
+      'id': id, 'ad': ad, 'birim': birim, 'miktar_milli': 0, 'miktar': miktar, 'kritik': kritik, 'asgari': asgari, 'deger_minor': deger, 'durum': durum, 'takipli': true,
+    };
+
+final _stoklar = [
+  _ss(1, 'Tam yağlı süt', 'lt', '0', '6', '12', 0, 'tukendi'),
+  _ss(2, 'Espresso çekirdek (Brezilya)', 'kg', '1,2', '2', '5', 162000, 'kritik'),
+  _ss(3, 'Kakao tozu', 'kg', '0,8', '1', '2', 38400, 'kritik'),
+  _ss(4, 'Karton bardak 8oz', 'adet', '180', '100', '300', 54000, 'dusuk'),
+  _ss(5, 'Krema', 'lt', '3', '2', '4', 45000, 'dusuk'),
+  _ss(6, 'Toz şeker', 'kg', '24', '5', '10', 96000, 'iyi'),
+  _ss(7, 'Dana kıyma', 'kg', '14,5', '4', '8', 696000, 'iyi'),
+  _ss(8, 'Vanilya şurubu', 'lt', '6', '1', '2', 108000, 'iyi'),
+  _ss(9, 'Peçete', 'paket', '42', '10', '20', 25200, 'iyi'),
+];
+
+final _secim = [
+  {'v': 'k:1', 'ad': 'Tam yağlı süt', 'tip': 'stok', 'b': [{'ad': 'lt', 'c': 1}, {'ad': 'koli (12 lt)', 'c': 12}], 'f': 3850, 'kdv': 1, 'bk': '8690504013007'},
+  {'v': 'k:2', 'ad': 'Espresso çekirdek (Brezilya)', 'tip': 'stok', 'b': [{'ad': 'kg', 'c': 1}, {'ad': 'g', 'c': 0.001}], 'f': 135000, 'kdv': 10, 'bk': ''},
+  {'v': 'k:5', 'ad': 'Krema', 'tip': 'stok', 'b': [{'ad': 'lt', 'c': 1}, {'ad': 'ml', 'c': 0.001}], 'f': 15000, 'kdv': 1, 'bk': ''},
+  {'v': 'k:6', 'ad': 'Toz şeker', 'tip': 'stok', 'b': [{'ad': 'kg', 'c': 1}, {'ad': 'g', 'c': 0.001}], 'f': 4000, 'kdv': 1, 'bk': ''},
+  {'v': 'u:34', 'ad': 'Su 0,5 lt', 'tip': 'urun', 'alt': 'İçecekler', 'b': [{'ad': 'adet', 'c': 1}, {'ad': 'koli (24)', 'c': 24}], 'f': 650, 'kdv': 1, 'bk': '8690000000011'},
+];
+
+Map<String, dynamic>? _tedarikYanit(String yol, String sorgu, String yontem) {
+  if (!yol.startsWith('/api/v1/tedarik')) return null;
+  final y = yol.substring('/api/v1/tedarik'.length);
+  if (y == '/durum') {
+    return {'acik': true, 'gor': true, 'yaz': true, 'odeme': true, 'okuma': true, 'en_cok_mb': 15,
+      'turler': {'fatura': 'Alış faturası', 'irsaliyeli_fatura': 'İrsaliyeli fatura', 'irsaliye': 'İrsaliye'},
+      'odeme_sekilleri': {'cash': 'Nakit (kasadan)', 'credit_card': 'Kart', 'transfer': 'Havale/EFT', 'other': 'Diğer'}};
+  }
+  if (y == '/ozet') {
+    return {
+      'kpi': {'bu_ay_minor': 9583090, 'bu_ay_adet': 6, 'acik_minor': 7843115, 'gecikmis_minor': 1954115, 'irsaliye': 1, 'kritik': 3, 'dusuk': 2, 'stok_deger_minor': 1224600, 'tedarikci': 5},
+      'aylar': [
+        {'ay': 'Tem', 'tutar_minor': 6120000}, {'ay': 'Ağu', 'tutar_minor': 7340000}, {'ay': 'Eyl', 'tutar_minor': 5890000},
+        {'ay': 'Eki', 'tutar_minor': 8215000}, {'ay': 'Kas', 'tutar_minor': 10340000}, {'ay': 'Ara', 'tutar_minor': 9583090},
+      ],
+      'son': _faturalar.take(5).toList(),
+      'vade': [_faturalar[5], _faturalar[2], _faturalar[4], _faturalar[1]],
+      'kritik': _stoklar.take(5).toList(),
+      'borclular': [
+        {'id': 3, 'ad': 'Karadeniz Kahve Ltd.', 'telefon': '05321234567', 'vade_gun': 30, 'borc_minor': 6240050, 'odenen_minor': 3980000, 'kalan_minor': 2260050, 'gecikmis_minor': 0, 'fatura_adet': 2, 'son_odeme': _gun(-6)},
+        {'id': 1, 'ad': 'Erbaa Toptan Gıda', 'telefon': '03567151122', 'vade_gun': 7, 'borc_minor': 2254115, 'odenen_minor': 300000, 'kalan_minor': 1954115, 'gecikmis_minor': 1954115, 'fatura_adet': 2, 'son_odeme': _gun(-15)},
+        {'id': 2, 'ad': 'Anadolu Süt Ürünleri', 'telefon': null, 'vade_gun': 30, 'borc_minor': 3365000, 'odenen_minor': 1520000, 'kalan_minor': 1845000, 'gecikmis_minor': 0, 'fatura_adet': 2, 'son_odeme': null},
+      ],
+      'depolar': [{'id': 1, 'ad': 'Ana depo', 'deger_minor': 1062000, 'kalem': 42}, {'id': 2, 'ad': 'Bar', 'deger_minor': 162600, 'kalem': 18}],
+    };
+  }
+  if (y == '/faturalar' && yontem == 'POST') return {'ok': true, 'id': 42, 'mesaj': 'Alış faturası kaydedildi · 3 kalem stoğa girdi · ₺6.712,50 borç yazıldı'};
+  if (y == '/faturalar') {
+    final d = RegExp(r'durum=(\w+)').firstMatch(sorgu)?.group(1) ?? '';
+    final l = _faturalar.where((f) => d.isEmpty || (d == 'irsaliye' ? f['irsaliye'] == true : d == 'acik' ? f['durum'] != 'odendi' : f['durum'] == d)).toList();
+    return {'veri': l, 'sayfa': 1, 'son_sayfa': 1, 'toplam': l.length};
+  }
+  if (y.startsWith('/faturalar/')) {
+    return {
+      ..._faturalar[1], 'tur': 'fatura',
+      'borc_minor': 3260050, 'depo': 'Bar', 'not': 'Aralık kampanyası: 10 kg üzeri %5 iskonto uygulandı.', 'tedarikci_tel': '0532 123 45 67', 'tedarikci_vkn': '5410098765', 'kaydeden': 'Muhammet Ali Yeni',
+      'kalemler': [
+        {'ad': 'Espresso çekirdek (Brezilya)', 'miktar': '10', 'birim': 'kg', 'birim_fiyat_minor': 135000, 'kdv': 10, 'tutar_minor': 1350000},
+        {'ad': 'Filtre kahve (Kolombiya)', 'miktar': '8', 'birim': 'kg', 'birim_fiyat_minor': 118000, 'kdv': 10, 'tutar_minor': 944000},
+        {'ad': 'Vanilya şurubu', 'miktar': '6', 'birim': 'lt', 'birim_fiyat_minor': 18000, 'kdv': 10, 'tutar_minor': 108000},
+        {'ad': 'Karton bardak 8oz', 'miktar': '2.000', 'birim': 'adet', 'birim_fiyat_minor': 300, 'kdv': 20, 'tutar_minor': 600000},
+      ],
+      'belgeler': [
+        {'id': 7, 'ad': 'fatura-on.jpg', 'mime': 'image/jpeg', 'gorsel': true, 'url': '/api/v1/tedarik/belge/7'},
+        {'id': 8, 'ad': 'irsaliye.jpg', 'mime': 'image/jpeg', 'gorsel': true, 'url': '/api/v1/tedarik/belge/8'},
+        {'id': 9, 'ad': 'ETA2026002680.pdf', 'mime': 'application/pdf', 'gorsel': false, 'url': '/api/v1/tedarik/belge/9'},
+      ],
+      'odemeler': [{'tarih': _gun(-2), 'tutar_minor': 1000000, 'sekil': 'transfer'}],
+    };
+  }
+  if (y == '/tedarikciler') {
+    final o = _tedarikYanit('/api/v1/tedarik/ozet', '', 'GET')!;
+    return {
+      'veri': [
+        ...(o['borclular'] as List),
+        {'id': 5, 'ad': 'Tokat Et Entegre', 'telefon': '03562140000', 'vade_gun': 15, 'borc_minor': 6025000, 'odenen_minor': 3310000, 'kalan_minor': 2715000, 'gecikmis_minor': 0, 'fatura_adet': 2, 'son_odeme': _gun(-30)},
+        {'id': 4, 'ad': 'Yıldız Ambalaj', 'telefon': null, 'vade_gun': 0, 'borc_minor': 650500, 'odenen_minor': 650500, 'kalan_minor': 0, 'gecikmis_minor': 0, 'fatura_adet': 2, 'son_odeme': _gun(-12)},
+      ],
+      'toplam_kalan_minor': 8774165, 'toplam_gecikmis_minor': 1954115,
+    };
+  }
+  if (y.startsWith('/tedarikciler/')) {
+    return {
+      'id': 3, 'ad': 'Karadeniz Kahve Ltd.', 'telefon': '0532 123 45 67', 'vergi_no': '5410098765', 'eposta': 'siparis@karadenizkahve.com.tr', 'vade_gun': 30,
+      'bakiye': (_tedarikYanit('/api/v1/tedarik/ozet', '', 'GET')!['borclular'] as List).first,
+      'alimlar': [_faturalar[1], _faturalar[7]],
+      'fiyatlar': [
+        {'ad': 'Espresso çekirdek (Brezilya)', 'birim': 'kg', 'son_minor': 135000, 'onceki_minor': 124000},
+        {'ad': 'Filtre kahve (Kolombiya)', 'birim': 'kg', 'son_minor': 118000, 'onceki_minor': 118000},
+        {'ad': 'Vanilya şurubu', 'birim': 'lt', 'son_minor': 18000, 'onceki_minor': 19500},
+        {'ad': 'Karton bardak 8oz', 'birim': 'adet', 'son_minor': 300, 'onceki_minor': null},
+      ],
+      'ekstre': [],
+    };
+  }
+  if (y == '/stok') {
+    final uyari = sorgu.contains('durum=uyari');
+    final l = _stoklar.where((s) => !uyari || s['durum'] != 'iyi').toList();
+    return {
+      'depolar': [{'id': 1, 'ad': 'Ana depo', 'varsayilan': true}, {'id': 2, 'ad': 'Bar', 'varsayilan': false}, {'id': 3, 'ad': 'Mutfak', 'varsayilan': false}],
+      'depo': 1, 'sayim': {'toplam': 42, 'kritik': 3, 'dusuk': 2, 'deger_minor': 1062000}, 'veri': l,
+    };
+  }
+  if (y == '/transferler') {
+    String z(int g, String s) => '${_gun(g)} $s';
+    return {
+      'veri': [
+        {'id': 1, 'zaman': z(0, '14:05'), 'kalem': 'Tam yağlı süt', 'miktar': '12 lt', 'deger_minor': 46200, 'aciklama': 'Akşam servisi', 'kaynak': 'Ana depo', 'hedef': 'Bar', 'kim': 'Ayşe Kaya'},
+        {'id': 2, 'zaman': z(0, '10:40'), 'kalem': 'Espresso çekirdek (Brezilya)', 'miktar': '2 kg', 'deger_minor': 270000, 'aciklama': '', 'kaynak': 'Ana depo', 'hedef': 'Bar', 'kim': 'Muhammet Ali Yeni'},
+        {'id': 3, 'zaman': z(-1, '18:20'), 'kalem': 'Dana kıyma', 'miktar': '5 kg', 'deger_minor': 240000, 'aciklama': 'Hafta sonu hazırlık', 'kaynak': 'Ana depo', 'hedef': 'Mutfak', 'kim': 'Deniz Aksoy'},
+      ],
+    };
+  }
+  if (y == '/form') {
+    return {
+      'tedarikciler': [
+        {'id': 1, 'ad': 'Erbaa Toptan Gıda', 'vade_gun': 7, 'vergi_no': '3330012345'},
+        {'id': 2, 'ad': 'Anadolu Süt Ürünleri', 'vade_gun': 30, 'vergi_no': '0680054321'},
+        {'id': 3, 'ad': 'Karadeniz Kahve Ltd.', 'vade_gun': 30, 'vergi_no': '5410098765'},
+      ],
+      'depolar': [{'id': 1, 'ad': 'Ana depo', 'varsayilan': true}, {'id': 2, 'ad': 'Bar', 'varsayilan': false}],
+      'on_depo': 1, 'secim': _secim, 'bugun': _gun(0), 'okuma': true,
+    };
+  }
+  final sonuc = {
+    'tedarikci': {'ad': 'ANADOLU SÜT ÜRÜNLERİ GIDA SAN. TİC. A.Ş.', 'vergi_no': '0680054321'}, 'tedarikci_id': 2,
+    'belge_no': 'ASU2026000004812', 'tarih': _gun(0), 'vade': null, 'toplam': 6712.5, 'kdv_toplam': 182.4, 'guven': 0.91,
+    'kalemler': [
+      {'ad': 'TAM YAĞLI SÜT 1L', 'miktar': 96, 'birim': 'LT', 'birim_fiyat': 38.5, 'kdv': 1, 'tutar': 3696, 'barkod': '8690504013007', 'item_id': 1},
+      {'ad': 'KREMA %35 1L', 'miktar': 12, 'birim': 'LT', 'birim_fiyat': 150, 'kdv': 1, 'tutar': 1800, 'item_id': 5},
+      {'ad': 'LABNE PEYNİR 2,75KG', 'miktar': 4, 'birim': 'ADET', 'birim_fiyat': 304.13, 'kdv': 1, 'tutar': 1216.5, 'item_id': null},
+    ],
+  };
+  if (y == '/tara') {
+    return _taraKip == 'hemen' ? {'ok': true, 'belge_id': 91, 'motor': true, 'sonuc': sonuc} : {'ok': true, 'belge_id': 91, 'motor': true, 'bekle': true};
+  }
+  if (y.startsWith('/tara/')) {
+    return _taraKip == 'okunuyor' ? {'ok': true, 'durum': 'okunuyor', 'belge_id': 91} : {'ok': true, 'durum': 'okundu', 'belge_id': 91, 'sonuc': sonuc};
+  }
+  return {};
+}
+
 class _SahteSunucu implements HttpClientAdapter {
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? _, Future<void>? _) async {
     // Görev fotoğrafları: oturumlu görsel → örnek PNG baytları
-    if (o.uri.path.contains('/foto/')) {
+    if (o.uri.path.contains('/foto/') || o.uri.path.contains('/tedarik/belge/')) {
       return ResponseBody.fromBytes(File('assets/simge/simge.png').readAsBytesSync(), 200, headers: {Headers.contentTypeHeader: ['image/png']});
     }
     if (Platform.environment['YOK404'] == '1' && (o.uri.path.contains('/puantaj') || o.uri.path.contains('/yonetici/') || o.uri.path.contains('/shift/'))) {
       return ResponseBody.fromString('{"message":""}', 404, headers: {Headers.contentTypeHeader: ['application/json']});
+    }
+    if (Platform.environment['TEDARIK_KAPALI'] == '1' && o.uri.path.startsWith('/api/v1/tedarik')) {
+      return ResponseBody.fromString('{"message":""}', 404, headers: {Headers.contentTypeHeader: ['application/json']});
+    }
+    final tedarik = _tedarikYanit(o.uri.path, o.uri.query, o.method);
+    if (tedarik != null) {
+      return ResponseBody.fromString(jsonEncode(tedarik), o.method == 'POST' && o.uri.path.endsWith('/faturalar') ? 201 : 200, headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      });
     }
     return ResponseBody.fromString(jsonEncode(_yanit(o.uri.path, o.uri.query)), 200, headers: {
         Headers.contentTypeHeader: ['application/json'],
@@ -328,15 +513,21 @@ void main() {
     Uyg.tercih = await SharedPreferences.getInstance();
     Uyg.api = Api.bellekte(_SahteSunucu(), tabanUrl: 'https://personel.bambumpos.com');
     Uyg.hesap.value = Map<String, dynamic>.from(_yanit('/api/v1/portal/hesap', ''));
+    Tedarik.durum.value = Platform.environment['TEDARIK_KAPALI'] == '1' ? null : _tedarikYanit('/api/v1/tedarik/durum', '', 'GET');
+    _taraKip = 'hemen';
     final gecici = Directory.systemTemp.createTempSync('bbp').path;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => gecici);
   });
 
   // UZUN=1 → sayfanın tamamı (kaydırmadan) tek görüntüde
+  // BOYUT=390x844 → yalnız o boyut (ör. App Store/iPhone 14 karşılaştırması)
+  final boyutOzel = RegExp(r'^(\d+)x(\d+)$').firstMatch(Platform.environment['BOYUT'] ?? '');
   final boyutlar = Platform.environment['UZUN'] == '1'
       ? {'uzun': const Size(400, 1900)}
-      : {'telefon': const Size(400, 860), 'tablet': const Size(820, 1180)};
+      : boyutOzel != null
+          ? {boyutOzel.group(0)!: Size(double.parse(boyutOzel.group(1)!), double.parse(boyutOzel.group(2)!))}
+          : {'telefon': const Size(400, 860), 'tablet': const Size(820, 1180)};
   final ekranlar = <String, Widget Function()>{
     '01-eslesme': () => const EslesmeEkrani(),
     '02-ana': () => const AnaSayfa(),
@@ -363,6 +554,24 @@ void main() {
     '16-konum-panosu': () => const _PanoGosterici(_PanoTur.konum),
     '17-uzak-panosu': () => const _PanoGosterici(_PanoTur.uzak),
     '18-dugmeler': () => const _DugmeVitrini(),
+    // STOK & TEDARİK
+    '30-tedarik-hub': () => const TedarikEkrani(),
+    '31-tedarik-faturalar': () => const FaturalarEkrani(),
+    '32-tedarik-fatura-detay': () => const FaturaDetayEkrani(id: 40),
+    '33-tedarik-kaynak': () => const _PanoGosterici(_PanoTur.faturaKaynak),
+    '34-tedarik-okunuyor': () {
+      _taraKip = 'okunuyor';
+      return FaturaEkleEkrani(dosyaYolu: _ornekDosya(), dosyaAdi: 'IMG_2041.jpg');
+    },
+    '35-tedarik-form': () => FaturaEkleEkrani(dosyaYolu: _ornekDosya(), dosyaAdi: 'IMG_2041.jpg'),
+    '35-tedarik-form-kalemler': () => FaturaEkleEkrani(dosyaYolu: _ornekDosya(), dosyaAdi: 'IMG_2041.jpg'),
+    '35-tedarik-form-son': () => FaturaEkleEkrani(dosyaYolu: _ornekDosya(), dosyaAdi: 'IMG_2041.jpg'),
+    '36-tedarik-stok': () => const StokEkrani(),
+    '37-tedarik-tedarikciler': () => const TedarikcilerEkrani(),
+    '38-tedarik-tedarikci-detay': () => const TedarikciDetayEkrani(id: 3),
+    '39-tedarik-transferler': () => const TransferlerEkrani(),
+    '40-tedarik-faturalar-gecikmis': () => const FaturalarEkrani(durum: 'gecikti'),
+    '41-tedarik-ana-giris': () => const AnaSayfa(),
   };
   // ALT MENÜ (kabuk) — sayfa + menü birlikte; iPhone ana ekran çizgisi payı (34) ile.
   Widget menulu(Widget sayfa, int sekme) => Scaffold(
@@ -454,6 +663,19 @@ void main() {
         await _bekle(t);
         if (e.key.endsWith('-kucuk')) await _bekle(t, 60); // 4 sn sonra küçülür
         // Konum satırı sayfanın aşağısında: oraya kaydır.
+        // Stok & Tedarik ana sayfa kartı (Ekibim kartının altında): oraya kaydır.
+        if (e.key.startsWith('41-tedarik-ana')) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -560));
+          await _bekle(t, 12);
+        }
+        if (e.key.endsWith('-form-son')) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -1400));
+          await _bekle(t, 12);
+        }
+        if (e.key.endsWith('-kalemler')) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -700));
+          await _bekle(t, 12);
+        }
         if (e.key.startsWith('20-konum-ana') || e.key.startsWith('21-konum-profil')) {
           final kaydirilan = find.byType(Scrollable).first;
           await t.drag(kaydirilan, Offset(0, e.key.startsWith('20') ? -560 : -700));
@@ -467,7 +689,13 @@ void main() {
   }
 }
 
-enum _PanoTur { konum, uzak, qrKapisi }
+enum _PanoTur { konum, uzak, qrKapisi, faturaKaynak }
+
+/// Akıllı okuma için yüklenecek örnek dosya (içeriği önemsiz; sahte sunucu okur).
+String _ornekDosya() {
+  final f = File('${Directory.systemTemp.createTempSync('bbpf').path}/IMG_2041.jpg')..writeAsBytesSync(File('assets/simge/simge.png').readAsBytesSync());
+  return f.path;
+}
 
 /// Konum panolarını ekran görüntüsü için açar.
 class _PanoGosterici extends StatefulWidget {
@@ -482,7 +710,9 @@ class _PanoGostericiState extends State<_PanoGosterici> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.tur == _PanoTur.qrKapisi) {
+      if (widget.tur == _PanoTur.faturaKaynak) {
+        faturaKaynakSec(context);
+      } else if (widget.tur == _PanoTur.qrKapisi) {
         qrOncesiKonum(context);
       } else if (widget.tur == _PanoTur.konum) {
         konumPanosu(context, KonumDurum.izinYok, sunucuMesaji: 'Bu işletmede mesai QR\'ı için konum doğrulaması zorunlu.');
@@ -493,7 +723,7 @@ class _PanoGostericiState extends State<_PanoGosterici> {
   }
 
   @override
-  Widget build(BuildContext context) => Container(color: Colors.black87);
+  Widget build(BuildContext context) => widget.tur == _PanoTur.faturaKaynak ? const TedarikEkrani() : Container(color: Colors.black87);
 }
 
 /// Ortak düğmelerin vitrini (açık/koyu karşılaştırma).

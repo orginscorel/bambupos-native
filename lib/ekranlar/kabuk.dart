@@ -20,6 +20,8 @@ import 'mesaim.dart';
 import 'primler.dart';
 import 'profil.dart';
 import 'qr_okut.dart';
+import 'tedarik.dart';
+import 'tedarik_fatura.dart';
 import 'vardiyam.dart';
 
 /// Oturum açıldı → kabuğa geç (geri dönüşsüz).
@@ -41,7 +43,21 @@ Future<T?> git<T>(BuildContext context, Widget sayfa) => Navigator.of(context).p
 void adreseGit(String url) {
   final ctx = Uyg.navigator.currentContext;
   if (ctx == null) return;
-  final yol = Uri.tryParse(url)?.path ?? url;
+  final uri = Uri.tryParse(url);
+  final yol = uri?.path ?? url;
+  // Stok & Tedarik bildirimleri: /tedarik/fatura/<id>, /tedarik/faturalar?durum=gecikti|acik
+  if (yol.startsWith('/tedarik')) {
+    final parca = yol.split('/').where((e) => e.isNotEmpty).toList();
+    final id = parca.length >= 3 && parca[1] == 'fatura' ? int.tryParse(parca[2]) : null;
+    if (id != null) {
+      git(ctx, FaturaDetayEkrani(id: id));
+    } else if (parca.length >= 2 && parca[1] == 'faturalar') {
+      git(ctx, FaturalarEkrani(durum: uri?.queryParameters['durum'] ?? ''));
+    } else {
+      git(ctx, const TedarikEkrani());
+    }
+    return;
+  }
   final sekme = switch (yol) {
     '/panelim' => 0,
     '/gorevlerim' => 1,

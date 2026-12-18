@@ -73,7 +73,7 @@ class _PerakendeEkraniState extends State<PerakendeEkrani> {
   }
 
   Future<void> _kameraTara() async {
-    final kod = await git<String>(context, const _TarayiciEkrani());
+    final kod = await git<String>(context, const BarkodTarayiciEkrani());
     if (kod != null && kod.isNotEmpty) {
       _kutu.text = kod;
       await _barkodCoz(kod);
@@ -286,14 +286,14 @@ class _PerakendeEkraniState extends State<PerakendeEkrani> {
   }
 }
 
-/* ───────────── Kamera tarayıcı ───────────── */
-class _TarayiciEkrani extends StatefulWidget {
-  const _TarayiciEkrani();
+/* ───────────── Kamera tarayıcı (Stok & Tedarik fatura kalemi de kullanır) ───────────── */
+class BarkodTarayiciEkrani extends StatefulWidget {
+  const BarkodTarayiciEkrani({super.key});
   @override
-  State<_TarayiciEkrani> createState() => _TarayiciEkraniState();
+  State<BarkodTarayiciEkrani> createState() => _BarkodTarayiciEkraniState();
 }
 
-class _TarayiciEkraniState extends State<_TarayiciEkrani> {
+class _BarkodTarayiciEkraniState extends State<BarkodTarayiciEkrani> {
   final _kamera = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
   bool _dondu = false;
 

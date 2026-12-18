@@ -10,6 +10,7 @@ import '../core/guncelleme.dart';
 import '../core/durum.dart';
 import '../core/konum.dart';
 import '../core/onbellek.dart';
+import '../core/tedarik.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
 import 'bildirimler.dart';
@@ -21,6 +22,7 @@ import 'mesaim.dart';
 import 'perakende.dart';
 import 'primler.dart';
 import 'puantaj.dart';
+import 'tedarik.dart';
 
 /// ANA SAYFA — web /panelim ile aynı: selamlama, halkalar (çalışma · mola ·
 /// mola sayısı), kaydırılabilir Bugün / Bu ay kartları, vardiya ilerlemesi,
@@ -39,6 +41,8 @@ class _AnaSayfaState extends State<AnaSayfa> {
   Map<String, dynamic>? _prim;
   Map<String, dynamic>? _ekip;
   bool _perakende = false; // market/bakkal/manav: Ürün & Stok kartı
+  /// Stok & Tedarik özeti (yalnız tedarik/durum › gor iken; kart Tedarik.durum'u dinler).
+  Map<String, dynamic>? _tedarik;
   List<Map<String, dynamic>> _gecmis = const [];
   bool _yukleniyor = true;
   DateTime _simdi = DateTime.now();
@@ -109,6 +113,8 @@ class _AnaSayfaState extends State<AnaSayfa> {
     final prim = Uyg.eklenti('commission') ? Onbellek.harita(_ucPrim) : null;
     _prim = prim?['scheme_name'] != null ? prim : null;
     _ekip = Uyg.yonetici ? Onbellek.harita(_ucEkip, enEski: const Duration(hours: 1)) : null;
+    Tedarik.onbellektenYukle();
+    _tedarik = Tedarik.gor ? Onbellek.harita(Tedarik.ucOzet, enEski: const Duration(hours: 6)) : null;
     _yukleniyor = false;
   }
 
@@ -165,6 +171,19 @@ class _AnaSayfaState extends State<AnaSayfa> {
       if (sonuc.length > 7 && sonuc[7] != null) _perakende = sonuc[7]?['acik'] == true;
       _yukleniyor = false;
     });
+    _tedarikYukle();
+  }
+
+  /// Stok & Tedarik: önce yetki (404 = eklenti kapalı → kart gizli), görebiliyorsa özet.
+  Future<void> _tedarikYukle() async {
+    await Tedarik.yukle();
+    if (!mounted) return;
+    if (!Tedarik.gor) {
+      if (_tedarik != null) setState(() => _tedarik = null);
+      return;
+    }
+    final o = await _al(Tedarik.ucOzet);
+    if (mounted && o != null) setState(() => _tedarik = o);
   }
 
   /* ---------- hesaplar ---------- */
@@ -541,6 +560,15 @@ class _AnaSayfaState extends State<AnaSayfa> {
         _EkipKarti(ozet: _ekip?['ozet'] as Map?, onTap: () => git(context, const EkibimEkrani()).then((_) => _yukle())),
         const SizedBox(height: 14),
       ],
+      ValueListenableBuilder<Map<String, dynamic>?>(
+        valueListenable: Tedarik.durum,
+        builder: (_, _, _) => !Tedarik.gor
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: TedarikGirisKarti(ozet: _tedarik, onTap: () => git(context, const TedarikEkrani()).then((_) => _tedarikYukle())),
+              ),
+      ),
       _HaftaKarti(gecmis: _gecmis, bugunCanli: _calisiyor ? _calisilan : null),
       const SizedBox(height: 14),
       // Yaklaşan görevler
