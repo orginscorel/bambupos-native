@@ -8,6 +8,7 @@ import '../../core/durum.dart';
 import '../../core/tema.dart';
 import '../../ortak/form.dart';
 import '../../ortak/ortak.dart';
+import '../../ortak/ust_serit.dart' show KapakKutusu;
 import '../kabuk.dart' show git;
 import 'belge.dart';
 import 'fatura_ekle.dart';
@@ -256,11 +257,11 @@ class _FaturaDetayEkraniState extends State<FaturaDetayEkrani> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(children: [
           for (final (i, (ikon, ad, deger, dokun)) in bilgi.indexed) ...[
-            if (i > 0) Divider(height: 1, color: r.kenar, indent: 50, endIndent: 14),
+            if (i > 0) Divider(height: 1, color: r.kenar, indent: 14, endIndent: 14),
             _BilgiSatiri(ikon: ikon, ad: ad, deger: deger, onTap: dokun),
           ],
           if (v.i('tedarikci_id') > 0) ...[
-            Divider(height: 1, color: r.kenar, indent: 50, endIndent: 14),
+            Divider(height: 1, color: r.kenar, indent: 14, endIndent: 14),
             _BilgiSatiri(
               ikon: Icons.storefront_rounded,
               ad: 'Tedarikçi',
@@ -333,13 +334,13 @@ class _FaturaDetayEkraniState extends State<FaturaDetayEkrani> {
   }
 }
 
-/// Lacivert kapak: tedarikçi, durum, kalan (büyük), toplam/ödenen/kalan + ödeme oranı.
+/// Lacivert kapak (Özet kapağının dili): tedarikçi, durum, kalan (büyük),
+/// ödeme oranı ve yarı saydam Toplam/Ödenen/Kalan kutuları.
 class _FaturaKapak extends StatelessWidget {
   const _FaturaKapak(this.v);
   final Map<String, dynamic> v;
   @override
   Widget build(BuildContext context) {
-    final r = context.pa;
     final durum = v.s('durum', 'acik');
     final g = faturaDurumu(PaRenk.karanlik, durum);
     final toplam = v.i('toplam_minor');
@@ -348,75 +349,67 @@ class _FaturaKapak extends StatelessWidget {
     final oran = toplam <= 0 ? (durum == 'odendi' ? 1.0 : 0.0) : (odenen / toplam).clamp(0.0, 1.0);
     final tur = TedarikDurum.turler;
     final turAd = v.b('irsaliye') ? (tur['irsaliye'] ?? 'İrsaliye') : (tur['fatura'] ?? 'Alış faturası');
-    const beyaz70 = Color(0xB3FFFFFF);
-    Widget kutu(String ad, int deger, {Color renk = Colors.white}) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(ad, style: const TextStyle(color: beyaz70, fontSize: 11.5)),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(Bicim.para(deger), style: gosterim(15, renk: renk)),
-            ),
-          ]),
-        );
-    return Semantics(
-      container: true,
-      label: '${v.s('tedarikci')}, $turAd ${v.s('no')}, ${g.ad}, toplam ${Bicim.para(toplam)}, ödenen ${Bicim.para(odenen)}, kalan ${Bicim.para(kalan)}',
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(gradient: Marka.geceGrad, borderRadius: Marka.yaricap, border: r.koyu ? Border.all(color: r.kenar) : null),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: Marka.yaricap),
-              child: const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(v.s('tedarikci', 'Tedarikçi'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-                Text([turAd, if (v.s('no').isNotEmpty) v.s('no')].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: beyaz70, fontSize: 12)),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(6)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(g.ikon, size: 14, color: g.renk),
-                const SizedBox(width: 4),
-                Text(g.ad, style: TextStyle(color: g.renk, fontWeight: FontWeight.w700, fontSize: 12)),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          Text(durum == 'odendi' ? 'Fatura tutarı' : 'Kalan borç', style: const TextStyle(color: beyaz70, fontSize: 12.5)),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(Bicim.para(durum == 'odendi' ? toplam : kalan), style: gosterim(32, renk: Colors.white)),
+    final beyaz70 = Colors.white.withValues(alpha: .72);
+    return TedarikKapak(
+      etiket: '${v.s('tedarikci')}, $turAd ${v.s('no')}, ${g.ad}, toplam ${Bicim.para(toplam)}, ödenen ${Bicim.para(odenen)}, kalan ${Bicim.para(kalan)}',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(gradient: Marka.grad, borderRadius: Marka.yaricap),
+            child: const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 21),
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: Stack(children: [
-              Container(height: 6, color: Colors.white.withValues(alpha: .14)),
-              FractionallySizedBox(
-                widthFactor: oran,
-                child: Container(height: 6, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Marka.zumrutAcik, Marka.gok]))),
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(v.s('tedarikci', 'Tedarikçi'), maxLines: 1, overflow: TextOverflow.ellipsis, style: gosterim(17, renk: Colors.white)),
+              Text([turAd, if (v.s('no').isNotEmpty) v.s('no')].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: beyaz70, fontSize: 12)),
             ]),
           ),
-          const SizedBox(height: 12),
-          Row(children: [
-            kutu('Toplam', toplam),
-            kutu('Ödenen', odenen, renk: Marka.zumrutAcik),
-            kutu('Kalan', kalan, renk: kalan > 0 ? (durum == 'gecikti' ? Marka.gulAcik : Marka.kehribarAcik) : Colors.white),
-          ]),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(color: g.renk.withValues(alpha: .16), borderRadius: BorderRadius.circular(6), border: Border.all(color: g.renk.withValues(alpha: .35))),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(g.ikon, size: 14, color: g.renk),
+              const SizedBox(width: 4),
+              Text(g.ad, style: TextStyle(color: g.renk, fontWeight: FontWeight.w700, fontSize: 12)),
+            ]),
+          ),
         ]),
-      ),
+        const SizedBox(height: 16),
+        KapakEtiketi(durum == 'odendi' ? 'Fatura tutarı' : 'Kalan borç'),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SayacMetin(deger: durum == 'odendi' ? toplam : kalan, yaz: (n) => Bicim.para(n), stil: gosterim(36, renk: Colors.white)),
+        ),
+        Text(
+          v.s('vade').isEmpty ? gunYaz(v.s('tarih')) : 'Vade ${gunYaz(v.s('vade'))} · ${vadeYazisi(v.s('vade'), odendi: durum == 'odendi').yazi}',
+          style: TextStyle(color: beyaz70, fontSize: 12.5),
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: Stack(children: [
+            Container(height: 6, color: Colors.white.withValues(alpha: .14)),
+            FractionallySizedBox(
+              widthFactor: oran,
+              child: Container(height: 6, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Marka.zumrutAcik, Marka.gok]))),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: KapakKutusu(ikon: Icons.receipt_rounded, ad: 'Toplam', deger: toplam, yaz: (n) => Bicim.para(n), altYazi: gunYaz(v.s('tarih')))),
+          const SizedBox(width: 8),
+          Expanded(child: KapakKutusu(ikon: Icons.check_circle_rounded, ad: 'Ödenen', deger: odenen, yaz: (n) => Bicim.para(n), altYazi: '%${(oran * 100).round()}')),
+          const SizedBox(width: 8),
+          Expanded(child: KapakKutusu(ikon: Icons.hourglass_bottom_rounded, ad: 'Kalan', deger: kalan, yaz: (n) => Bicim.para(n), altYazi: kalan > 0 ? 'ödenecek' : 'kapandı')),
+        ]),
+      ]),
     );
   }
 }
@@ -431,10 +424,15 @@ class _BilgiSatiri extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = context.pa;
     final ic = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       child: Row(children: [
-        Icon(ikon, size: 20, color: onTap != null ? r.birincil : r.silik),
-        const SizedBox(width: 16),
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(color: r.birincil.withValues(alpha: r.koyu ? .22 : .1), borderRadius: Marka.yaricap),
+          child: Icon(ikon, size: 18, color: r.birincil),
+        ),
+        const SizedBox(width: 12),
         Text(ad, style: TextStyle(color: r.silik, fontSize: 13)),
         const SizedBox(width: 12),
         Expanded(

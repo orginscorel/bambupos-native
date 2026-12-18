@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/hareket.dart';
 import '../../core/api.dart';
 import '../../core/bicim.dart';
 import '../../core/durum.dart';
 import '../../core/tema.dart';
 import '../../ortak/form.dart';
 import '../../ortak/ortak.dart';
+import '../../ortak/ust_serit.dart' show KapakIzgarasi;
 import '../kabuk.dart' show git;
 import 'faturalar.dart';
 
@@ -176,17 +178,20 @@ class DurumRozeti extends StatelessWidget {
 
 /* ───────────────────────── Fatura satırı ───────────────────────── */
 
-/// FaturaSatiri kartı: tedarikçi, no · tarih, vade, kalan/toplam, durum.
+/// FaturaSatiri: solda durum renginde simge kapsülü (Satir ile aynı), tedarikçi,
+/// no · tarih, rozetler; sağda tutar. [gruplu] = kart içinde çizgiyle ayrılmış
+/// satır (Özet'teki liste kartları gibi), değilse tek başına PaKart.
 class FaturaKarti extends StatelessWidget {
-  const FaturaKarti(this.f, {super.key, this.tedarikciGizli = false});
+  const FaturaKarti(this.f, {super.key, this.tedarikciGizli = false, this.gruplu = false});
   final Map<String, dynamic> f;
   final bool tedarikciGizli;
+  final bool gruplu;
 
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
     final durum = f.s('durum', 'acik');
-    final g = faturaDurumu(r, durum);
+    final g = f.b('irsaliye') ? (ad: 'İrsaliye', ikon: Icons.local_shipping_rounded, renk: Marka.mavi) : faturaDurumu(r, durum);
     final odendi = durum == 'odendi';
     final v = vadeYazisi(f.s('vade'), odendi: odendi);
     final kalan = f.i('kalan_minor');
@@ -195,20 +200,39 @@ class FaturaKarti extends StatelessWidget {
       if (!tedarikciGizli && f.s('no').isNotEmpty) f.s('no'),
       gunYaz(f.s('tarih')),
     ].join(' · ');
-    return PaKart(
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-      etiket: '$baslik, ${Bicim.para(f.i('toplam_minor'))}, ${g.ad}${odendi ? '' : ', ${v.yazi}'}',
-      onTap: () => git(context, FaturaDetayEkrani(id: f.i('id'))),
-      child: Row(children: [
+    final icerik = Padding(
+      padding: gruplu ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: g.renk.withValues(alpha: r.koyu ? .22 : .1), borderRadius: Marka.yaricap),
+          child: Icon(g.ikon, size: 20, color: g.renk),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(baslik, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: r.metin)),
-            const SizedBox(height: 2),
-            Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 12)),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Text(baslik, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: r.metin)),
+              ),
+              const SizedBox(width: 8),
+              Text(Bicim.para(f.i('toplam_minor')), style: gosterim(15, renk: r.metin)),
+            ]),
+            const SizedBox(height: 1),
+            Row(children: [
+              Expanded(child: Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 12))),
+              if (f.b('irsaliye') && kalan <= 0)
+                Text('Faturası bekleniyor', style: TextStyle(color: r.silik, fontSize: 11.5))
+              else if (!odendi && kalan > 0 && kalan != f.i('toplam_minor'))
+                Text('Kalan ${Bicim.para(kalan)}', style: TextStyle(color: durum == 'gecikti' ? r.eksi : r.uyari, fontSize: 11.5, fontWeight: FontWeight.w600))
+              else if (odendi)
+                Text('Kapandı', style: TextStyle(color: r.silik, fontSize: 11.5)),
+            ]),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               DurumRozeti(g, kucuk: true),
-              if (f.b('irsaliye')) DurumRozeti((ad: 'İrsaliye', ikon: Icons.local_shipping_rounded, renk: r.soluk), kucuk: true),
+              if (f.b('irsaliye') && durum != 'acik') DurumRozeti(faturaDurumu(r, durum), kucuk: true),
               if (!odendi && f.s('vade').isNotEmpty)
                 Text(v.yazi,
                     style: TextStyle(
@@ -219,31 +243,113 @@ class FaturaKarti extends StatelessWidget {
             ]),
           ]),
         ),
-        const SizedBox(width: 10),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(Bicim.para(f.i('toplam_minor')), style: gosterim(15.5, renk: r.metin)),
-          const SizedBox(height: 2),
-          if (f.b('irsaliye') && kalan <= 0)
-            Text('Faturası bekleniyor', style: TextStyle(color: r.silik, fontSize: 11.5))
-          else if (!odendi && kalan > 0 && kalan != f.i('toplam_minor'))
-            Text('Kalan ${Bicim.para(kalan)}', style: TextStyle(color: durum == 'gecikti' ? r.eksi : r.uyari, fontSize: 11.5, fontWeight: FontWeight.w600))
-          else if (!odendi && kalan > 0)
-            Text('Ödenmedi', style: TextStyle(color: r.silik, fontSize: 11.5))
-          else
-            Text('Kapandı', style: TextStyle(color: r.silik, fontSize: 11.5)),
-        ]),
-        const SizedBox(width: 2),
-        Icon(Icons.chevron_right_rounded, color: r.silik, size: 20),
+        if (!gruplu) ...[
+          const SizedBox(width: 2),
+          Padding(padding: const EdgeInsets.only(top: 10), child: Icon(Icons.chevron_right_rounded, color: r.silik, size: 20)),
+        ],
       ]),
     );
+    final etiket = '$baslik, ${Bicim.para(f.i('toplam_minor'))}, ${g.ad}${odendi ? '' : ', ${v.yazi}'}';
+    void ac() => git(context, FaturaDetayEkrani(id: f.i('id')));
+    if (gruplu) return Basilir(onTap: ac, etiket: etiket, olcek: .98, child: icerik);
+    return PaKart(padding: EdgeInsets.zero, etiket: etiket, onTap: ac, child: icerik);
   }
+}
+
+/* ───────────────────────── Kapak / bağlantı / sayaç ───────────────────────── */
+
+/// Lacivert kapak kartı: Özet kapağının dili (gece degradesi + köşe ızgarası).
+class TedarikKapak extends StatelessWidget {
+  const TedarikKapak({super.key, required this.child, this.etiket});
+  final Widget child;
+  final String? etiket;
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Semantics(
+      container: true,
+      label: etiket,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: Marka.geceGrad,
+          borderRadius: Marka.yaricap,
+          border: r.koyu ? Border.all(color: r.kenar) : null,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(children: [
+          const Positioned(right: -20, top: 24, child: KapakIzgarasi()),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 14), child: child),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Kapaktaki küçük büyük-harf başlık ("CİRO · BUGÜN" gibi).
+class KapakEtiketi extends StatelessWidget {
+  const KapakEtiketi(this.yazi, {super.key});
+  final String yazi;
+  @override
+  Widget build(BuildContext context) =>
+      Text(yazi.toUpperCase(), style: TextStyle(color: Marka.gok.withValues(alpha: .95), fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.2));
+}
+
+/// Ekip sekmesindeki bağlantı kutusu: degrade simge kapsülü + başlık + alt yazı.
+class BaglantiKutusu extends StatelessWidget {
+  const BaglantiKutusu({super.key, required this.ikon, required this.ad, required this.alt, required this.renk, required this.onTap});
+  final IconData ikon;
+  final String ad;
+  final String alt;
+  final Color renk;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Basilir(
+      onTap: onTap,
+      etiket: '$ad. $alt',
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: r.kart, borderRadius: Marka.yaricap, border: Border.all(color: r.kenar)),
+        child: Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [renk, Color.lerp(renk, Marka.mavi, .5)!]), borderRadius: Marka.yaricap),
+            child: Icon(ikon, color: Colors.white, size: 21),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.metin, fontWeight: FontWeight.w700, fontSize: 13.5)),
+              Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 11.5)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// İkili ızgara (Ekip bağlantıları / sayaçları gibi).
+class IkiliIzgara extends StatelessWidget {
+  const IkiliIzgara({super.key, required this.children, this.ara = 10});
+  final List<Widget> children;
+  final double ara;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, k) {
+        final sutun = k.maxWidth >= 600 ? 4 : 2;
+        final w = (k.maxWidth - ara * (sutun - 1)) / sutun;
+        return Wrap(spacing: ara, runSpacing: ara, children: [for (final c in children) SizedBox(width: w, child: c)]);
+      });
 }
 
 /* ───────────────────────── Stok satırı ───────────────────────── */
 
 class StokSatiri extends StatelessWidget {
-  const StokSatiri(this.s, {super.key});
+  const StokSatiri(this.s, {super.key, this.gruplu = false});
   final Map<String, dynamic> s;
+  final bool gruplu;
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
@@ -254,13 +360,13 @@ class StokSatiri extends StatelessWidget {
       label: '${s.s('ad')}, ${s.s('miktar')} ${s.s('birim')}, ${g.ad}',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: EdgeInsets.symmetric(horizontal: gruplu ? 0 : 14, vertical: gruplu ? 10 : 11),
         child: Row(children: [
           Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: g.renk.withValues(alpha: r.koyu ? .2 : .1), borderRadius: Marka.yaricap),
-            child: Icon(g.ikon, size: 18, color: g.renk),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: g.renk.withValues(alpha: r.koyu ? .22 : .1), borderRadius: Marka.yaricap),
+            child: Icon(g.ikon, size: 20, color: g.renk),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -346,35 +452,48 @@ class _AramaKutusuState extends State<AramaKutusu> {
   }
 }
 
-/// Küçük özet kutusu (etiket + büyük değer).
+/// Sayaç kutusu (Ekip sekmesindeki "Mesaide / Talep" kutularıyla aynı):
+/// vurgu renginde yukarıdan aşağı silik degrade, simge, Jakarta değer.
 class KucukDeger extends StatelessWidget {
-  const KucukDeger(this.ad, this.deger, {super.key, this.renk, this.alt});
+  const KucukDeger(this.ad, this.deger, {super.key, this.renk, this.alt, this.ikon, this.onTap});
   final String ad;
   final String deger;
   final String? alt;
   final Color? renk;
+  final IconData? ikon;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
-    return Semantics(
-      container: true,
-      label: '$ad: $deger${alt == null ? '' : ', $alt'}',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: r.kart, borderRadius: Marka.yaricap, border: Border.all(color: r.kenar)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 12)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(deger, style: gosterim(17, renk: renk ?? r.metin)),
-          ),
-          if (alt != null) Text(alt!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 11)),
-        ]),
+    final c = renk ?? r.birincil;
+    final kutu = Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        borderRadius: Marka.yaricap,
+        border: Border.all(color: r.kenar),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.alphaBlend(c.withValues(alpha: r.koyu ? .2 : .08), r.kart), r.kart],
+        ),
       ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          if (ikon != null) ...[Icon(ikon, size: 16, color: c), const SizedBox(width: 6)],
+          Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.soluk, fontSize: 12, fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(deger, style: gosterim(19, renk: renk != null && renk != r.birincil ? renk : r.metin)),
+        ),
+        if (alt != null) Text(alt!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 11)),
+      ]),
     );
+    final etiket = '$ad: $deger${alt == null ? '' : ', $alt'}';
+    if (onTap != null) return Basilir(onTap: onTap, etiket: etiket, child: kutu);
+    return Semantics(container: true, label: etiket, excludeSemantics: true, child: kutu);
   }
 }
 

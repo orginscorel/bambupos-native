@@ -10,6 +10,7 @@ import '../../core/tema.dart';
 import '../../ortak/form.dart';
 import '../../ortak/grafik.dart';
 import '../../ortak/ortak.dart';
+import '../../ortak/ust_serit.dart' show KapakKutusu;
 import '../kabuk.dart' show git;
 import 'fatura_ekle.dart';
 import 'faturalar.dart';
@@ -111,83 +112,83 @@ class _TedarikMerkeziState extends State<TedarikMerkezi> {
     var sira = 0;
     Widget b(Widget w) => Padding(padding: const EdgeInsets.only(bottom: 14), child: Belirme(sira: sira++, child: w));
     Widget tumu(VoidCallback f) => PaMetinDugme(yazi: 'Tümü', sonIkon: Icons.chevron_right_rounded, kucuk: true, onTap: f);
+    Widget ayrac() => Divider(height: 1, color: r.kenar);
     final gecikmisAdet = vade.where((f) => f.s('durum') == 'gecikti').length;
 
     return [
       if (_hata != null)
         b(BilgiNotu('Güncellenemedi: ${_hata is ApiHata ? (_hata as ApiHata).mesaj : _hata}', ikon: Icons.wifi_off_rounded, renk: r.eksi)),
-      b(_AlisKapagi(k: k, aylar: v.l('aylar'))),
-      b(_HizliEylemler(yaz: TedarikDurum.yaz)),
-      b(LayoutBuilder(builder: (_, c) {
-        const ara = 10.0;
-        final sutun = c.maxWidth >= 600 ? 4 : 2;
-        final w = (c.maxWidth - ara * (sutun - 1)) / sutun;
-        final kartlar = [
-          _KpiKutu(
-            ikon: Icons.account_balance_wallet_rounded,
-            ad: 'Açık borç',
-            deger: Bicim.para(k.i('acik_minor'), tam: true),
-            alt: k.i('irsaliye') > 0 ? '${k.i('irsaliye')} irsaliye faturasız' : 'Ödenmemiş faturalar',
-            onTap: () => git(context, const FaturalarEkrani(durum: 'acik')),
-          ),
-          _KpiKutu(
-            ikon: Icons.error_rounded,
-            ad: 'Vadesi geçmiş',
-            deger: Bicim.para(k.i('gecikmis_minor'), tam: true),
-            alt: k.i('gecikmis_minor') > 0 ? (gecikmisAdet > 0 ? '$gecikmisAdet fatura gecikti' : 'Ödeme bekliyor') : 'Gecikme yok',
-            kotu: k.i('gecikmis_minor') > 0,
-            onTap: () => git(context, const FaturalarEkrani(durum: 'gecikti')),
-          ),
-          _KpiKutu(
-            ikon: Icons.inventory_2_rounded,
-            ad: 'Kritik stok',
-            deger: Bicim.sayi(k.i('kritik')),
-            alt: '${k.i('dusuk')} kalem düşük',
-            kotu: k.i('kritik') > 0,
-            onTap: () => git(context, const StokEkrani(uyari: true)),
-          ),
-          _KpiKutu(
-            ikon: Icons.warehouse_rounded,
-            ad: 'Stok değeri',
-            deger: Bicim.para(k.i('stok_deger_minor'), tam: true),
-            alt: '${depolar.length} depo',
-            onTap: () => git(context, const StokEkrani()),
-          ),
-        ];
-        return Wrap(spacing: ara, runSpacing: ara, children: [for (final x in kartlar) SizedBox(width: w, child: x)]);
-      })),
+      b(_AlisKapagi(k: k, aylar: v.l('aylar'), gecikmisAdet: gecikmisAdet)),
+      if (TedarikDurum.yaz) b(GradDugme(yazi: 'Fatura ekle', ikon: Icons.document_scanner_rounded, onTap: () => faturaEkleBaslat(context))),
+      b(IkiliIzgara(children: [
+        BaglantiKutusu(
+          ikon: Icons.receipt_long_rounded,
+          ad: 'Faturalar',
+          alt: k.i('irsaliye') > 0 ? '${k.i('irsaliye')} irsaliye bekliyor' : '${k.i('bu_ay_adet')} bu ay',
+          renk: Marka.mor,
+          onTap: () => git(context, const FaturalarEkrani()),
+        ),
+        BaglantiKutusu(
+          ikon: Icons.storefront_rounded,
+          ad: 'Tedarikçiler',
+          alt: '${k.i('tedarikci')} tedarikçi',
+          renk: Marka.kehribar,
+          onTap: () => git(context, const TedarikcilerEkrani()),
+        ),
+        BaglantiKutusu(
+          ikon: Icons.inventory_2_rounded,
+          ad: 'Stok',
+          alt: 'Değer ${Bicim.paraKisa(k.i('stok_deger_minor'))}',
+          renk: Marka.zumrut,
+          onTap: () => git(context, const StokEkrani()),
+        ),
+        BaglantiKutusu(
+          ikon: Icons.swap_horiz_rounded,
+          ad: 'Transferler',
+          alt: '${depolar.length} depo arası',
+          renk: Marka.mavi,
+          onTap: () => git(context, const TransferlerEkrani()),
+        ),
+      ])),
       if (vade.isNotEmpty)
-        b(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          BolumBasligi(
-            'Vadesi yaklaşan / geçen',
-            ikon: Icons.event_busy_rounded,
-            alt: '7 gün içinde ya da gecikmiş',
-            sag: tumu(() => git(context, const FaturalarEkrani(durum: 'acik'))),
-          ),
-          for (final f in vade.take(6)) Padding(padding: const EdgeInsets.only(bottom: 8), child: FaturaKarti(f)),
-        ])),
-      b(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        BolumBasligi('Son faturalar', ikon: Icons.receipt_long_rounded, sag: tumu(() => git(context, const FaturalarEkrani()))),
-        if (son.isEmpty)
-          PaKart(
-            child: BosDurum(
+        b(PaKart(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            BolumBasligi(
+              'Vadesi yaklaşan / geçen',
+              ikon: Icons.event_busy_rounded,
+              alt: '7 gün içinde ya da gecikmiş',
+              sag: tumu(() => git(context, const FaturalarEkrani(durum: 'acik'))),
+            ),
+            for (final (i, f) in vade.take(6).indexed) ...[if (i > 0) ayrac(), FaturaKarti(f, gruplu: true)],
+          ]),
+        )),
+      b(PaKart(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          BolumBasligi('Son faturalar', ikon: Icons.receipt_long_rounded, sag: tumu(() => git(context, const FaturalarEkrani()))),
+          if (son.isEmpty)
+            BosDurum(
               baslik: 'Henüz alış faturası yok',
               mesaj: TedarikDurum.yaz ? 'İlk faturanızı fotoğrafını çekerek ekleyin.' : null,
               ikon: Icons.receipt_long_rounded,
             ),
-          ),
-        for (final f in son) Padding(padding: const EdgeInsets.only(bottom: 8), child: FaturaKarti(f)),
-      ])),
+          for (final (i, f) in son.indexed) ...[if (i > 0) ayrac(), FaturaKarti(f, gruplu: true)],
+        ]),
+      )),
       if (kritik.isNotEmpty)
-        b(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          BolumBasligi(
-            'Kritik stok',
-            ikon: Icons.warning_amber_rounded,
-            alt: '${k.i('kritik')} kritik · ${k.i('dusuk')} düşük',
-            sag: tumu(() => git(context, const StokEkrani(uyari: true))),
-          ),
-          SatirGrubu([for (final s in kritik) StokSatiri(s)]),
-        ])),
+        b(PaKart(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            BolumBasligi(
+              'Kritik stok',
+              ikon: Icons.warning_amber_rounded,
+              alt: '${k.i('kritik')} kritik · ${k.i('dusuk')} düşük',
+              sag: tumu(() => git(context, const StokEkrani(uyari: true))),
+            ),
+            for (final (i, s) in kritik.indexed) ...[if (i > 0) ayrac(), StokSatiri(s, gruplu: true)],
+          ]),
+        )),
       if (borclular.isNotEmpty)
         b(PaKart(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -208,86 +209,131 @@ class _TedarikMerkeziState extends State<TedarikMerkezi> {
           ]),
         )),
       if (depolar.isNotEmpty)
-        b(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const BolumBasligi('Depolar', ikon: Icons.warehouse_rounded, alt: 'Stok değeri son alış fiyatıyla'),
-          SatirGrubu([
-            for (final d in depolar)
-              Satir(
-                baslik: d.s('ad'),
-                alt: '${Bicim.sayi(d.i('kalem'))} kalem',
-                ikon: Icons.warehouse_rounded,
-                ikonRenk: Marka.mavi,
-                sag: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(Bicim.para(d.i('deger_minor'), tam: true), style: gosterim(15, renk: r.metin)),
-                  Icon(Icons.chevron_right_rounded, color: r.silik),
-                ]),
+        b(PaKart(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const BolumBasligi('Depolar', ikon: Icons.warehouse_rounded, alt: 'Stok değeri son alış fiyatıyla'),
+            for (final (i, d) in depolar.indexed) ...[
+              if (i > 0) ayrac(),
+              Basilir(
                 onTap: () => git(context, StokEkrani(depo: d.i('id'))),
+                olcek: .98,
+                etiket: '${d.s('ad')}, ${Bicim.para(d.i('deger_minor'))}',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: Marka.mavi.withValues(alpha: r.koyu ? .22 : .1), borderRadius: Marka.yaricap),
+                      child: const Icon(Icons.warehouse_rounded, size: 20, color: Marka.mavi),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(d.s('ad'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: r.metin)),
+                        Text('${Bicim.sayi(d.i('kalem'))} kalem', style: TextStyle(fontSize: 12.5, color: r.silik)),
+                      ]),
+                    ),
+                    Text(Bicim.para(d.i('deger_minor'), tam: true), style: gosterim(15, renk: r.metin)),
+                    Icon(Icons.chevron_right_rounded, color: r.silik),
+                  ]),
+                ),
               ),
+            ],
           ]),
-        ])),
+        )),
     ];
   }
 }
 
-/// Lacivert kapak: bu ay alış + 6 aylık çubuk grafik.
+/// Lacivert kapak (Özet kapağının dili): BU AY ALIŞ + 6 aylık çubuk +
+/// yarı saydam gösterge kutuları (açık borç · vadesi geçmiş · kritik stok).
 class _AlisKapagi extends StatelessWidget {
-  const _AlisKapagi({required this.k, required this.aylar});
+  const _AlisKapagi({required this.k, required this.aylar, required this.gecikmisAdet});
   final Map<String, dynamic> k;
   final List<Map<String, dynamic>> aylar;
+  final int gecikmisAdet;
   @override
   Widget build(BuildContext context) {
-    final r = context.pa;
-    const beyaz70 = Color(0xB3FFFFFF);
+    final beyaz70 = Colors.white.withValues(alpha: .72);
     final degerler = [for (final a in aylar) a.i('tutar_minor').toDouble()];
     final onceki = degerler.length >= 2 ? degerler[degerler.length - 2] : 0.0;
     final buAy = k.i('bu_ay_minor');
     final degisim = onceki > 0 ? double.parse(((buAy - onceki) * 100 / onceki).toStringAsFixed(1)) : null;
-    return Semantics(
-      container: true,
-      label: 'Bu ay alış ${Bicim.para(buAy)}, ${k.i('bu_ay_adet')} fatura',
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        decoration: BoxDecoration(gradient: Marka.geceGrad, borderRadius: Marka.yaricap, border: r.koyu ? Border.all(color: r.kenar) : null),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            const Icon(Icons.shopping_cart_rounded, color: Marka.gok, size: 18),
-            const SizedBox(width: 6),
-            const Expanded(child: Text('Bu ay alış', style: TextStyle(color: beyaz70, fontSize: 13, fontWeight: FontWeight.w500))),
-            DegisimRozeti(degisim, tersi: true, koyuZemin: true),
-          ]),
-          const SizedBox(height: 4),
-          FittedBox(
+    return TedarikKapak(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const KapakEtiketi('Alış · bu ay'),
+          const Spacer(),
+          DegisimRozeti(degisim, tersi: true, koyuZemin: true),
+        ]),
+        const SizedBox(height: 4),
+        Semantics(
+          label: 'Bu ay alış ${Bicim.para(buAy)}',
+          child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: SayacMetin(deger: buAy, yaz: (n) => Bicim.para(n, tam: true), stil: gosterim(34, renk: Colors.white)),
+            child: SayacMetin(deger: buAy, yaz: (n) => Bicim.para(n, tam: true), stil: gosterim(38, renk: Colors.white)),
           ),
-          Text(
-            '${k.i('bu_ay_adet')} fatura · ${k.i('tedarikci')} tedarikçi${onceki > 0 ? ' · geçen ay ${Bicim.paraKisa(onceki)}' : ''}',
-            style: const TextStyle(color: beyaz70, fontSize: 12.5),
-          ),
-          if (aylar.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            ExcludeSemantics(
-              child: SizedBox(
-                height: 96,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: Hareket.kapali(context) ? 1 : 0, end: 1),
-                  duration: const Duration(milliseconds: 600),
-                  curve: Hareket.giris,
-                  builder: (_, t, _) => CustomPaint(
-                    size: Size.infinite,
-                    painter: _AyCubugu(
-                      degerler: degerler,
-                      etiketler: [for (final a in aylar) a.s('ay')],
-                      t: t,
-                    ),
-                  ),
+        ),
+        Text(
+          '${k.i('bu_ay_adet')} fatura · ${k.i('tedarikci')} tedarikçi${onceki > 0 ? ' · geçen ay ${Bicim.paraKisa(onceki)}' : ''}',
+          style: TextStyle(color: beyaz70, fontSize: 12.5),
+        ),
+        if (aylar.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ExcludeSemantics(
+            child: SizedBox(
+              height: 92,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: Hareket.kapali(context) ? 1 : 0, end: 1),
+                duration: const Duration(milliseconds: 600),
+                curve: Hareket.giris,
+                builder: (_, t, _) => CustomPaint(
+                  size: Size.infinite,
+                  painter: _AyCubugu(degerler: degerler, etiketler: [for (final a in aylar) a.s('ay')], t: t),
                 ),
               ),
             ),
-          ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: KapakKutusu(
+              ikon: Icons.account_balance_wallet_rounded,
+              ad: 'Açık borç',
+              deger: k.i('acik_minor'),
+              yaz: (n) => Bicim.paraKisa(n),
+              altYazi: 'Faturalar ›',
+              onTap: () => git(context, const FaturalarEkrani(durum: 'acik')),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: KapakKutusu(
+              ikon: Icons.error_rounded,
+              ad: 'Gecikmiş',
+              deger: k.i('gecikmis_minor'),
+              yaz: (n) => Bicim.paraKisa(n),
+              altYazi: k.i('gecikmis_minor') > 0 ? (gecikmisAdet > 0 ? '$gecikmisAdet fatura' : 'Ödeme bekliyor') : 'Gecikme yok',
+              onTap: () => git(context, const FaturalarEkrani(durum: 'gecikti')),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: KapakKutusu(
+              ikon: Icons.inventory_2_rounded,
+              ad: 'Kritik stok',
+              deger: k.i('kritik'),
+              yaz: (n) => '${Bicim.sayi(n)} kalem',
+              altYazi: '+${k.i('dusuk')} düşük',
+              onTap: () => git(context, const StokEkrani(uyari: true)),
+            ),
+          ),
         ]),
-      ),
+      ]),
     );
   }
 }
@@ -348,93 +394,6 @@ class _AyCubugu extends CustomPainter {
 
   @override
   bool shouldRepaint(_AyCubugu o) => o.t != t || o.degerler != degerler;
-}
-
-class _HizliEylemler extends StatelessWidget {
-  const _HizliEylemler({required this.yaz});
-  final bool yaz;
-  @override
-  Widget build(BuildContext context) {
-    final eylemler = <(IconData, String, Widget)>[
-      (Icons.receipt_long_rounded, 'Faturalar', const FaturalarEkrani()),
-      (Icons.storefront_rounded, 'Tedarikçiler', const TedarikcilerEkrani()),
-      (Icons.inventory_2_rounded, 'Stok', const StokEkrani()),
-      (Icons.swap_horiz_rounded, 'Transferler', const TransferlerEkrani()),
-    ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (yaz) ...[
-        GradDugme(yazi: 'Fatura ekle', ikon: Icons.document_scanner_rounded, onTap: () => faturaEkleBaslat(context)),
-        const SizedBox(height: 10),
-      ],
-      Row(children: [
-        for (final (i, (ikon, ad, sayfa)) in eylemler.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: _EylemKutusu(ikon: ikon, ad: ad, onTap: () => git(context, sayfa))),
-        ],
-      ]),
-    ]);
-  }
-}
-
-class _EylemKutusu extends StatelessWidget {
-  const _EylemKutusu({required this.ikon, required this.ad, required this.onTap});
-  final IconData ikon;
-  final String ad;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final r = context.pa;
-    return Basilir(
-      onTap: onTap,
-      etiket: ad,
-      child: Container(
-        height: 74,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        decoration: BoxDecoration(color: r.kart, borderRadius: Marka.yaricap, border: Border.all(color: r.kenar)),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(ikon, color: r.birincil, size: 22),
-          const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, child: Text(ad, maxLines: 1, style: TextStyle(color: r.metin, fontSize: 12, fontWeight: FontWeight.w600))),
-        ]),
-      ),
-    );
-  }
-}
-
-class _KpiKutu extends StatelessWidget {
-  const _KpiKutu({required this.ikon, required this.ad, required this.deger, this.alt, this.kotu = false, this.onTap});
-  final IconData ikon;
-  final String ad;
-  final String deger;
-  final String? alt;
-  final bool kotu;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final r = context.pa;
-    final renk = kotu ? r.eksi : r.birincil;
-    return PaKart(
-      padding: const EdgeInsets.all(14),
-      etiket: '$ad: $deger${alt != null ? ', $alt' : ''}',
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 74),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(ikon, size: 17, color: renk),
-            const SizedBox(width: 6),
-            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.soluk, fontSize: 12.5, fontWeight: FontWeight.w600))),
-          ]),
-          const SizedBox(height: 8),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(deger, style: gosterim(21, renk: kotu ? r.eksi : r.metin))),
-          if (alt != null) ...[
-            const SizedBox(height: 2),
-            Text(alt!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 11.5)),
-          ],
-        ]),
-      ),
-    );
-  }
 }
 
 /* ═════════════════════════ Giriş kartları ═════════════════════════ */

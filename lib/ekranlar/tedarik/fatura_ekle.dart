@@ -1102,10 +1102,10 @@ class _FaturaFormuState extends State<FaturaFormu> {
               Expanded(child: Text('Ekli belge: ${widget.belgeAdi}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: r.silik, fontSize: 12.5))),
             ]),
           ],
-          const SizedBox(height: 4),
+          const SizedBox(height: 14),
 
           // ── Belge ──
-          AlanBasligi('TEDARİKÇİ'),
+          _bolum('Belge', Icons.description_rounded, 'Tedarikçi, tür, numara ve tarihler', [
           _SecimKutusu(
             ikon: Icons.storefront_rounded,
             yazi: _tedarikci?.s('ad') ?? 'Tedarikçi seçin',
@@ -1116,7 +1116,7 @@ class _FaturaFormuState extends State<FaturaFormu> {
             hata: _hatalar['supplier_id'],
             onTap: _tedarikciSec,
           ),
-          AlanBasligi('BELGE TÜRÜ'),
+          const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final e in turler.entries)
               SecimCipi(
@@ -1153,9 +1153,10 @@ class _FaturaFormuState extends State<FaturaFormu> {
               ),
             ),
           ]),
+          ]),
 
           // ── Tutar ──
-          AlanBasligi('TUTAR'),
+          _bolum('Tutar ve ödeme', Icons.payments_rounded, _odendi && TedarikDurum.odeme ? 'Peşin ödendi olarak kaydedilir' : 'Tedarikçiye borç yazılır', [
           TextField(
             controller: _toplam,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1211,16 +1212,14 @@ class _FaturaFormuState extends State<FaturaFormu> {
                     ),
             ),
           ],
+          ]),
 
           // ── Stok girişi ──
-          AlanBasligi('STOK'),
-          PaKart(
-            padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-            child: _Anahtar(
+          _bolum('Stok girişi', Icons.inventory_2_rounded, null, [
+            _Anahtar(
               yazi: 'Stoğa gir',
               alt: _stok ? 'Kalemler seçilen depoya eklenir' : 'Hizmet, nakliye gibi stoksuz faturalar için kapalı bırakın',
               deger: _stok,
-              ikon: Icons.inventory_2_rounded,
               degisti: _depolar.isEmpty
                   ? null
                   : (v) {
@@ -1231,15 +1230,15 @@ class _FaturaFormuState extends State<FaturaFormu> {
                       _hataSil('kalemler');
                     },
             ),
-          ),
           AnimatedSize(
             duration: Hareket.kapali(context) ? Duration.zero : Hareket.orta,
             curve: Hareket.giris,
             alignment: Alignment.topCenter,
             child: !_stok ? const SizedBox(width: double.infinity) : _stokBolumu(r),
           ),
+          ]),
 
-          AlanBasligi('NOT'),
+          _bolum('Not', Icons.sticky_note_2_rounded, null, [
           TextField(
             controller: _not,
             minLines: 1,
@@ -1248,11 +1247,20 @@ class _FaturaFormuState extends State<FaturaFormu> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'İsteğe bağlı', counterText: ''),
           ),
-          const SizedBox(height: 12),
+          ]),
         ],
       ),
     );
   }
+
+  /// Form bölümü: PaKart + simgeli BolumBasligi (Özet'teki bölüm kartları gibi).
+  Widget _bolum(String baslik, IconData ikon, String? alt, List<Widget> ic) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: PaKart(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [BolumBasligi(baslik, ikon: ikon, alt: alt), ...ic]),
+        ),
+      );
 
   Widget _stokBolumu(PaRenk r) {
     final toplam = sayiCoz(_toplam.text);
@@ -1528,7 +1536,7 @@ class _KalemKarti extends StatelessWidget {
             const SizedBox(height: 10),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
-                flex: 4,
+                flex: 3,
                 child: TextField(
                   controller: k.miktar,
                   keyboardType: sayiKlavye,
@@ -1540,7 +1548,7 @@ class _KalemKarti extends StatelessWidget {
               if (!k.yeni && birimler.length > 1) ...[
                 const SizedBox(width: 6),
                 Expanded(
-                  flex: 3,
+                  flex: 2,
                   child: PopupMenuButton<int>(
                     tooltip: 'Birim seç',
                     initialValue: k.birim,
@@ -1564,9 +1572,11 @@ class _KalemKarti extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(width: 6),
+            ]),
+            const SizedBox(height: 8),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
-                flex: 5,
+                flex: 3,
                 child: TextField(
                   controller: k.fiyat,
                   keyboardType: sayiKlavye,
@@ -1577,7 +1587,7 @@ class _KalemKarti extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Expanded(
-                flex: 3,
+                flex: 2,
                 child: TextField(
                   controller: k.kdv,
                   keyboardType: sayiKlavye,
@@ -1725,12 +1735,11 @@ class _TarihKutusu extends StatelessWidget {
 }
 
 class _Anahtar extends StatelessWidget {
-  const _Anahtar({required this.yazi, required this.deger, required this.degisti, this.alt, this.ikon});
+  const _Anahtar({required this.yazi, required this.deger, required this.degisti, this.alt});
   final String yazi;
   final String? alt;
   final bool deger;
   final ValueChanged<bool>? degisti;
-  final IconData? ikon;
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
@@ -1742,15 +1751,6 @@ class _Anahtar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
-            if (ikon != null) ...[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: r.birincilYumusak, borderRadius: Marka.yaricap),
-                child: Icon(ikon, size: 19, color: r.birincil),
-              ),
-              const SizedBox(width: 12),
-            ],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(yazi, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: r.metin)),

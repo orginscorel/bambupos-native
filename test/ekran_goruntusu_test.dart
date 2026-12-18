@@ -177,6 +177,13 @@ void main() {
     const telefon = Size(390, 844);
     for (final tm in [Brightness.light, Brightness.dark]) {
       final ad = tm.name;
+      // Karşılaştırma için mevcut Özet ekranı (görsel dil referansı).
+      await sahne(t, DemoSunucu(gecikme: Duration.zero), telefon, tema: tm);
+      await t.pumpWidget(RepaintBoundary(key: k, child: const PatronUygulamasi(ana: Kabuk())));
+      await bekle(t, 40);
+      await _cek(t, k, 'ozet-referans-$ad');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 4));
       final ekranlar = <(String, Widget, Size)>[
         ('tedarik-merkez', const TedarikMerkezi(), telefon),
         ('tedarik-merkez-uzun', const TedarikMerkezi(), const Size(390, 2600)),

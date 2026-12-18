@@ -90,11 +90,11 @@ class _StokEkraniState extends State<StokEkrani> {
         ],
         if (v != null)
           Row(children: [
-            Expanded(child: KucukDeger('Kritik', Bicim.sayi(sayim.i('kritik')), renk: sayim.i('kritik') > 0 ? r.eksi : null)),
+            Expanded(child: KucukDeger('Kritik', Bicim.sayi(sayim.i('kritik')), ikon: Icons.error_rounded, renk: sayim.i('kritik') > 0 ? r.eksi : null)),
             const SizedBox(width: 8),
-            Expanded(child: KucukDeger('Düşük', Bicim.sayi(sayim.i('dusuk')), renk: sayim.i('dusuk') > 0 ? r.uyari : null)),
+            Expanded(child: KucukDeger('Düşük', Bicim.sayi(sayim.i('dusuk')), ikon: Icons.trending_down_rounded, renk: sayim.i('dusuk') > 0 ? r.uyari : null)),
             const SizedBox(width: 8),
-            Expanded(child: KucukDeger('Stok değeri', Bicim.paraKisa(sayim.i('deger_minor')))),
+            Expanded(child: KucukDeger('Değer', Bicim.paraKisa(sayim.i('deger_minor')), ikon: Icons.savings_rounded, renk: r.arti)),
           ]),
         if (v != null) const SizedBox(height: 12),
         Row(children: [
