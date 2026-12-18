@@ -185,7 +185,7 @@ class OzetKapak extends StatelessWidget {
       decoration: const BoxDecoration(gradient: Marka.geceGrad),
       child: Stack(children: [
         // Köşede silik marka ızgarası (dekor; boya maliyeti yok denecek kadar az)
-        Positioned(right: -20, top: 40, child: IgnorePointer(child: CustomPaint(size: const Size(180, 180), painter: _IzgaraDekor()))),
+        Positioned(right: -20, top: 40, child: IgnorePointer(child: CustomPaint(size: const Size(180, 180), painter: const IzgaraDekor()))),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const PaMark(boyut: 38),
@@ -298,7 +298,7 @@ class OzetKapak extends StatelessWidget {
               final planli = v.l('upcoming_today').length;
               return Row(children: [
                 Expanded(
-                  child: _CanliKutu(
+                  child: KapakKutu(
                     ikon: Icons.table_restaurant_rounded,
                     ad: 'Açık masa',
                     deger: acik.i('open_tables'),
@@ -308,7 +308,7 @@ class OzetKapak extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _CanliKutu(
+                  child: KapakKutu(
                     ikon: Icons.badge_rounded,
                     ad: 'Mesaide',
                     deger: ms.length,
@@ -319,7 +319,7 @@ class OzetKapak extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _CanliKutu(
+                  child: KapakKutu(
                     ikon: Icons.receipt_long_rounded,
                     ad: 'Adisyon',
                     deger: s.i('orders'),
@@ -337,7 +337,9 @@ class OzetKapak extends StatelessWidget {
 }
 
 /// Kapağın sağ üstünde silik QR-ızgara dekoru (markanın bulucu kareleri).
-class _IzgaraDekor extends CustomPainter {
+/// Lacivert kapaklarda ortak (Özet, Analiz panosu, İşletme seçme).
+class IzgaraDekor extends CustomPainter {
+  const IzgaraDekor();
   @override
   void paint(Canvas c, Size s) {
     final p = Paint()
@@ -353,11 +355,12 @@ class _IzgaraDekor extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_IzgaraDekor o) => false;
+  bool shouldRepaint(IzgaraDekor o) => false;
 }
 
-class _CanliKutu extends StatelessWidget {
-  const _CanliKutu({required this.ikon, required this.ad, required this.deger, required this.yaz, this.altYazi, this.onTap});
+/// Lacivert kapaktaki cam kutu: gök simge + küçük ad + sayaçlı değer + alt yazı.
+class KapakKutu extends StatelessWidget {
+  const KapakKutu({super.key, required this.ikon, required this.ad, required this.deger, required this.yaz, this.altYazi, this.onTap});
   final IconData ikon;
   final String ad;
   final num deger;

@@ -61,16 +61,33 @@ class Api {
   static String _onEk = 'onb:';
 
   static void hesapOnEki(String hesapId) {
-    _onEk = hesapId == 'h0' ? 'onb:' : 'onb:$hesapId:';
+    _onEk = onEkFor(hesapId);
     _bellek.clear();
   }
+
+  /// Hesabın önbellek ön eki (ilk hesap 'onb:', diğerleri 'onb:ID:').
+  static String onEkFor(String hesapId) => hesapId == 'h0' ? 'onb:' : 'onb:$hesapId:';
   static const _azamiBoyut = 400000; // ~400 KB üstü yanıt saklanmaz
   static final _bellek = <String, dynamic>{};
 
-  static String _anahtar(String yol, Map<String, dynamic>? sorgu) {
-    if (sorgu == null || sorgu.isEmpty) return '$_onEk$yol';
+  static String _anahtar(String yol, Map<String, dynamic>? sorgu, [String? onEk]) {
+    final o = onEk ?? _onEk;
+    if (sorgu == null || sorgu.isEmpty) return '$o$yol';
     final k = sorgu.keys.toList()..sort();
-    return '$_onEk$yol?${k.map((e) => '$e=${sorgu[e]}').join('&')}';
+    return '$o$yol?${k.map((e) => '$e=${sorgu[e]}').join('&')}';
+  }
+
+  /// BAŞKA bir işletme hesabının diskteki son yanıtı (salt okur; bellek
+  /// önbelleğine yazılmaz → açık hesabın verisiyle karışmaz). İşletme seçme
+  /// ekranındaki "son görülen ciro" için.
+  static dynamic hesapSonYanit(String hesapId, String yol, {Map<String, dynamic>? sorgu}) {
+    final h = depo?.getString(_anahtar(yol, sorgu, onEkFor(hesapId)));
+    if (h == null) return null;
+    try {
+      return jsonDecode(h);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Bu yol + sorgu için son bilinen yanıt (yoksa null). Senkron: initState'te çağrılır.

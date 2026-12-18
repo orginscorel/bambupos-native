@@ -294,6 +294,257 @@ class DemoSunucu implements HttpClientAdapter {
     };
   }
 
+  /* ───────── Analiz panosu (/api/v1/boss/analiz) ───────── */
+
+  /// Patron analiz panosu: bir kafe-restoranın dönemi (ciro, gider, kâr-zarar …).
+  Map<String, dynamic> _analiz(Map<String, dynamic> q) {
+    final ig = _bugun;
+    var a = ig.subtract(const Duration(days: 29)), z = ig;
+    switch (q['range']?.toString()) {
+      case 'today':
+        a = ig;
+      case 'yesterday':
+        a = z = ig.subtract(const Duration(days: 1));
+      case 'week':
+        a = ig.subtract(Duration(days: ig.weekday - 1));
+      case '7d':
+        a = ig.subtract(const Duration(days: 6));
+      case 'month':
+        a = DateTime(ig.year, ig.month, 1);
+      case 'last-month':
+        a = DateTime(ig.year, ig.month - 1, 1);
+        z = DateTime(ig.year, ig.month, 0);
+      case '90d':
+        a = ig.subtract(const Duration(days: 89));
+      default:
+        if (q['from'] != null) {
+          a = _gun(q['from']) ?? a;
+          z = _gun(q['to']) ?? z;
+        }
+    }
+    final kadar = _an.hour;
+    final gunler = <DateTime>[for (var d = a; !d.isAfter(z); d = DateTime(d.year, d.month, d.day + 1)) d];
+    // Gün gün doğal dalgalanma (hava, maç, özel gün …)
+    double oynak(DateTime g) => 0.82 + ((g.day * 37 + g.month * 11 + g.year) % 31) / 100;
+    int ciroO(DateTime g) => (_gunCiro(g) * oynak(g)).round();
+    int ciroG(DateTime g) => (_gunCiro(g, kadar: g == ig ? kadar : null) * oynak(g)).round();
+    int adisyonG(DateTime g) => (ciroG(g) / 12800).round();
+    final n = gunler.length;
+    final oncekiGunler = [for (var i = 0; i < n; i++) DateTime(a.year, a.month, a.day - n + i)];
+    final ciro = gunler.fold<int>(0, (t, g) => t + ciroG(g));
+    final onceki = oncekiGunler.fold<int>(0, (t, g) => t + ciroO(g));
+    final adisyon = gunler.fold<int>(0, (t, g) => t + adisyonG(g));
+    final adisyonO = oncekiGunler.fold<int>(0, (t, g) => t + (ciroO(g) / 12800).round());
+    int pay(double p) => (ciro * p).round();
+
+    // Saatlik toplam + haftanın günü ortalaması
+    final saat = List.filled(24, 0), saatA = List.filled(24, 0);
+    for (final g in gunler) {
+      for (final h in _saatler(g, kadar: g == ig ? kadar : null)) {
+        saat[h['hour'] as int] += ((h['revenue_minor'] as int) * oynak(g)).round();
+        saatA[h['hour'] as int] += ((h['orders'] as int) * oynak(g)).round();
+      }
+    }
+    final hafta = List.generate(7, (_) => <int>[]);
+    for (final g in gunler) {
+      hafta[g.weekday - 1].add(ciroG(g));
+    }
+
+    // Kâr-zarar: KDV %10, maliyet %34, fire %1,6; giderler günlere dağınık (kira ayın 1'inde …)
+    int net(int c) => (c / 1.1).round();
+    final kalem = <String, int>{};
+    int giderG(DateTime g) {
+      var t = 0;
+      void ekle(String k, int v) {
+        kalem[k] = (kalem[k] ?? 0) + v;
+        t += v;
+      }
+
+      ekle('Personel maaşları', 600000);
+      if (g.day == 1) ekle('Kira', 9000000);
+      if (g.day == 10) ekle('Elektrik & doğalgaz', 2480000);
+      if (g.day == 12) ekle('Su', 410000);
+      if (g.day == 5) ekle('İnternet & yazılım', 290000);
+      if (g.day == 3) ekle('Muhasebe', 750000);
+      if (g.weekday == 1) ekle('Temizlik malzemesi', 150000);
+      if (g.day == 20) ekle('Bakım & onarım', 320000);
+      return t;
+    }
+
+    final gunKz = [
+      for (final g in gunler)
+        () {
+          final ns = net(ciroG(g));
+          final m = (ns * .34).round();
+          final gd = giderG(g);
+          return {'tarih': Bicim.iso(g), 'net_satis_minor': ns, 'maliyet_minor': m, 'gider_minor': gd, 'net_minor': ns - m - (ns * .016).round() - gd};
+        }(),
+    ];
+    final iade = (net(ciro) * .003).round();
+    final netSatis = net(ciro) - iade;
+    final smm = (netSatis * .34).round();
+    final fire = (netSatis * .016).round();
+    final gider = kalem.values.fold<int>(0, (x, y) => x + y);
+    final brut = netSatis - smm;
+    final kar = brut - fire - gider;
+    double? oran(int x) => netSatis > 0 ? double.parse((x * 100 / netSatis).toStringAsFixed(1)) : null;
+    final kalemler = kalem.entries.toList()..sort((x, y) => y.value.compareTo(x.value));
+    final kalemListe = [
+      for (final e in kalemler.take(6)) {'ad': e.key, 'tutar_minor': e.value, 'pay': gider > 0 ? double.parse((e.value * 100 / gider).toStringAsFixed(1)) : 0},
+      if (kalemler.length > 6)
+        () {
+          final k = kalemler.skip(6).fold<int>(0, (x, y) => x + y.value);
+          return {'ad': 'Diğer', 'tutar_minor': k, 'pay': gider > 0 ? double.parse((k * 100 / gider).toStringAsFixed(1)) : 0};
+        }(),
+    ];
+
+    Map<String, dynamic> urun(String ad, double adetP, double ciroP) => {'ad': ad, 'adet': (adisyon * adetP).round(), 'ciro_minor': pay(ciroP)};
+    final urunler = [
+      urun('Latte', .38, .118),
+      urun('San Sebastian', .16, .094),
+      urun('Serpme kahvaltı (2 kişilik)', .05, .088),
+      urun('Türk kahvesi', .29, .072),
+      urun('Avokadolu tost', .11, .061),
+      urun('Americano', .17, .052),
+      urun('Cool lime', .12, .047),
+      urun('Menemen', .07, .041),
+      urun('Çay', .44, .039),
+      urun('Su', .31, .012),
+    ];
+    final paylar = [('Sıcak kahveler', .33), ('Kahvaltı', .19), ('Tatlılar', .16), ('Soğuk içecekler', .12), ('Tost & sandviç', .09), ('Çay & bitki çayı', .06), ('Diğer', .05)];
+    String yz(double x) => '%${x.toStringAsFixed(1).replaceAll('.', ',')}';
+    String tl(int k) => Bicim.para(k, tam: true);
+    final hepsiAdet = [...urunler]..sort((x, y) => (y['adet'] as int).compareTo(x['adet'] as int));
+
+    return {
+      'donem': {'from': Bicim.iso(a), 'to': Bicim.iso(z), 'gun': n},
+      'tur': {'kod': 'restoran', 'ad': 'Kafe & Restoran'},
+      'kpi': {
+        'ciro_minor': ciro,
+        'ciro_onceki_minor': onceki,
+        'adisyon': adisyon,
+        'adisyon_onceki': adisyonO,
+        'sepet_minor': adisyon == 0 ? 0 : (ciro / adisyon).round(),
+        'sepet_onceki_minor': adisyonO == 0 ? 0 : (onceki / adisyonO).round(),
+        'iptal_adet': (n * 1.4).ceil(),
+        'iptal_minor': (n * 1.4).ceil() * 18500,
+        'net_kar_minor': kar,
+        'net_marj': oran(kar),
+        'gider_minor': gider,
+        'en_iyi_gun': gunler.isEmpty ? null : Bicim.iso(gunler.reduce((x, y) => ciroG(x) >= ciroG(y) ? x : y)),
+        'gun_ort_minor': n == 0 ? 0 : (ciro / n).round(),
+      },
+      'trend': [
+        for (var i = 0; i < n; i++) {'tarih': Bicim.iso(gunler[i]), 'ciro_minor': ciroG(gunler[i]), 'adisyon': adisyonG(gunler[i]), 'onceki_minor': ciroO(oncekiGunler[i])},
+      ],
+      'saatlik': [for (var h = 0; h < 24; h++) {'saat': h, 'ciro_minor': saat[h], 'adisyon': saatA[h]}],
+      'haftanin_gunu': [
+        for (var d = 0; d < 7; d++)
+          {
+            'gun': Bicim.gunKisa[d],
+            'ort_ciro_minor': hafta[d].isEmpty ? 0 : (hafta[d].fold<int>(0, (x, y) => x + y) / hafta[d].length).round(),
+            'ort_adisyon': hafta[d].isEmpty ? 0 : double.parse((hafta[d].fold<int>(0, (x, y) => x + y) / hafta[d].length / 12800).toStringAsFixed(1)),
+          },
+      ],
+      'kategoriler': [for (final (ad, p) in paylar) {'ad': ad, 'tutar_minor': pay(p), 'pay': p * 100}],
+      'urunler': {
+        'ciro': urunler.take(8).toList(),
+        'adet': hepsiAdet.take(8).toList(),
+        'en_az': [
+          {'ad': 'Matcha latte', 'adet': (n * .3).ceil(), 'ciro_minor': (n * .3).ceil() * 16500},
+          {'ad': 'Glutensiz brownie', 'adet': (n * .4).ceil(), 'ciro_minor': (n * .4).ceil() * 14000},
+          {'ad': 'Sıcak çikolata', 'adet': (n * .6).ceil(), 'ciro_minor': (n * .6).ceil() * 12500},
+          {'ad': 'Ballı süt', 'adet': (n * .7).ceil(), 'ciro_minor': (n * .7).ceil() * 9000},
+          {'ad': 'Kinoa salata', 'adet': n, 'ciro_minor': n * 24500},
+        ],
+      },
+      'odeme': [
+        {'ad': 'Kredi kartı', 'tutar_minor': pay(.57), 'pay': 57.0, 'adet': (adisyon * .6).round()},
+        {'ad': 'Nakit', 'tutar_minor': pay(.29), 'pay': 29.0, 'adet': (adisyon * .3).round()},
+        {'ad': 'Yemek kartı', 'tutar_minor': pay(.1), 'pay': 10.0, 'adet': (adisyon * .08).round()},
+        {'ad': 'Havale / EFT', 'tutar_minor': pay(.04), 'pay': 4.0, 'adet': (adisyon * .02).round()},
+      ],
+      'kanallar': [
+        {'ad': 'Masada', 'tutar_minor': pay(.64), 'pay': 64.0, 'adet': (adisyon * .62).round()},
+        {'ad': 'Al-götür', 'tutar_minor': pay(.21), 'pay': 21.0, 'adet': (adisyon * .25).round()},
+        {'ad': 'QR menü', 'tutar_minor': pay(.09), 'pay': 9.0, 'adet': (adisyon * .09).round()},
+        {'ad': 'Online sipariş', 'tutar_minor': pay(.06), 'pay': 6.0, 'adet': (adisyon * .04).round()},
+      ],
+      'karzarar': {
+        'ciro_minor': ciro,
+        'kdv_minor': ciro - net(ciro),
+        'iade_minor': iade,
+        'net_satis_minor': netSatis,
+        'smm_minor': smm,
+        'brut_kar_minor': brut,
+        'brut_marj': oran(brut),
+        'fire_minor': fire,
+        'gider_minor': gider,
+        'sabit_gider_minor': (kalem['Kira'] ?? 0) + (kalem['Personel maaşları'] ?? 0),
+        'net_kar_minor': kar,
+        'net_marj': oran(kar),
+        'durum': kar >= 0 ? 'kar' : 'zarar',
+        'indirim_minor': pay(.018),
+        'ikram_minor': pay(.009),
+        'maliyet_kaynagi': 'recete',
+        'maliyetsiz_urun': 3,
+        'gider_kalemleri': kalemListe,
+        'gunler': gunKz,
+      },
+      'personel': [
+        for (final (i, id) in [2, 3, 1, 6, 7, 5].indexed)
+          {
+            'ad': personel.firstWhere((p) => p.$1 == id).$2,
+            'satis_minor': pay(.27 - i * .04),
+            'adisyon': (adisyon * (.27 - i * .04)).round(),
+            'sepet_minor': 12400 + i * 310,
+            'iptal_orani': [0.8, 1.2, 0.4, 2.1, 0.0, 0.6][i],
+            'iade_minor': i == 3 ? 18500 : 0,
+          },
+      ],
+      'fire': [
+        {'ad': 'Son kullanma tarihi geçti', 'tutar_minor': (fire * .42).round(), 'adet': (n * .9).ceil()},
+        {'ad': 'Döküldü / kırıldı', 'tutar_minor': (fire * .27).round(), 'adet': (n * 1.3).ceil()},
+        {'ad': 'Hatalı hazırlık', 'tutar_minor': (fire * .19).round(), 'adet': (n * .7).ceil()},
+        {'ad': 'Sayım farkı', 'tutar_minor': (fire * .12).round(), 'adet': (n * .2).ceil()},
+      ],
+      'ozel': [
+        {
+          'anahtar': 'servis',
+          'baslik': 'Masa servisi',
+          'aciklama': 'Masa devri ve tahsilat',
+          'tip': 'kpi',
+          'kpi': [
+            {'ad': 'Masa devri', 'deger': '3,4×'},
+            {'ad': 'Masa servisi', 'deger': '${(adisyon * .62).round()}'},
+            {'ad': 'Ödeme oranı', 'deger': yz(98.6)},
+            {'ad': 'Borca yazılan', 'deger': '${(n * .2).ceil()}'},
+          ],
+        },
+        {
+          'anahtar': 'masalar',
+          'baslik': 'Masa bazında ciro',
+          'aciklama': 'En çok kazandıran masalar ve ortalama oturma süresi',
+          'tip': 'cubuk',
+          'satirlar': [
+            for (final (i, m) in ['Teras 2', 'Salon 4', 'Teras 1', 'Bahçe 3', 'Salon 1', 'Cam kenarı 2'].indexed)
+              {'ad': m, 'deger_minor': pay(.082 - i * .009), 'alt': '${(adisyon * (.07 - i * .007)).round()} adisyon · ort. ${48 - i * 4} dk'},
+          ],
+        },
+        {
+          'anahtar': 'oneri',
+          'baslik': 'Dikkat edilecekler',
+          'aciklama': 'Fiyatı ya da reçetesi gözden geçirilecek ürünler',
+          'tip': 'liste',
+          'satirlar': [
+            {'ad': 'Serpme kahvaltı (2 kişilik)', 'deger': yz(41.5), 'alt': 'Maliyet payı yüksek · ${tl(pay(.088))} ciro'},
+            {'ad': 'Cool lime', 'deger': yz(18.2), 'alt': 'Bardak maliyeti arttı'},
+          ],
+        },
+      ],
+    };
+  }
+
   /* ───────── İstek yönlendirme ───────── */
 
   @override
@@ -478,6 +729,7 @@ class DemoSunucu implements HttpClientAdapter {
       }
       return (200, {'data': _ozet(a, z)});
     }
+    if (p == '/api/v1/boss/analiz') return (200, _analiz(q));
     if (p == '/api/v1/reports/ops-delayed') {
       return (200, {'data': {'rows': [{'id': 1, 'table': 'Teras 3', 'age_minutes': 52, 'total_minor': 46000}]}});
     }

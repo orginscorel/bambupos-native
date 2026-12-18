@@ -9,6 +9,7 @@ import '../ortak/donem.dart';
 import '../ortak/form.dart';
 import '../ortak/ortak.dart';
 import '../ortak/ust_serit.dart';
+import 'analiz.dart';
 import 'kabuk.dart';
 import 'rapor.dart';
 import 'rapor_ozet.dart';
@@ -93,6 +94,9 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
       altBosluk: 90,
       yenile: () async => setState(() => _tazele++),
       children: [
+        // ═══ ANALİZ PANOSU girişi (grafikli, işletme türüne özel) ═══
+        AnalizGirisKarti(onTap: () => git(context, const AnalizEkrani())),
+        const SizedBox(height: 12),
         // ═══ BAŞLIK SATIRI: dönem · rapor ═══
         Row(children: [
           Expanded(

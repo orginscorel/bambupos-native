@@ -15,6 +15,7 @@ import '../ortak/grafik.dart';
 import '../ortak/ortak.dart';
 import '../core/canli.dart';
 import '../ortak/ust_serit.dart';
+import 'analiz.dart';
 import 'borclar.dart';
 import 'gorevler.dart';
 import 'kabuk.dart';
@@ -326,6 +327,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
         ),
       b(_KpiIzgara(v: v)),
       b(_HedefKarti(v: v, dun: bugun ? _dun : null, donem: _donem)),
+      b(AnalizGirisKarti(kucuk: true, onTap: () => git(context, const AnalizEkrani()))),
       if (akis.isNotEmpty) b(_DurumAkisi(akis)),
       if (bugun) ..._kiyasGrafikleri(v, b),
       if (bugun && _gorevler != null) b(_BugunGorevler(_gorevler!)),
@@ -707,13 +709,13 @@ class _OzetEkraniState extends State<OzetEkrani> {
                 Row(
                   children: [
                     Expanded(
-                      child: _MiniDeger(ad: 'Gelir', deger: gelir, renk: r.arti),
+                      child: MiniDeger(ad: 'Gelir', deger: gelir, renk: r.arti),
                     ),
                     Expanded(
-                      child: _MiniDeger(ad: 'Gider (${gg.i('gider_adet')})', deger: gider, renk: r.eksi),
+                      child: MiniDeger(ad: 'Gider (${gg.i('gider_adet')})', deger: gider, renk: r.eksi),
                     ),
                     Expanded(
-                      child: _MiniDeger(ad: 'Kalan', deger: kalan, renk: kalan < 0 ? r.eksi : r.metin),
+                      child: MiniDeger(ad: 'Kalan', deger: kalan, renk: kalan < 0 ? r.eksi : r.metin),
                     ),
                   ],
                 ),
@@ -773,15 +775,15 @@ class _OzetEkraniState extends State<OzetEkrani> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: _MiniDeger(ad: 'Net satış', deger: kz.i('net_satis_minor'))),
-                    Expanded(child: _MiniDeger(ad: 'Maliyet', deger: kz.i('smm_minor'), renk: r.eksi)),
+                    Expanded(child: MiniDeger(ad: 'Net satış', deger: kz.i('net_satis_minor'))),
+                    Expanded(child: MiniDeger(ad: 'Maliyet', deger: kz.i('smm_minor'), renk: r.eksi)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: _MiniDeger(ad: 'Fire', deger: kz.i('fire_minor'), renk: r.eksi)),
-                    Expanded(child: _MiniDeger(ad: 'Giderler', deger: kz.i('gider_minor'), renk: r.eksi)),
+                    Expanded(child: MiniDeger(ad: 'Fire', deger: kz.i('fire_minor'), renk: r.eksi)),
+                    Expanded(child: MiniDeger(ad: 'Giderler', deger: kz.i('gider_minor'), renk: r.eksi)),
                   ],
                 ),
                 if (kz.i('maliyetsiz_urun') > 0) ...[
@@ -816,14 +818,14 @@ class _OzetEkraniState extends State<OzetEkrani> {
                 Row(
                   children: [
                     Expanded(
-                      child: _MiniDeger(
+                      child: MiniDeger(
                         ad: 'Dönemde borca yazılan',
                         deger: debts.i('total_minor'),
                         alt: '${debts.i('count')} kayıt · ${debts.i('kisi')} kişi',
                       ),
                     ),
                     Expanded(
-                      child: _MiniDeger(ad: 'Toplam açık borç', deger: rec.i('total_minor'), alt: '${rec.i('count')} kişi'),
+                      child: MiniDeger(ad: 'Toplam açık borç', deger: rec.i('total_minor'), alt: '${rec.i('count')} kişi'),
                     ),
                   ],
                 ),
@@ -1070,8 +1072,9 @@ class _OzetEkraniState extends State<OzetEkrani> {
   }
 }
 
-class _MiniDeger extends StatelessWidget {
-  const _MiniDeger({required this.ad, required this.deger, this.renk, this.alt});
+/// Kart içi küçük para değeri (ad + sayaçlı tutar + alt yazı).
+class MiniDeger extends StatelessWidget {
+  const MiniDeger({super.key, required this.ad, required this.deger, this.renk, this.alt});
   final String ad;
   final int deger;
   final Color? renk;
@@ -1197,8 +1200,8 @@ class _KpiIzgara extends StatelessWidget {
     final ind = v.m('discounts');
     final acik = v.m('open');
     final verilen = ind.i('discount_minor') + ind.i('iskonto_minor') + ind.i('comp_minor');
-    final kartlar = <_Kpi>[
-      _Kpi(
+    final kartlar = <Kpi>[
+      Kpi(
         'Adisyon',
         s.i('orders'),
         Bicim.sayi,
@@ -1206,15 +1209,15 @@ class _KpiIzgara extends StatelessWidget {
         degisim: d.d('orders'),
         alt: ops.d('table_turnover') != null ? 'Masa devri ${Bicim.ondalik(ops.d('table_turnover'))}' : null,
       ),
-      _Kpi('Ortalama adisyon', s.i('avg_basket_minor'), (n) => Bicim.para(n, tam: true), Icons.functions_rounded, degisim: d.d('avg_basket')),
-      _Kpi(
+      Kpi('Ortalama adisyon', s.i('avg_basket_minor'), (n) => Bicim.para(n, tam: true), Icons.functions_rounded, degisim: d.d('avg_basket')),
+      Kpi(
         'Kuver',
         ops.i('covers'),
         Bicim.sayi,
         Icons.people_alt_rounded,
         alt: ops['revenue_per_guest_minor'] is num ? 'Kişi başı ${Bicim.para(ops.i('revenue_per_guest_minor'), tam: true)}' : null,
       ),
-      _Kpi(
+      Kpi(
         'İptal',
         s.i('cancelled_orders'),
         Bicim.sayi,
@@ -1222,45 +1225,60 @@ class _KpiIzgara extends StatelessWidget {
         alt: ops.d('cancellation_rate') != null ? 'Oran ${Bicim.yuzde(ops.d('cancellation_rate'))}' : null,
         kotu: s.i('cancelled_orders') > 0,
       ),
-      _Kpi(
+      Kpi(
         'İndirim + ikram',
         verilen,
         (n) => Bicim.para(n, tam: true),
         Icons.local_offer_rounded,
         alt: '${ind.i('discount_orders') + ind.i('iskonto_orders')} indirim · ${ind.i('comp_orders')} ikram',
       ),
-      _Kpi(
+      Kpi(
         'Açık masa',
         acik.i('open_tables'),
         Bicim.sayi,
         Icons.table_restaurant_rounded,
         alt: '${acik.i('open_orders')} adisyon · ${Bicim.para(acik.i('open_amount_minor'), tam: true)}',
       ),
-      if (ops.d('avg_service_min') != null) _Kpi('Ort. servis süresi', ops.i('avg_service_min'), (n) => Bicim.dakika(n), Icons.timer_rounded),
+      if (ops.d('avg_service_min') != null) Kpi('Ort. servis süresi', ops.i('avg_service_min'), (n) => Bicim.dakika(n), Icons.timer_rounded),
       if (ops.d('qr_share') != null && ops.i('qr_orders') > 0)
-        _Kpi('QR sipariş', ops.i('qr_orders'), Bicim.sayi, Icons.qr_code_rounded, alt: 'Pay ${Bicim.yuzde(ops.d('qr_share'))}'),
+        Kpi('QR sipariş', ops.i('qr_orders'), Bicim.sayi, Icons.qr_code_rounded, alt: 'Pay ${Bicim.yuzde(ops.d('qr_share'))}'),
     ];
+    return KpiDuzeni(kartlar);
+  }
+}
+
+/// KPI kutularının duyarlı ızgarası: telefonda 2, orta genişlikte 3, geniş ekranda 4 sütun.
+class KpiDuzeni extends StatelessWidget {
+  const KpiDuzeni(this.kartlar, {super.key, this.enCokSutun = 4});
+  final List<Kpi> kartlar;
+  final int enCokSutun;
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (_, k) {
-        final sutun = k.maxWidth >= 640
-            ? 4
-            : k.maxWidth >= 440
-            ? 3
-            : 2;
+        final sutun = math.min(
+          enCokSutun,
+          k.maxWidth >= 640
+              ? 4
+              : k.maxWidth >= 440
+              ? 3
+              : 2,
+        );
         const ara = 10.0;
         final w = (k.maxWidth - ara * (sutun - 1)) / sutun;
         return Wrap(
           spacing: ara,
           runSpacing: ara,
-          children: [for (final x in kartlar) SizedBox(width: w, child: _KpiKart(x))],
+          children: [for (final x in kartlar) SizedBox(width: w, child: KpiKart(x))],
         );
       },
     );
   }
 }
 
-class _Kpi {
-  const _Kpi(this.ad, this.deger, this.yaz, this.ikon, {this.degisim, this.alt, this.kotu = false});
+/// KPI kutusu verisi (Özet ve Analiz panosu ortak).
+class Kpi {
+  const Kpi(this.ad, this.deger, this.yaz, this.ikon, {this.degisim, this.alt, this.kotu = false});
   final String ad;
   final num deger;
   final String Function(num) yaz;
@@ -1270,9 +1288,10 @@ class _Kpi {
   final bool kotu;
 }
 
-class _KpiKart extends StatelessWidget {
-  const _KpiKart(this.k);
-  final _Kpi k;
+/// KPI kutusu: simge + ad, sayaçlı büyük değer + değişim rozeti, alt yazı.
+class KpiKart extends StatelessWidget {
+  const KpiKart(this.k, {super.key});
+  final Kpi k;
   @override
   Widget build(BuildContext context) {
     final r = context.pa;

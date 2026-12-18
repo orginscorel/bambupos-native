@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/hareket.dart';
+import '../core/bicim.dart';
 import '../core/tema.dart';
 
 /// Grafik noktası: kısa etiket (eksen), uzun etiket (seçilince), değer.
@@ -389,22 +390,27 @@ class Dilim {
 
 /// Halka grafik + yanında açıklama listesi. Ortada toplam yazar.
 class HalkaGrafik extends StatelessWidget {
-  const HalkaGrafik({super.key, required this.dilimler, required this.yaz, this.ortaBaslik = 'Toplam'});
+  const HalkaGrafik({super.key, required this.dilimler, required this.yaz, this.ortaBaslik = 'Toplam', this.renkler});
   final List<Dilim> dilimler;
   final String Function(double) yaz;
   final String ortaBaslik;
+
+  /// Dilim renkleri (sırayla); yoksa Marka.dizi.
+  final List<Color>? renkler;
 
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
     final d = dilimler.where((e) => e.deger > 0).toList();
     final toplam = d.fold<double>(0, (a, b) => a + b.deger);
+    final rk = renkler;
+    final renk = [for (var i = 0; i < dilimler.length; i++) if (dilimler[i].deger > 0) (rk != null && i < rk.length ? rk[i] : Marka.dizi[i % Marka.dizi.length])];
     final halka = SizedBox.square(
       dimension: 132,
       child: _Giris(
         anahtar: Object.hashAll(d.map((e) => e.deger)),
         builder: (t) => CustomPaint(
-          painter: _HalkaCizer(d.map((e) => e.deger).toList(), t, r.ic),
+          painter: _HalkaCizer(d.map((e) => e.deger).toList(), t, r.ic, renk),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -436,7 +442,7 @@ class HalkaGrafik extends StatelessWidget {
                   Container(
                     width: 10,
                     height: 10,
-                    decoration: BoxDecoration(color: Marka.dizi[i % Marka.dizi.length], borderRadius: BorderRadius.circular(2)),
+                    decoration: BoxDecoration(color: renk[i], borderRadius: BorderRadius.circular(2)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -477,10 +483,11 @@ class HalkaGrafik extends StatelessWidget {
 }
 
 class _HalkaCizer extends CustomPainter {
-  _HalkaCizer(this.degerler, this.t, this.zemin);
+  _HalkaCizer(this.degerler, this.t, this.zemin, this.renkler);
   final List<double> degerler;
   final double t;
   final Color zemin;
+  final List<Color> renkler;
   @override
   void paint(Canvas c, Size s) {
     final m = s.center(Offset.zero);
@@ -510,7 +517,7 @@ class _HalkaCizer extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 16
-            ..color = Marka.dizi[i % Marka.dizi.length],
+            ..color = renkler[i],
         );
       }
       bas += yay;
@@ -838,7 +845,8 @@ class _KiyasCizer extends CustomPainter {
         c.drawCircle(o, 4.5, Paint()..color = renk);
       }
     }
-    final adim = math.max(1, (n.length * 40 / s.width).ceil());
+    // Etiket sıklığı en geniş etikete göre: kenara yaslanan ilk/son etiket komşusuyla çakışmaz.
+    final adim = _etiketAdimi(n, s.width, math.max(1, n.length - 1));
     for (var i = 0; i < n.length; i += adim) {
       final tp = TextPainter(
         text: TextSpan(
@@ -1046,4 +1054,386 @@ class _MiniCizer extends CustomPainter {
 
   @override
   bool shouldRepaint(_MiniCizer o) => o.t != t || o.d != d || o.k != k;
+}
+
+/* ───────────────────────── Analiz panosu grafikleri ───────────────────────── */
+
+/// Kategorik grafik renkleri (SABİT sıra, döngü yok). Sıra komşu renkler
+/// renk körlüğünde de ayrışsın diye seçildi (mor ↔ mavi yan yana gelmez);
+/// 8. renk (arduvaz gri) yalnız "Diğer" içindir.
+List<Color> grafikDizisi(PaRenk r) => [
+      r.koyu ? const Color(0xFF7C6CF5) : Marka.mor,
+      const Color(0xFFF59E0B),
+      Marka.gok,
+      const Color(0xFFEC4899),
+      Marka.mavi,
+      const Color(0xFF10B981),
+      Marka.lavanta,
+    ];
+
+const grafikDigerRengi = Color(0xFF64748B);
+
+/// Ad "Diğer" ise gri, değilse sıradaki kategorik renk.
+List<Color> kategoriRenkleri(PaRenk r, List<String> adlar) {
+  final d = grafikDizisi(r);
+  var i = 0;
+  return [for (final a in adlar) a == 'Diğer' ? grafikDigerRengi : d[(i++).clamp(0, d.length - 1)]];
+}
+
+/// Veri yokken eksensiz, sakin boş grafik alanı.
+class BosGrafik extends StatelessWidget {
+  const BosGrafik({super.key, this.yukseklik = 150, this.baslik = 'Bu dönemde veri yok', this.mesaj, this.ikon = Icons.insights_rounded});
+  final double yukseklik;
+  final String baslik;
+  final String? mesaj;
+  final IconData ikon;
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Container(
+      height: yukseklik,
+      width: double.infinity,
+      decoration: BoxDecoration(color: r.ic.withValues(alpha: .55), borderRadius: Marka.yaricap),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(ikon, size: 28, color: r.silik),
+        const SizedBox(height: 6),
+        Text(baslik, textAlign: TextAlign.center, style: TextStyle(color: r.soluk, fontWeight: FontWeight.w600, fontSize: 13)),
+        if (mesaj != null) Text(mesaj!, textAlign: TextAlign.center, style: TextStyle(color: r.silik, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// %100 yığılmış yatay çubuk + altında açıklama (ödeme yöntemi, kanal).
+/// Renk tek tanıtıcı değildir: her dilim açıklamada adıyla yazar.
+class PayCubugu extends StatelessWidget {
+  const PayCubugu({super.key, required this.dilimler, required this.yaz});
+  final List<Dilim> dilimler;
+  final String Function(double) yaz;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    final d = dilimler.where((e) => e.deger > 0).toList();
+    final toplam = d.fold<double>(0, (a, b) => a + b.deger);
+    if (toplam <= 0) return const BosGrafik(yukseklik: 90, ikon: Icons.donut_large_rounded);
+    final renk = kategoriRenkleri(r, [for (final x in d) x.etiket]);
+    String yuzde(double v) => Bicim.yuzde((v * 1000 / toplam).round() / 10);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ExcludeSemantics(
+        child: _Giris(
+          anahtar: Object.hashAll(d.map((e) => e.deger)),
+          builder: (t) => SizedBox(
+            height: 14,
+            child: CustomPaint(painter: _PayCizer([for (final x in d) x.deger / toplam], renk, t, r.kart)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (var i = 0; i < d.length; i++)
+        Semantics(
+          label: '${d[i].etiket}: ${yaz(d[i].deger)}, ${yuzde(d[i].deger)}${d[i].alt != null ? ', ${d[i].alt}' : ''}',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              Container(width: 10, height: 10, decoration: BoxDecoration(color: renk[i], borderRadius: BorderRadius.circular(2))),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: d[i].etiket, style: TextStyle(fontSize: 13, color: r.metin)),
+                    if (d[i].alt != null) TextSpan(text: '  ${d[i].alt}', style: TextStyle(fontSize: 11.5, color: r.silik)),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              SizedBox(width: 48, child: Text(yuzde(d[i].deger), textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: r.silik))),
+              const SizedBox(width: 10),
+              Text(yaz(d[i].deger), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: r.metin)),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+class _PayCizer extends CustomPainter {
+  _PayCizer(this.oranlar, this.renkler, this.t, this.zemin);
+  final List<double> oranlar;
+  final List<Color> renkler;
+  final double t;
+  final Color zemin;
+  @override
+  void paint(Canvas c, Size s) {
+    final w = s.width * t;
+    c.save();
+    c.clipRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w, s.height), const Radius.circular(4)));
+    var x = 0.0;
+    for (var i = 0; i < oranlar.length; i++) {
+      final g = s.width * oranlar[i];
+      c.drawRect(Rect.fromLTWH(x, 0, g, s.height), Paint()..color = renkler[i]);
+      x += g;
+      // Dilimler arasında 2 px yüzey boşluğu
+      if (i < oranlar.length - 1) c.drawRect(Rect.fromLTWH(x - 1, 0, 2, s.height), Paint()..color = zemin);
+    }
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PayCizer o) => o.t != t || o.oranlar != oranlar || o.zemin != zemin;
+}
+
+/// Şelale adımı: [toplam] = sıfırdan yükselen ara toplam; değilse düşüş.
+class SelaleAdim {
+  const SelaleAdim(this.etiket, this.deger, {this.toplam = false});
+  final String etiket;
+  final double deger;
+  final bool toplam;
+}
+
+/// Kâr-zarar şelalesi: Net satış → −Maliyet → Brüt kâr → −Fire → −Gider → Net kâr.
+/// Toplam sütunları birincil renk, düşüşler soluk kırmızı, son sütun
+/// kârda yeşil / zararda kırmızı. Değerler sütunun üstünde METİN renginde.
+class SelaleGrafik extends StatelessWidget {
+  const SelaleGrafik({super.key, required this.adimlar, required this.yaz, this.yukseklik = 190, this.ozet});
+  final List<SelaleAdim> adimlar;
+  final String Function(double) yaz;
+  final double yukseklik;
+  final String? ozet;
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Semantics(
+      label: ozet ?? adimlar.map((a) => '${a.etiket} ${yaz(a.deger)}').join(', '),
+      container: true,
+      excludeSemantics: true,
+      child: _Giris(
+        anahtar: Object.hashAll(adimlar.map((e) => e.deger)),
+        builder: (t) => CustomPaint(
+          size: Size(double.infinity, yukseklik),
+          painter: _SelaleCizer(
+            adimlar,
+            yaz,
+            t,
+            toplamRenk: r.birincil,
+            dusus: r.eksi.withValues(alpha: r.koyu ? .55 : .42),
+            arti: r.koyu ? Marka.zumrutAcik : Marka.zumrut,
+            eksi: r.eksi,
+            metin: r.metin,
+            eksen: r.silik,
+            cizgi: r.kenar,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelaleCizer extends CustomPainter {
+  _SelaleCizer(this.a, this.yaz, this.t,
+      {required this.toplamRenk, required this.dusus, required this.arti, required this.eksi, required this.metin, required this.eksen, required this.cizgi});
+  final List<SelaleAdim> a;
+  final String Function(double) yaz;
+  final double t;
+  final Color toplamRenk, dusus, arti, eksi, metin, eksen, cizgi;
+
+  @override
+  void paint(Canvas c, Size s) {
+    if (a.isEmpty) return;
+    const ust = 20.0, alt = 20.0;
+    // Her adımın [alt, üst] aralığı
+    final araliklar = <(double, double)>[];
+    final sonrasi = <double>[];
+    var seviye = 0.0;
+    for (final x in a) {
+      if (x.toplam) {
+        seviye = x.deger;
+        araliklar.add((math.min(0, x.deger), math.max(0, x.deger)));
+      } else {
+        final yeni = seviye - x.deger;
+        araliklar.add((math.min(seviye, yeni), math.max(seviye, yeni)));
+        seviye = yeni;
+      }
+      sonrasi.add(seviye);
+    }
+    final enAz = araliklar.map((e) => e.$1).fold<double>(0, math.min);
+    final enCok = math.max(1.0, araliklar.map((e) => e.$2).fold<double>(0, math.max));
+    final h = s.height - ust - alt;
+    double y(double v) => ust + h * (enCok - v) / (enCok - enAz);
+    final w = s.width / a.length;
+    final cubuk = math.min(40.0, w * .62);
+    // Sıfır çizgisi
+    c.drawLine(Offset(0, y(0)), Offset(s.width, y(0)), Paint()
+      ..color = cizgi
+      ..strokeWidth = 1);
+    for (var i = 0; i < a.length; i++) {
+      final (lo, hi) = araliklar[i];
+      final son = i == a.length - 1;
+      final renk = son ? (a[i].deger >= 0 ? arti : eksi) : (a[i].toplam ? toplamRenk : dusus);
+      final gec = (t * 1.5 - i / a.length * .5).clamp(0.0, 1.0);
+      final cx = w * i + w / 2;
+      final yHi = y(hi), yLo = y(lo);
+      final boy = math.max(1.5, (yLo - yHi) * Curves.easeOutCubic.transform(gec));
+      final rect = a[i].toplam && a[i].deger >= 0
+          ? Rect.fromLTWH(cx - cubuk / 2, yLo - boy, cubuk, boy)
+          : Rect.fromLTWH(cx - cubuk / 2, yHi, cubuk, boy);
+      c.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(4)), Paint()..color = renk);
+      // Adımlar arası ince bağlantı
+      if (i < a.length - 1) {
+        final yy = y(sonrasi[i]);
+        final k = Paint()
+          ..color = eksen.withValues(alpha: .45)
+          ..strokeWidth = 1;
+        for (var q = cx + cubuk / 2; q < cx + w - cubuk / 2; q += 5) {
+          c.drawLine(Offset(q, yy), Offset(math.min(q + 2.5, cx + w - cubuk / 2), yy), k);
+        }
+      }
+      if (gec >= .99) {
+        final yazi = a[i].toplam || son ? yaz(a[i].deger) : '−${yaz(a[i].deger)}';
+        final tp = TextPainter(
+          text: TextSpan(text: yazi, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: metin, fontFamily: 'Poppins')),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: w + 6);
+        final ty = (a[i].toplam && a[i].deger < 0) ? rect.bottom + 2 : rect.top - tp.height - 2;
+        tp.paint(c, Offset((cx - tp.width / 2).clamp(0.0, s.width - tp.width), ty.clamp(0.0, s.height - alt - tp.height)));
+      }
+      final et = TextPainter(
+        text: TextSpan(text: a[i].etiket, style: TextStyle(fontSize: 10, color: eksen, fontFamily: 'Poppins')),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: w - 2);
+      et.paint(c, Offset(cx - et.width / 2, s.height - alt + 5));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SelaleCizer o) => o.t != t || o.a != a || o.metin != metin;
+}
+
+/// Sıfırdan yukarı (kâr, yeşil) / aşağı (zarar, kırmızı) sütunlar — günlük net.
+/// Dokununca/kaydırınca üstte tarih + değer yazar.
+class ArtiEksiGrafik extends StatefulWidget {
+  const ArtiEksiGrafik({super.key, required this.noktalar, required this.yaz, this.yukseklik = 150, this.ozet});
+  final List<Nokta> noktalar;
+  final String Function(double) yaz;
+  final double yukseklik;
+  final String? ozet;
+  @override
+  State<ArtiEksiGrafik> createState() => _ArtiEksiGrafikState();
+}
+
+class _ArtiEksiGrafikState extends State<ArtiEksiGrafik> {
+  int? _secili;
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    final n = widget.noktalar;
+    if (n.isEmpty) return SizedBox(height: widget.yukseklik);
+    final sec = _secili;
+    final sn = sec != null && sec < n.length ? n[sec] : null;
+    return Semantics(
+      label: widget.ozet,
+      container: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: 22,
+          child: Text.rich(
+            sn == null
+                ? TextSpan(text: 'Bir güne dokunun', style: TextStyle(color: r.silik, fontSize: 12))
+                : TextSpan(children: [
+                    TextSpan(text: '${sn.uzun}  ', style: TextStyle(color: r.silik, fontSize: 12.5)),
+                    TextSpan(text: widget.yaz(sn.deger), style: TextStyle(color: r.metin, fontWeight: FontWeight.w700, fontSize: 13)),
+                    TextSpan(text: sn.deger >= 0 ? '  kâr' : '  zarar', style: TextStyle(color: sn.deger >= 0 ? r.arti : r.eksi, fontWeight: FontWeight.w600, fontSize: 12)),
+                  ]),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        _Giris(
+          anahtar: Object.hashAll(n.map((e) => e.deger)),
+          builder: (t) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _dokun(d.localPosition.dx, context),
+            onHorizontalDragUpdate: (d) => _dokun(d.localPosition.dx, context),
+            child: CustomPaint(
+              size: Size(double.infinity, widget.yukseklik),
+              painter: _ArtiEksiCizer(n, t, sec, r.koyu ? Marka.zumrutAcik : Marka.zumrut, r.eksi, r.kenar, r.silik),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  void _dokun(double x, BuildContext context) {
+    final w = context.size?.width ?? 1;
+    final i = (x / w * widget.noktalar.length).floor().clamp(0, widget.noktalar.length - 1);
+    if (i != _secili) setState(() => _secili = i);
+  }
+}
+
+class _ArtiEksiCizer extends CustomPainter {
+  _ArtiEksiCizer(this.n, this.t, this.secili, this.arti, this.eksi, this.cizgi, this.eksen);
+  final List<Nokta> n;
+  final double t;
+  final int? secili;
+  final Color arti, eksi, cizgi, eksen;
+  @override
+  void paint(Canvas c, Size s) {
+    const alt = 18.0;
+    final h = s.height - alt;
+    final enCok = n.map((e) => e.deger).fold<double>(0, math.max);
+    final enAz = n.map((e) => e.deger).fold<double>(0, math.min);
+    final aralik = math.max(1.0, enCok - enAz);
+    double y(double v) => 4 + (h - 8) * (enCok - v) / aralik;
+    final sifir = y(0);
+    final w = s.width / n.length;
+    final bosluk = math.min(4.0, w * .3);
+    c.drawLine(Offset(0, sifir), Offset(s.width, sifir), Paint()
+      ..color = cizgi
+      ..strokeWidth = 1);
+    for (var i = 0; i < n.length; i++) {
+      final v = n[i].deger * t;
+      if (v == 0) continue;
+      final yy = y(v);
+      final rect = Rect.fromLTRB(i * w + bosluk / 2, math.min(yy, sifir), (i + 1) * w - bosluk / 2, math.max(yy, sifir));
+      final aktif = secili == null || secili == i;
+      final renk = (v >= 0 ? arti : eksi).withValues(alpha: aktif ? 1 : .35);
+      const rr = Radius.circular(3);
+      c.drawRRect(
+        v >= 0 ? RRect.fromRectAndCorners(rect, topLeft: rr, topRight: rr) : RRect.fromRectAndCorners(rect, bottomLeft: rr, bottomRight: rr),
+        Paint()..color = renk,
+      );
+    }
+    final adim = _etiketAdimi(n, s.width, n.length);
+    for (var i = 0; i < n.length; i += adim) {
+      final tp = TextPainter(
+        text: TextSpan(text: n[i].etiket, style: TextStyle(fontSize: 10, color: eksen, fontFamily: 'Poppins')),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(c, Offset((i * w + w / 2 - tp.width / 2).clamp(0.0, s.width - tp.width), h + 4));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArtiEksiCizer o) => o.t != t || o.secili != secili || o.n != n || o.arti != arti;
+}
+
+/// Eksen etiketi adımı: en geniş etiketin 1,5 katı + 6 px aralık.
+int _etiketAdimi(List<Nokta> n, double genislik, int aralikSayisi) {
+  var enGenis = 0.0;
+  for (final x in n) {
+    final tp = TextPainter(
+      text: TextSpan(text: x.etiket, style: const TextStyle(fontSize: 10, fontFamily: 'Poppins')),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    enGenis = math.max(enGenis, tp.width);
+  }
+  if (genislik <= 0) return 1;
+  return math.max(1, ((enGenis * 1.5 + 6) * aralikSayisi / genislik).ceil());
 }

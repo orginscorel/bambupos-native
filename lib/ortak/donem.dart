@@ -95,34 +95,7 @@ class DonemSecici extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = context.pa;
-    Widget cip(String yazi, bool aktif, VoidCallback onTap, {IconData? ikon}) => Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: Semantics(
-            selected: aktif,
-            child: Basilir(
-              onTap: onTap,
-              etiket: yazi,
-              child: AnimatedContainer(
-                duration: Hareket.orta,
-                curve: Hareket.giris,
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: aktif ? Marka.grad : null,
-                  color: aktif ? null : r.kart,
-                  borderRadius: Marka.yaricap,
-                  border: Border.all(color: aktif ? Colors.transparent : r.kenar),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (ikon != null) ...[Icon(ikon, size: 17, color: aktif ? Colors.white : r.soluk), const SizedBox(width: 6)],
-                  Text(yazi, style: TextStyle(color: aktif ? Colors.white : r.metin, fontWeight: FontWeight.w600, fontSize: 13.5)),
-                ]),
-              ),
-            ),
-          ),
-        );
+    Widget cip(String yazi, bool aktif, VoidCallback onTap, {IconData? ikon}) => DonemCipi(yazi: yazi, aktif: aktif, onTap: onTap, ikon: ikon);
     return SizedBox(
       height: 46,
       child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -130,6 +103,47 @@ class DonemSecici extends StatelessWidget {
           cip(Donem.hazir(t).ad, secili.tur == t, () => degisti(Donem.hazir(t))),
         cip(secili.tur == DonemTur.ozel ? secili.ad : 'Tarih seç', secili.tur == DonemTur.ozel, () => _ozel(context), ikon: Icons.date_range_rounded),
       ]),
+    );
+  }
+}
+
+/// Dönem şeridi çipi (seçiliyken marka geçişli). Analiz panosu da kullanır.
+class DonemCipi extends StatelessWidget {
+  const DonemCipi({super.key, required this.yazi, required this.aktif, required this.onTap, this.ikon});
+  final String yazi;
+  final bool aktif;
+  final VoidCallback onTap;
+  final IconData? ikon;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        selected: aktif,
+        child: Basilir(
+          onTap: onTap,
+          etiket: yazi,
+          child: AnimatedContainer(
+            duration: Hareket.orta,
+            curve: Hareket.giris,
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: aktif ? Marka.grad : null,
+              color: aktif ? null : r.kart,
+              borderRadius: Marka.yaricap,
+              border: Border.all(color: aktif ? Colors.transparent : r.kenar),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (ikon != null) ...[Icon(ikon, size: 17, color: aktif ? Colors.white : r.soluk), const SizedBox(width: 6)],
+              Text(yazi, style: TextStyle(color: aktif ? Colors.white : r.metin, fontWeight: FontWeight.w600, fontSize: 13.5)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
