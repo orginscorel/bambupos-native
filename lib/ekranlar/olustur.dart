@@ -5,12 +5,19 @@ import '../core/tema.dart';
 import '../ortak/form.dart';
 import '../app/hareket.dart';
 import '../ortak/ortak.dart';
+import 'analiz.dart';
 import 'gorevler.dart';
 import 'mesai.dart';
+import 'tedarik/fatura_ekle.dart' show faturaEkleBaslat;
+import 'tedarik/tedarik_merkez.dart' show TedarikMerkezi;
+import 'tedarik/tedarik_ortak.dart' show TedarikDurum;
 import 'vardiya.dart';
 
 /// Ortadaki "+" düğmesinin hızlı eylem sayfası.
-Future<void> olusturAc(BuildContext context) => altSayfaAc<void>(context, (_) => const OlusturSayfasi());
+Future<void> olusturAc(BuildContext context) {
+  TedarikDurum.yukle(); // eklenti/yetki durumu tazelensin (önbellekten anında çizilir)
+  return altSayfaAc<void>(context, (_) => const OlusturSayfasi());
+}
 
 class OlusturSayfasi extends StatelessWidget {
   const OlusturSayfasi({super.key});
@@ -18,7 +25,7 @@ class OlusturSayfasi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([Canli.gorevYetki, Canli.vardiyaYetki, Canli.bekleyenIzin, Canli.bekleyenTakas]),
+      animation: Listenable.merge([Canli.gorevYetki, Canli.vardiyaYetki, Canli.bekleyenIzin, Canli.bekleyenTakas, TedarikDurum.durum]),
       builder: (context, _) {
         final gorevKilit = Canli.gorevYetki.value == Yetki.yok;
         final vardiyaKilit = Canli.vardiyaYetki.value == Yetki.yok || Canli.vardiyaYetki.value == Yetki.kapali;
@@ -30,6 +37,16 @@ class OlusturSayfasi extends StatelessWidget {
         }
 
         final eylemler = <_Eylem>[
+          // Stok & Tedarik (eklenti açık ve yetki varsa) + Analiz panosu.
+          if (TedarikDurum.yaz)
+            _Eylem(Icons.document_scanner_rounded, 'Fatura ekle', 'Fotoğraf, PDF ya da elle', Marka.mor, false, () {
+              final ctx = nav.context;
+              nav.pop();
+              faturaEkleBaslat(ctx);
+            }),
+          if (TedarikDurum.gorunur)
+            _Eylem(Icons.inventory_2_rounded, 'Stok & Tedarik', 'Faturalar, tedarikçi borcu, stok', Marka.mavi, false, () => ac(const TedarikMerkezi())),
+          _Eylem(Icons.insights_rounded, 'Analiz panosu', 'Grafikli satış, gider, kâr-zarar', Marka.gok, false, () => ac(const AnalizEkrani())),
           _Eylem(Icons.add_task_rounded, 'Görev oluştur', 'Kişi, öncelik, son tarih', Marka.mor, gorevKilit, () => ac(const GorevFormu())),
           _Eylem(Icons.more_time_rounded, 'Vardiya planla', 'Şablonla hızlı ekle', Marka.mavi, vardiyaKilit, () {
             final ctx = nav.context;
@@ -47,7 +64,7 @@ class OlusturSayfasi extends StatelessWidget {
         ];
         return AltSayfa(
           baslik: 'Oluştur',
-          alt: 'Ekibe iş ver, vardiya planla, mesaiyi düzelt',
+          alt: 'Fatura ekle, ekibe iş ver, vardiya planla',
           ikon: Icons.add_rounded,
           children: [
             const SizedBox(height: 8),
