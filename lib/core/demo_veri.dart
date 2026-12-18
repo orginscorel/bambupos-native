@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'bicim.dart';
+import 'demo_tedarik.dart';
 import 'raporlar.dart';
 
 /// DEMO kipi: `--dart-define=DEMO=1`. Eşleme/oturum atlanır, bütün uçlar
@@ -44,6 +45,7 @@ class DemoSunucu implements HttpClientAdapter {
   late List<Map<String, dynamic>> _takaslar;
   late List<Map<String, dynamic>> _bildirimler;
   late List<Map<String, dynamic>> _kayitlar;
+  late final _tedarik = DemoTedarik(() => _an);
 
   Map<String, dynamic> _kisi(int id) {
     final p = personel.firstWhere((e) => e.$1 == id, orElse: () => personel.first);
@@ -102,8 +104,10 @@ class DemoSunucu implements HttpClientAdapter {
       {'id': 1, 'shift': {...sw}, 'requested_by': _kisi(6), 'target_user': _kisi(2), 'reason': 'Sınavım var, Mert devralabilir', 'status': 'pending', 'created_at': _utc(at(0, 8, 5))},
     ];
     _bildirimler = [
+      {'id': 32, 'type': 'purchase_invoice', 'title': 'Yeni alış faturası: Ege Süt Ürünleri', 'body': '₺2.962,38 · vade 15 gün', 'read': false, 'created_at': _utc(at(0, 9, 40)), 'data': {'url': '/tedarik/fatura/501', 'purchase_order_id': 501}},
       {'id': 31, 'title': 'Yeni izin talebi', 'body': 'Elif Demir · Yıllık izin · 3 gün', 'read': false, 'created_at': _utc(at(0, 9, 12))},
       {'id': 30, 'title': 'Stok kritik', 'body': 'Yulaf sütü 2 litrenin altına düştü', 'read': false, 'created_at': _utc(at(0, 8, 47))},
+      {'id': 28, 'type': 'supplier_due', 'title': 'Vadesi geçen tedarikçi ödemeleri', 'body': '2 fatura gecikti · ₺3.120', 'read': true, 'created_at': _utc(at(-1, 9, 15)), 'data': {'url': '/tedarik/faturalar?durum=gecikti'}},
       {'id': 29, 'title': 'Gün sonu alındı', 'body': 'Dün ₺21.480 ciro, 168 adisyon', 'read': true, 'created_at': _utc(at(-1, 23, 58))},
     ];
     _kayitlar = [];
@@ -550,6 +554,13 @@ class DemoSunucu implements HttpClientAdapter {
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     if (gecikme > Duration.zero) await Future<void>.delayed(gecikme);
+    // Tedarik belgeleri: görsel (PNG) / PDF baytları.
+    if (o.path.startsWith('/api/v1/tedarik/belge/')) {
+      final pdf = o.path.endsWith('/72');
+      return ResponseBody.fromBytes(pdf ? demoFaturaPdf() : demoFaturaGorseli(), 200, headers: {
+        Headers.contentTypeHeader: [pdf ? 'application/pdf' : 'image/png'],
+      });
+    }
     final (kod, govde) = _yanit(o.method, o.path, o.queryParameters, o.data is Map ? Map<String, dynamic>.from(o.data as Map) : <String, dynamic>{});
     return ResponseBody.fromString(govde == null ? '' : jsonEncode(govde), kod, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -705,6 +716,7 @@ class DemoSunucu implements HttpClientAdapter {
     final ig = _bugun;
 
     if (p.contains('surum.json')) return (404, {'message': 'Demo'});
+    if (p.startsWith('/api/v1/tedarik/')) return _tedarik.yanit(m, p, q, b);
 
     // PATRON ASİSTANI — demo (mağaza incelemesi): örnek analiz ve yanıtlar.
     if (p == '/api/v1/boss/asistan/brifing') return (200, _asistanBrifing());

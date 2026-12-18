@@ -5,6 +5,7 @@ import '../core/bicim.dart';
 import '../core/bildirim.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
+import 'tedarik/tedarik_ortak.dart' show tedarikBaglantisiAc;
 
 /// BİLDİRİMLER: GET /api/v1/notifications; okundu: POST …/{id}/read, read-all.
 class BildirimlerEkrani extends StatefulWidget {
@@ -15,6 +16,12 @@ class BildirimlerEkrani extends StatefulWidget {
 
 class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
   bool _yukleniyor = true;
+
+  /// Bildirimin açtığı ekran (data.url, ör. /tedarik/fatura/12). Tanınmayan → null.
+  static String? _baglanti(Map<String, dynamic> n) {
+    final u = n.m('data').s('url').ifBos(n.s('url'));
+    return u.contains('/tedarik/') ? u : null;
+  }
 
   @override
   void initState() {
@@ -55,7 +62,13 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
                       padding: const EdgeInsets.all(12),
                       renk: liste[i].b('read') ? null : r.birincilYumusak,
                       etiket: '${liste[i].b('read') ? '' : 'Okunmamış. '}${liste[i].s('title')}. ${liste[i].s('body')}',
-                      onTap: liste[i].b('read') ? null : () => BildirimMerkezi.okundu(liste[i].i('id')),
+                      onTap: liste[i].b('read') && _baglanti(liste[i]) == null
+                          ? null
+                          : () {
+                              final n = liste[i];
+                              if (!n.b('read')) BildirimMerkezi.okundu(n.i('id'));
+                              tedarikBaglantisiAc(context, _baglanti(n));
+                            },
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Icon(liste[i].b('read') ? Icons.notifications_none_rounded : Icons.notifications_active_rounded, color: r.birincil, size: 22),
                         const SizedBox(width: 10),
@@ -70,6 +83,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
                               ),
                           ]),
                         ),
+                        if (_baglanti(liste[i]) != null) Icon(Icons.chevron_right_rounded, color: r.silik),
                       ]),
                     ),
                   ),
@@ -79,4 +93,8 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
       ),
     );
   }
+}
+
+extension on String {
+  String ifBos(String yedek) => isEmpty ? yedek : this;
 }

@@ -414,3 +414,26 @@ class _CanliNokta extends StatelessWidget {
         ),
       );
 }
+
+/* ───────── Kapak parçaları (ekleme: Stok & Tedarik kapakları aynı dili kullanır) ───────── */
+
+/// Lacivert kapakların sağ üst köşesindeki silik marka ızgarası (Özet kapağıyla aynı).
+class KapakIzgarasi extends StatelessWidget {
+  const KapakIzgarasi({super.key, this.boyut = 180});
+  final double boyut;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(size: Size.square(boyut), painter: _IzgaraDekor()));
+}
+
+/// Lacivert kapak üstündeki yarı saydam küçük gösterge kutusu (Özet "Açık masa / Mesaide" kutularıyla aynı).
+class KapakKutusu extends StatelessWidget {
+  const KapakKutusu({super.key, required this.ikon, required this.ad, required this.deger, required this.yaz, this.altYazi, this.onTap});
+  final IconData ikon;
+  final String ad;
+  final num deger;
+  final String Function(num) yaz;
+  final String? altYazi;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => _CanliKutu(ikon: ikon, ad: ad, deger: deger, yaz: yaz, altYazi: altYazi, onTap: onTap);
+}

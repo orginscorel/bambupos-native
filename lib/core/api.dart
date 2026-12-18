@@ -221,9 +221,9 @@ class Api {
 
   /// Oturumla korunan dosyayı (görev fotoğrafı …) bayt olarak indirir.
   /// 2xx değilse ApiHata.
-  Future<Uint8List> indir(String yol) async {
+  Future<Uint8List> indir(String yol, {String kabul = 'image/*'}) async {
     try {
-      final r = await _dio.get<List<int>>(yol, options: Options(responseType: ResponseType.bytes, headers: {'Accept': 'image/*'}));
+      final r = await _dio.get<List<int>>(yol, options: Options(responseType: ResponseType.bytes, headers: {'Accept': kabul}));
       final kod = r.statusCode ?? 0;
       if (kod < 200 || kod >= 300 || r.data == null) {
         if (kod == 401) oturumDustu?.call(ApiHata(kod, mesajCoz(kod, null)));
@@ -233,6 +233,54 @@ class Api {
     } on DioException {
       throw ApiHata(null, 'Fotoğraf indirilemedi. Bağlantınızı kontrol edin.');
     }
+  }
+
+  /// ÇOK PARÇALI YÜKLEME (fatura belgesi …): [dosyaYolu] ya da [bayt] tek
+  /// dosya olarak [alan] adıyla gönderilir. XSRF / 419-yeniden dene / hata
+  /// eşlemesi `_istek` ile aynıdır. [ilerleme]: 0..1 gönderim oranı.
+  Future<dynamic> yukle(
+    String yol, {
+    String? dosyaYolu,
+    Uint8List? bayt,
+    String alan = 'belge',
+    String? dosyaAdi,
+    Map<String, String> ekAlanlar = const {},
+    void Function(double oran)? ilerleme,
+    Duration zamanAsimi = const Duration(seconds: 90),
+  }) async {
+    assert(dosyaYolu != null || bayt != null);
+    final ad = dosyaAdi ?? (dosyaYolu?.split(RegExp(r'[\\/]')).last ?? 'belge');
+    // FormData bir kez gönderilince yeniden kullanılamaz → her denemede yeniden kurulur.
+    Future<FormData> form() async => FormData.fromMap({
+          ...ekAlanlar,
+          alan: bayt != null ? MultipartFile.fromBytes(bayt, filename: ad) : await MultipartFile.fromFile(dosyaYolu!, filename: ad),
+        });
+    Future<Response<dynamic>> gonder() async {
+      try {
+        final r = await _dio.post<dynamic>(
+          yol,
+          data: await form(),
+          options: Options(sendTimeout: zamanAsimi, receiveTimeout: zamanAsimi),
+          onSendProgress: ilerleme == null ? null : (g, t) => ilerleme(t <= 0 ? 0 : (g / t).clamp(0.0, 1.0)),
+        );
+        sunucuBagli.value = true;
+        return r;
+      } on DioException catch (e) {
+        sunucuBagli.value = false;
+        final zaman = e.type == DioExceptionType.sendTimeout || e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.connectionTimeout;
+        throw ApiHata(null, zaman ? 'Yükleme zaman aşımına uğradı. Bağlantınızı kontrol edin.' : 'Sunucuya ulaşılamıyor. İnternet bağlantısını kontrol edin.');
+      } on FileSystemException {
+        throw ApiHata(0, 'Dosya okunamadı. Başka bir dosya seçin.');
+      }
+    }
+
+    var r = await gonder();
+    if (r.statusCode == 419) {
+      await _xsrfTazele();
+      r = await gonder();
+    }
+    _denetle(r);
+    return r.data;
   }
 
   Future<dynamic> _istek(String yontem, String yol, {Map<String, dynamic>? sorgu, Object? govde, Duration? zamanAsimi}) async {
