@@ -17,6 +17,8 @@ import 'ekip.dart';
 import 'gorevler.dart';
 import 'mesai.dart';
 import 'vardiya.dart';
+import 'tedarik/tedarik_ortak.dart' show TedarikDurum;
+import 'tedarik/tedarik_merkez.dart' show TedarikGirisKarti;
 import 'kabuk.dart';
 import 'isletme_sec.dart';
 import '../core/hesaplar.dart';
@@ -37,6 +39,7 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
   @override
   void initState() {
     super.initState();
+    TedarikDurum.yukle();
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _surum = '${p.version} (${p.buildNumber})');
     }).catchError((_) {});
@@ -116,6 +119,8 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
           ]),
         ),
         if (!demoKipi) const SizedBox(height: 16),
+        // STOK & TEDARİK: eklenti kapalı / görme yetkisi yoksa çizilmez.
+        const Belirme(sira: 0, child: TedarikGirisKarti()),
         Belirme(
           sira: 0,
           child: SatirGrubu([

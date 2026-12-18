@@ -16,6 +16,13 @@ import 'package:bambumpos_patron/ekranlar/kabuk.dart';
 import 'package:bambumpos_patron/ekranlar/mesai.dart';
 import 'package:bambumpos_patron/ekranlar/raporlar.dart';
 import 'package:bambumpos_patron/ekranlar/vardiya.dart';
+import 'package:bambumpos_patron/core/demo_tedarik.dart';
+import 'package:bambumpos_patron/ekranlar/daha_fazla.dart';
+import 'package:bambumpos_patron/ekranlar/tedarik/fatura_ekle.dart';
+import 'package:bambumpos_patron/ekranlar/tedarik/faturalar.dart';
+import 'package:bambumpos_patron/ekranlar/tedarik/stok.dart';
+import 'package:bambumpos_patron/ekranlar/tedarik/tedarik_merkez.dart';
+import 'package:bambumpos_patron/ekranlar/tedarik/tedarikciler.dart';
 import 'package:bambumpos_patron/main.dart';
 import 'package:dio/dio.dart' show HttpClientAdapter;
 import 'package:flutter/material.dart';
@@ -158,6 +165,62 @@ void main() {
         }
         await t.pumpWidget(const SizedBox());
       }
+      temaKipi.value = ThemeMode.system;
+    }
+  });
+
+  // STOK & TEDARİK: GORUNTU_DIZINI=… flutter test test/ekran_goruntusu_test.dart --plain-name "tedarik görüntüleri"
+  testWidgets('tedarik görüntüleri', (t) async {
+    if (_dizin == null) return;
+    addTearDown(t.view.reset);
+    final k = GlobalKey();
+    const telefon = Size(390, 844);
+    for (final tm in [Brightness.light, Brightness.dark]) {
+      final ad = tm.name;
+      final ekranlar = <(String, Widget, Size)>[
+        ('tedarik-merkez', const TedarikMerkezi(), telefon),
+        ('tedarik-merkez-uzun', const TedarikMerkezi(), const Size(390, 2600)),
+        ('tedarik-faturalar', const FaturalarEkrani(), telefon),
+        ('tedarik-fatura-detay', const FaturaDetayEkrani(id: 501), telefon),
+        ('tedarik-fatura-detay-uzun', const FaturaDetayEkrani(id: 501), const Size(390, 1500)),
+        ('tedarik-tedarikciler', const TedarikcilerEkrani(), telefon),
+        ('tedarik-tedarikci-detay', const TedarikciDetayEkrani(id: 2), telefon),
+        ('tedarik-tedarikci-detay-uzun', const TedarikciDetayEkrani(id: 2), const Size(390, 1500)),
+        ('tedarik-stok', const StokEkrani(), telefon),
+        ('tedarik-transferler', const TransferlerEkrani(), telefon),
+        ('tedarik-dahafazla', const DahaFazlaEkrani(), telefon),
+      ];
+      for (final (isim, ekran, boy) in ekranlar) {
+        await sahne(t, DemoSunucu(gecikme: Duration.zero), boy, tema: tm);
+        await t.pumpWidget(RepaintBoundary(key: k, child: PatronUygulamasi(ana: ekran)));
+        await bekle(t, 25);
+        await _cek(t, k, '$isim-$ad');
+        if (isim == 'tedarik-merkez') {
+          await t.tap(find.text('Fatura ekle').first);
+          await bekle(t, 10);
+          await _cek(t, k, 'tedarik-kaynak-$ad');
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+      // Okunuyor → form (demo okuma 5. yoklamada "okundu").
+      await sahne(t, DemoSunucu(gecikme: Duration.zero), telefon, tema: tm);
+      await t.pumpWidget(RepaintBoundary(
+        key: k,
+        child: PatronUygulamasi(
+          ana: FaturaEkleEkrani(
+            dosya: TaramaDosyasi(bayt: demoFaturaGorseli(), ad: 'fatura.png', boyut: 200000),
+            yoklamaAraligi: const Duration(milliseconds: 700),
+          ),
+        ),
+      ));
+      await bekle(t, 22);
+      await _cek(t, k, 'tedarik-okunuyor-$ad');
+      await bekle(t, 40);
+      await _cek(t, k, 'tedarik-form-$ad');
+      t.view.physicalSize = const Size(390, 2300);
+      await bekle(t, 5);
+      await _cek(t, k, 'tedarik-form-uzun-$ad');
+      await t.pumpWidget(const SizedBox());
       temaKipi.value = ThemeMode.system;
     }
   });

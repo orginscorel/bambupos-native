@@ -2,4 +2,6 @@
 <!-- Uygulama içi güncelleme: indirilen APK uygulamanın iç dizininde tutulur (ota_update). -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="internal_apk_storage" path="ota_update/"/>
+    <!-- Fatura belgeleri (PDF) geçici klasörden open_filex ile açılır. -->
+    <cache-path name="belgeler" path="belgeler/"/>
 </paths>

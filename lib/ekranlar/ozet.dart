@@ -19,6 +19,7 @@ import 'borclar.dart';
 import 'gorevler.dart';
 import 'kabuk.dart';
 import 'rapor.dart';
+import 'tedarik/tedarik_merkez.dart' show TedarikOzetKarti;
 import '../core/raporlar.dart';
 
 /// ÖZET (patron panosu): GET /api/v1/boss/overview + bugün için
@@ -117,6 +118,8 @@ class _OzetEkraniState extends State<OzetEkrani> {
               ),
             )
           : Future.value(null);
+      // STOK & TEDARİK kartı (eklenti kapalıysa yalnız yetki ucu, 404 → gizli).
+      final tedarikF = TedarikOzetKarti.yukle();
       final yediF = kiyasGerek
           ? sessiz(Uyg.api.get('/api/v1/boss/overview', sorgu: {'from': Bicim.iso(ig.subtract(const Duration(days: 6))), 'to': Bicim.iso(ig)}))
           : Future.value(null);
@@ -139,6 +142,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
       }
       final g = await gorevF;
       final gc = await gecikenF;
+      await tedarikF;
       if (!mounted || no != _istek) return;
       setState(() {
         _veri = veri;
@@ -332,6 +336,8 @@ class _OzetEkraniState extends State<OzetEkrani> {
       ..._grafikler(v, b, saatlikVar: bugun && _dun != null),
       ..._dagilimlar(v, b),
       ..._para(v, b),
+      // STOK & TEDARİK (eklenti açıksa): açık borç · gecikmiş · kritik stok.
+      Belirme(sira: sira++, child: const TedarikOzetKarti()),
       ..._ekipVeDiger(v, b, bugun),
     ];
   }
