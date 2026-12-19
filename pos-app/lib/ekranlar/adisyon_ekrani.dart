@@ -256,6 +256,8 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
       _bosIseAt();
     } else if (s == AppLifecycleState.resumed && _modal == 0) {
       _yukle(sessiz: true);
+      // Menü/servis ayarı arka plandayken değiştiyse (ETag; değişmediyse 304, gövde yok).
+      unawaited(_kataloguYukle());
     }
   }
 

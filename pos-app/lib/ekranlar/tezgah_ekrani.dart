@@ -212,7 +212,7 @@ String _kisaBoy(String ad) {
   return ad.length > 4 ? ad.substring(0, 4) : ad;
 }
 
-class _TezgahEkraniState extends State<TezgahEkrani> {
+class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver {
   late final UygulamaDurumu _d = context.durum;
   Api get _api => _d.api;
 
@@ -529,10 +529,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _yukle();
     _yoklama = Timer.periodic(const Duration(seconds: 8), (_) {
       _siparisYukle();
-      // Konsolda ürün/boy/ek ürün değişince açık tezgâh da görsün: ~30 sn'de bir
-      // katalog sorulur; değişmediyse sunucu 304 döner (gövde yok).
-      if (++_tik % 4 == 0) unawaited(_katalogYokla());
+      // Konsolda ürün/boy/ek ürün/servis ayarı değişince açık tezgâh da görsün: ~16 sn'de bir
+      // katalog sürümü sorulur (ETag); değişmediyse sunucu 304 döner, gövde inmez.
+      // (2026-12-19: web 20 sn + ekrana dönüş; sunucu sürümü her ayar kaydında değişir.)
+      if (++_tik % 2 == 0) unawaited(_katalogYokla());
     });
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_stokYukle());
     unawaited(_yaziciYukle());
     WidgetsBinding.instance.addPostFrameCallback((_) => _musteriBaslat());
@@ -544,6 +546,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     _sqr.kapat();
     _musteri.bosalt();
     _siparisSurum.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _yoklama?.cancel();
     _sonZaman?.cancel();
     _hesapZaman?.cancel();
@@ -597,6 +600,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
     }
+  }
+
+  /// Uygulama öne gelince (başka pencereden dönüş) katalog sürümü hemen sorulur.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) unawaited(_katalogYokla());
   }
 
   Future<void> _katalogYokla() async {
