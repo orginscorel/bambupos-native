@@ -20,6 +20,7 @@ import 'hedefler.dart';
 import 'kabuk.dart';
 import 'mesaim.dart';
 import 'perakende.dart';
+import 'perakende_rapor.dart';
 import 'primler.dart';
 import 'puantaj.dart';
 import 'tedarik.dart';
@@ -416,6 +417,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
   Widget _bugunKarti() {
     final ops = _bugun?['ops'] as Map?;
     String n(Object? v) => v == null ? '—' : NumberFormat.decimalPattern('tr_TR').format(v);
+    if (Uyg.masasiz) return _bugunMasasiz(n);
     return Column(children: [
       Expanded(
         child: Row(children: [
@@ -448,6 +450,54 @@ class _AnaSayfaState extends State<AnaSayfa> {
     ]);
   }
 
+  /// Market ve self kafe: masa/servis/komi yok → satış (fiş), hazırlanan ve çalışma.
+  Widget _bugunMasasiz(String Function(Object?) n) {
+    final ops = _bugun?['ops'] as Map?;
+    final siparis = (_bugun?['orders'] as Map?)?['order_count'];
+    final ortSure = (_bugun?['orders'] as Map?)?['avg_service_min'] as num?;
+    final market = Uyg.hizliSatis;
+    Widget alt(IconData ikon, List<Color> g, String etiket, Widget sag, {VoidCallback? onTap}) {
+      final kutu = Cam(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        radius: 20,
+        child: Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(gradient: LinearGradient(colors: g), borderRadius: BorderRadius.circular(12)),
+            child: Icon(ikon, color: Colors.white, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(etiket, style: TextStyle(color: Colors.white.withValues(alpha: .7)))),
+          sag,
+        ]),
+      );
+      return onTap == null ? kutu : Basilir(onTap: onTap, child: kutu);
+    }
+
+    return Column(children: [
+      Expanded(
+        child: Row(children: [
+          Expanded(child: _cam(market ? 'Satış (fiş)' : 'Sipariş', n(siparis), Icons.receipt_long_rounded, const [Color(0xFF7DD3FC), Marka.mavi])),
+          const SizedBox(width: 10),
+          if (!market) ...[
+            Expanded(child: _cam('Hazırlanan', n(ops?['prepared_count']), Icons.coffee_maker_rounded, const [Color(0xFFC4B5FD), Color(0xFF7C3AED)])),
+            const SizedBox(width: 10),
+          ],
+          Expanded(child: _cam('Çalışma', _calisilan > 0 ? dakikaYaz(_calisilan) : '—', Icons.timer_rounded, const [Color(0xFF6EE7B7), Color(0xFF0D9488)])),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      if (market)
+        alt(Icons.flag_rounded, const [Color(0xFFFCD34D), Color(0xFFD97706)], 'Satış hedefim',
+            Icon(Icons.chevron_right_rounded, color: Colors.white.withValues(alpha: .7)),
+            onTap: () => git(context, const SatisHedefimEkrani()))
+      else
+        alt(Icons.hourglass_bottom_rounded, const [Color(0xFFA5B4FC), Marka.mor], 'Ort. sipariş süresi',
+            Text(ortSure == null ? '—' : dakikaYaz(ortSure), style: gosterim(20, renk: Colors.white))),
+    ]);
+  }
+
   Widget _ayKarti() {
     final w = _ay?['worked'] as Map?;
     final ops = _ay?['ops'] as Map?;
@@ -472,9 +522,19 @@ class _AnaSayfaState extends State<AnaSayfa> {
       const SizedBox(height: 10),
       Expanded(
         child: Row(children: [
-          Expanded(child: k('Servis', n(ops?['served_count']), const Color(0xFFC4B5FD))),
+          if (Uyg.masasiz)
+            Expanded(child: k(Uyg.hizliSatis ? 'Satış (fiş)' : 'Sipariş', n((_ay?['orders'] as Map?)?['order_count']), const Color(0xFFC4B5FD)))
+          else
+            Expanded(child: k('Servis', n(ops?['served_count']), const Color(0xFFC4B5FD))),
           const SizedBox(width: 10),
-          Expanded(child: k(_prim != null ? 'Prim' : 'Sipariş', _prim != null ? paraYaz(_prim!['commission_minor'] as num) : n(ops?['taken_count']), const Color(0xFFC7D2FE))),
+          if (_prim != null)
+            Expanded(child: k('Prim', paraYaz(_prim!['commission_minor'] as num), const Color(0xFFC7D2FE)))
+          else if (Uyg.tezgah)
+            Expanded(child: k('Hazırlanan', n(ops?['prepared_count']), const Color(0xFFC7D2FE)))
+          else if (Uyg.hizliSatis)
+            Expanded(child: k('Günlük ort. satış', w == null || ((w['active_days'] as num?) ?? 0) == 0 ? '—' : n((((_ay?['orders'] as Map?)?['order_count'] as num?) ?? 0) ~/ (w['active_days'] as num)), const Color(0xFFC7D2FE)))
+          else
+            Expanded(child: k('Sipariş', n(ops?['taken_count']), const Color(0xFFC7D2FE))),
         ]),
       ),
     ]);
@@ -661,6 +721,12 @@ class _AnaSayfaState extends State<AnaSayfa> {
         children: [
           if (_perakende)
             _AltKart(ikon: Icons.qr_code_2_rounded, baslik: 'Ürün & Stok', alt: 'Barkod, fiyat, mal girişi', zemin: const Color(0xFFE0F2FE), renk: const Color(0xFF0369A1), onTap: () => git(context, const PerakendeEkrani())),
+          if (Uyg.hizliSatis)
+            _AltKart(ikon: Icons.flag_rounded, baslik: 'Satış hedefim', alt: 'Bugün ve bu ay', zemin: const Color(0xFFFEF3C7), renk: const Color(0xFFB45309), onTap: () => git(context, const SatisHedefimEkrani())),
+          if (Uyg.hizliSatis && !Uyg.gizli('skt'))
+            _AltKart(ikon: Icons.event_busy_rounded, baslik: 'SKT yaklaşanlar', alt: '14 gün içinde', zemin: const Color(0xFFFFE4E6), renk: const Color(0xFFBE123C), onTap: () => git(context, const SktEkrani())),
+          // Prim: masalı işletmede eskisi gibi; market/self kafede yalnız tanımlı prim şeması varsa.
+          if (!Uyg.masasiz || _prim != null)
           _AltKart(ikon: Icons.account_balance_wallet_rounded, baslik: 'Primlerim', alt: _prim != null ? paraYaz(_prim!['commission_minor'] as num) : 'Kazanç ve hakedişler', zemin: const Color(0xFFFEF3C7), renk: const Color(0xFFB45309), onTap: () => git(context, const PrimlerEkrani())),
           _AltKart(ikon: Icons.trending_up_rounded, baslik: 'Hedeflerim', alt: 'Bu ayki ilerlemen', zemin: const Color(0xFFF1EAFE), renk: const Color(0xFF7C3AED), onTap: () => git(context, const HedeflerEkrani())),
           // App Store kurulumunda ortaklık (abonelikten komisyon) gösterilmez → yerine Puantaj.

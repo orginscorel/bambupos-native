@@ -16,8 +16,8 @@ import 'gorevler.dart';
 ///
 /// Kişiler sekmesi: durum sayaçları (dokununca süzer) + şubedeki personel
 /// (durum noktası, giriş saati, çalışılan, gecikme). Görevler sekmesi: şube
-/// görevleri (fotoğraflarıyla) — SALT OKUNUR: görev atama konsolda/yönetimde
-/// yapılır, Personel uygulaması yalnız görevin okunup yapıldığı yerdir.
+/// görevleri (fotoğraflarıyla). `tasks.assign` yetkisi olan yönetici buradan
+/// "Görev ver" ile görev atar (2026-12-19; POST api/v1/portal/yonetici/gorev).
 /// Mesai QR konum kuralı (mesai noktası) yalnız web konsolundan ayarlanır.
 /// Ekran açıkken 30 sn'de bir kendini yeniler.
 class EkibimEkrani extends StatefulWidget {
@@ -50,6 +50,8 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
   /// Fotoğraflı onay: karar yetkisi (tasks.assign) + karar süren görev.
   bool _onayYetkisi = false;
   int _kararMesgul = 0;
+  /// Görev atanabilecek şube personeli (gorevler yanıtından).
+  List<Map<String, dynamic>> _personel = const [];
 
   Timer? _yokla;
   bool _onde = true;
@@ -108,6 +110,7 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
       setState(() {
         _gorevler = l(r['gorevler']);
         _onayYetkisi = r['onay_yetkisi'] == true;
+        _personel = l(r['personel']);
         _gorevHata = null;
       });
     } on ApiHata catch (e) {
@@ -336,6 +339,15 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
     if (yeni != null) _gorevYukle(true);
   }
 
+  Future<void> _gorevVer() async {
+    final g = await panoAc<bool>(context, baslik: 'Görev ver', alt: 'Atanan kişiye bildirim gider.', icerik: (_) => _GorevFormu(personel: _personel));
+    if (g == true) {
+      bildir('Görev atandı');
+      await _gorevYukle(true);
+      await _ekipYukle(true);
+    }
+  }
+
   Widget _gorevlerSekmesi() {
     final r = context.pa;
     if (_gorevler == null && _gorevHata != null) return HataDurum(hata: _gorevHata!, onTekrar: () => _gorevYukle());
@@ -372,6 +384,10 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
           kutu(_i(g, 'bugun_biten'), 'Bugün biten', Marka.zumrut.withValues(alpha: .14), r.koyu ? const Color(0xFF6EE7B7) : const Color(0xFF047857)),
         ]),
       ),
+      if (_onayYetkisi) ...[
+        const SizedBox(height: 12),
+        GradDugme(yazi: 'Görev ver', ikon: Icons.add_task_rounded, yukseklik: 50, onTap: _gorevVer),
+      ],
       const SizedBox(height: 14),
       PaSegment(
         secili: _gorevSekme,
@@ -386,7 +402,7 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
         BosDurum(
           ikon: Icons.assignment_turned_in_rounded,
           baslik: _gorevSekme == 0 ? 'Açık görev yok' : 'Henüz tamamlanan yok',
-          aciklama: _gorevSekme == 0 ? 'Görevler yönetim panelinden atanır.' : null,
+          aciklama: _gorevSekme == 0 ? (_onayYetkisi ? '“Görev ver” ile şubendeki birine görev atayabilirsin.' : 'Görevler yönetim panelinden atanır.') : null,
         )
       else
         for (var i = 0; i < liste.length; i++)
@@ -404,6 +420,142 @@ class _EkibimEkraniState extends State<EkibimEkrani> with WidgetsBindingObserver
               ),
             ),
           ),
+    ]);
+  }
+}
+
+/* ───────────── Görev ver formu (pano içi) ───────────── */
+
+class _GorevFormu extends StatefulWidget {
+  const _GorevFormu({required this.personel});
+  final List<Map<String, dynamic>> personel;
+  @override
+  State<_GorevFormu> createState() => _GorevFormuState();
+}
+
+class _GorevFormuState extends State<_GorevFormu> {
+  final _baslik = TextEditingController();
+  final _aciklama = TextEditingController();
+  final _fmt = DateFormat('d MMMM EEEE, HH:mm', 'tr_TR');
+  int? _kisi; // null = şubede herkese açık
+  String _oncelik = 'normal';
+  DateTime? _bitis;
+  bool _gonder = false;
+  final _hatalar = <String, String>{};
+
+  @override
+  void dispose() {
+    _baslik.dispose();
+    _aciklama.dispose();
+    super.dispose();
+  }
+
+  Future<void> _bitisSec() async {
+    final simdi = DateTime.now();
+    final gun = await showDatePicker(
+      context: context,
+      locale: const Locale('tr', 'TR'),
+      initialDate: _bitis ?? simdi,
+      firstDate: DateTime(simdi.year, simdi.month, simdi.day),
+      lastDate: simdi.add(const Duration(days: 365)),
+    );
+    if (gun == null || !mounted) return;
+    final saat = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_bitis ?? simdi.add(const Duration(hours: 2))));
+    if (!mounted) return;
+    setState(() => _bitis = DateTime(gun.year, gun.month, gun.day, saat?.hour ?? 23, saat?.minute ?? 59));
+  }
+
+  Future<void> _kaydet() async {
+    _hatalar.clear();
+    if (_baslik.text.trim().isEmpty) {
+      setState(() => _hatalar['baslik'] = 'Görevin ne olduğunu yaz.');
+      titret(1);
+      return;
+    }
+    setState(() => _gonder = true);
+    try {
+      await Uyg.api.post('/api/v1/portal/yonetici/gorev', {
+        'baslik': _baslik.text.trim(),
+        if (_aciklama.text.trim().isNotEmpty) 'aciklama': _aciklama.text.trim(),
+        if (_kisi != null) 'atanan_id': _kisi,
+        'oncelik': _oncelik,
+        if (_bitis != null) 'bitis': _bitis!.toUtc().toIso8601String(),
+      });
+      if (mounted) Navigator.pop(context, true);
+    } on ApiHata catch (e) {
+      final h = e.govde?['errors'];
+      if (h is Map) {
+        h.forEach((k, v) => _hatalar[k.toString()] = v is List && v.isNotEmpty ? v.first.toString() : v.toString());
+      } else {
+        bildir('Görev atanamadı', mesaj: e.mesaj, tur: BildirimTur.hata);
+      }
+      if (mounted) setState(() {});
+    } finally {
+      if (mounted) setState(() => _gonder = false);
+    }
+  }
+
+  Widget _cip(String yazi, bool secili, VoidCallback onTap) {
+    final r = context.pa;
+    return Basilir(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        decoration: BoxDecoration(gradient: secili ? Marka.grad : null, color: secili ? null : r.ic, borderRadius: BorderRadius.circular(14)),
+        child: Text(yazi, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: secili ? Colors.white : r.soluk)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    Widget etiket(String e) => Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8), child: Text(e, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: r.soluk)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        controller: _baslik,
+        maxLength: 150,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(labelText: 'Görev', hintText: 'Örn. Teras masalarını hazırla', errorText: _hatalar['baslik']),
+      ),
+      TextField(
+        controller: _aciklama,
+        maxLength: 1000,
+        minLines: 1,
+        maxLines: 3,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Açıklama (isteğe bağlı)'),
+      ),
+      etiket('Kime'),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        _cip('Şubede herkese', _kisi == null, () => setState(() => _kisi = null)),
+        for (final p in widget.personel)
+          _cip(p['ad']?.toString() ?? '', _kisi == (p['id'] as num).toInt(), () => setState(() => _kisi = (p['id'] as num).toInt())),
+      ]),
+      if (_hatalar['atanan_id'] != null)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(_hatalar['atanan_id']!, style: const TextStyle(color: Marka.gul, fontSize: 12.5))),
+      etiket('Öncelik'),
+      Wrap(spacing: 8, children: [
+        for (final e in const {'low': 'Düşük', 'normal': 'Normal', 'high': 'Yüksek'}.entries) _cip(e.value, _oncelik == e.key, () => setState(() => _oncelik = e.key)),
+      ]),
+      etiket('Bitiş'),
+      Basilir(
+        onTap: _bitisSec,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(color: r.ic, borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            Icon(Icons.event_rounded, size: 19, color: r.soluk),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_bitis == null ? 'Süre yok (isteğe bağlı)' : _fmt.format(_bitis!), style: TextStyle(fontWeight: FontWeight.w600, color: _bitis == null ? r.silik : r.metin))),
+            if (_bitis != null)
+              GestureDetector(onTap: () => setState(() => _bitis = null), child: Icon(Icons.close_rounded, size: 19, color: r.silik)),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 18),
+      GradDugme(yazi: 'Görevi ata', ikon: Icons.send_rounded, yukleniyor: _gonder, onTap: _gonder ? null : _kaydet),
     ]);
   }
 }

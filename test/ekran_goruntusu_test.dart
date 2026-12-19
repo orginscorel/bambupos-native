@@ -24,6 +24,7 @@ import 'package:bambumpos_personel/ekranlar/hedefler.dart';
 import 'package:bambumpos_personel/ekranlar/kabuk.dart';
 import 'package:bambumpos_personel/ekranlar/konum_kapisi.dart';
 import 'package:bambumpos_personel/ekranlar/mesaim.dart';
+import 'package:bambumpos_personel/ekranlar/perakende_rapor.dart';
 import 'package:bambumpos_personel/ekranlar/primler.dart';
 import 'package:bambumpos_personel/ekranlar/profil.dart';
 import 'package:bambumpos_personel/ekranlar/puantaj.dart';
@@ -54,8 +55,12 @@ String _gun(int g) {
 Map<String, dynamic> _yanit(String yol, String sorgu) {
   switch (yol) {
     case '/api/v1/portal/hesap':
+      final tur = Platform.environment['TUR'];
       return {
-        'id': 57, 'ad': 'Muhammet Ali Yeni', 'pin_var': true, 'izinler': ['tasks.view', 'staff.view', 'staff.manage', 'tasks.assign'], 'eklentiler': {'commission': true, 'shifts': true},
+        if (tur == 'market') 'isletme_turu': {'tur': 'market', 'akis': 'hizli_satis', 'gizli_bolumler': <String>[]},
+        if (tur == 'tezgah') 'isletme_turu': {'tur': 'self_kafe', 'akis': 'adisyon', 'tezgah': true, 'gizli_bolumler': <String>[]},
+        if (tur == 'market') 'izinler': ['tasks.view', 'staff.view', 'staff.manage', 'tasks.assign', 'catalog.view', 'stock.view'],
+        'id': 57, 'ad': 'Muhammet Ali Yeni', 'pin_var': true, if (tur != 'market') 'izinler': ['tasks.view', 'staff.view', 'staff.manage', 'tasks.assign'], 'eklentiler': {'commission': true, 'shifts': true},
         'telefon': '5551234567', 'eposta': 'muhammet@ornek.com', 'personel_kodu': 'P-104', 'pozisyon': 'Kasiyer', 'departman': 'Salon',
         'ise_giris': '2025-04-03', 'isletme': 'Çamlık Sosyal Tesisleri', 'sube': 'Merkez Şube', 'roller': ['Kasiyer'],
       };
@@ -107,7 +112,8 @@ Map<String, dynamic> _yanit(String yol, String sorgu) {
         ],
       };
     case '/api/v1/portal/earnings':
-      return {'enabled': true, 'period': 'month', 'sales_minor': 18450000, 'order_count': 640, 'commission_minor': 368900, 'target_minor': 25000000, 'target_met': false, 'worked_min': 7420, 'scheme_name': 'Kasa satış primi %2'};
+      // TUR verilince (market/self kafe) prim şeması tanımlı değil — eklenti açık olsa da.
+      return {'enabled': true, 'period': 'month', 'sales_minor': 18450000, 'order_count': 640, 'commission_minor': 368900, 'target_minor': 25000000, 'target_met': false, 'worked_min': 7420, 'scheme_name': Platform.environment['TUR'] != null ? null : 'Kasa satış primi %2'};
     case '/api/v1/portal/hedefler':
       return {'ay': 'Ekim 2026', 'kalan_gun': 5, 'mesai': {'plan_min': 8400, 'calisilan_min': 7420}, 'devam': {'plan_gun': 20, 'plan_gun_ay': 22, 'calisilan_gun': 19}, 'gorev': {'toplam': 14, 'tamam': 11, 'geciken': 1}, 'mola': {'hak_dk': 30, 'asim_gun': 0}};
     case '/api/v1/portal/davet':
@@ -135,9 +141,40 @@ Map<String, dynamic> _yanit(String yol, String sorgu) {
         ],
         'eposta': 'destek@bambumpos.com',
       };
+    case '/api/v1/portal/perakende/durum':
+      return {'acik': Platform.environment['TUR'] == 'market', 'stok_eklentisi': true, 'yetki': {'barkod': true, 'fiyat': false, 'stok_girisi': false, 'urun_olustur': false}};
+    case '/api/v1/portal/satis-hedefim':
+      return {
+        'hedefler': [
+          {'id': 1, 'ad': 'Günlük ciro', 'metrik': 'ciro', 'metrik_ad': 'Ciro', 'donem': 'gun', 'donem_ad': 'Günlük', 'user_id': null, 'kisi': null, 'konu': null, 'hedef': 2500000, 'gercek': 1832050, 'yuzde': 73, 'beklenen': 68, 'durum': 'yolunda', 'birim': 'para', 'aktif': true},
+          {'id': 2, 'ad': 'Fiş sayım', 'metrik': 'fis', 'metrik_ad': 'Fiş', 'donem': 'gun', 'donem_ad': 'Günlük', 'user_id': 57, 'kisi': 'Muhammet Ali Yeni', 'konu': null, 'hedef': 120, 'gercek': 64, 'yuzde': 53, 'beklenen': 68, 'durum': 'geride', 'birim': 'fis', 'aktif': true},
+          {'id': 3, 'ad': 'Ayın ekmek satışı', 'metrik': 'urun', 'metrik_ad': 'Ürün', 'donem': 'ay', 'donem_ad': 'Aylık', 'user_id': null, 'kisi': null, 'konu': 'Somun ekmek', 'hedef': 3000, 'gercek': 3120, 'yuzde': 104, 'beklenen': 61, 'durum': 'tamam', 'birim': 'adet', 'aktif': true},
+        ],
+        'ben': {'bugun': {'fis': 64, 'ciro_minor': 684050}, 'ay': {'fis': 1412, 'ciro_minor': 15240000}},
+        'en_cok': {
+          'bugun': [
+            {'id': 1, 'ad': 'Somun ekmek', 'reyon': 'Fırın', 'kg': false, 'miktar': 142000, 'ciro': 213000, 'fis': 96},
+            {'id': 2, 'ad': 'Tam yağlı süt 1 L', 'reyon': 'Süt ürünleri', 'kg': false, 'miktar': 38000, 'ciro': 146300, 'fis': 34},
+            {'id': 3, 'ad': 'Domates', 'reyon': 'Manav', 'kg': true, 'miktar': 21450, 'ciro': 107250, 'fis': 27},
+          ],
+          'ay': [
+            {'id': 1, 'ad': 'Somun ekmek', 'reyon': 'Fırın', 'kg': false, 'miktar': 3120000, 'ciro': 4680000, 'fis': 2010},
+          ],
+        },
+      };
+    case '/api/v1/portal/skt-yaklasan':
+      return {
+        'kalemler': [
+          {'parti_id': 1, 'urun_id': 11, 'ad': 'Yoğurt 1 kg', 'barkod': '8690504011119', 'reyon': 'Süt ürünleri', 'birim': 'adet', 'skt': '20.12.2026', 'gun': 1, 'lot': 'L2412', 'giris': 24000, 'kalan': 9000, 'satildi': false, 'bugun_satilan': 3000, 'son_satis': '11:42'},
+          {'parti_id': 2, 'urun_id': 12, 'ad': 'Beyaz peynir 500 g', 'barkod': '8690504011126', 'reyon': 'Şarküteri', 'birim': 'adet', 'skt': '23.12.2026', 'gun': 4, 'lot': null, 'giris': 12000, 'kalan': 5000, 'satildi': false, 'bugun_satilan': 0, 'son_satis': null},
+          {'parti_id': 3, 'urun_id': 13, 'ad': 'Dana kıyma', 'barkod': null, 'reyon': 'Kasap', 'birim': 'kg', 'skt': '19.12.2026', 'gun': 0, 'lot': null, 'giris': 8000, 'kalan': 2350, 'satildi': false, 'bugun_satilan': 1200, 'son_satis': '12:05'},
+          {'parti_id': 4, 'urun_id': 14, 'ad': 'Ayran 200 ml', 'barkod': '8690504011140', 'reyon': 'Süt ürünleri', 'birim': 'adet', 'skt': '30.12.2026', 'gun': 11, 'lot': null, 'giris': 48000, 'kalan': 30000, 'satildi': false, 'bugun_satilan': 6000, 'son_satis': '12:31'},
+        ],
+      };
     case '/api/v1/portal/schedule':
       List<Map<String, dynamic>> v(int g, int bas, int son, String poz) => [
-            {'id': g + 10, 'starts_at': _simdi.add(Duration(days: g)).copyWith(hour: bas, minute: 0).toUtc().toIso8601String(), 'ends_at': _simdi.add(Duration(days: g)).copyWith(hour: son, minute: 0).toUtc().toIso8601String(), 'position': poz, 'branch_name': 'Merkez Şube', 'note': null},
+            {'id': g + 10, 'starts_at': _simdi.add(Duration(days: g)).copyWith(hour: bas, minute: 0).toUtc().toIso8601String(), 'ends_at': _simdi.add(Duration(days: g)).copyWith(hour: son, minute: 0).toUtc().toIso8601String(), 'position': poz, 'branch_name': 'Merkez Şube', 'note': null,
+              if (g == 2) 'takas': {'id': 5, 'durum': 'pending', 'neden': 'Okulda sınavım var', 'not': null}},
           ];
       final gunler = [(0, 9, 17, 'Kasa'), (1, 9, 17, 'Kasa'), (2, 14, 23, 'Salon'), (4, 9, 17, 'Kasa')];
       return {
@@ -214,6 +251,7 @@ Map<String, dynamic> _yanit(String yol, String sorgu) {
         ],
         'onay_destekli': true,
         'onay_yetkisi': true,
+        'personel': [{'id': 11, 'ad': 'Ayşe Kaya'}, {'id': 12, 'ad': 'Burak Demir'}, {'id': 13, 'ad': 'Cansu Yıldız'}, {'id': 14, 'ad': 'Deniz Aksoy'}],
       };
     case '/api/v1/portal/shift/ekip':
       final t = RegExp(r'tarih=([0-9-]+)').firstMatch(sorgu)?.group(1) ?? _gun(0);
@@ -572,6 +610,13 @@ void main() {
     '39-tedarik-transferler': () => const TransferlerEkrani(),
     '40-tedarik-faturalar-gecikmis': () => const FaturalarEkrani(durum: 'gecikti'),
     '41-tedarik-ana-giris': () => const AnaSayfa(),
+    // 2026-12-19 (rapor 6.5/6.8/6.11)
+    '50-ana-bugun': () => const AnaSayfa(),
+    '50-ana-ay': () => const AnaSayfa(),
+    '51-satis-hedefim': () => const SatisHedefimEkrani(),
+    '52-skt': () => const SktEkrani(),
+    '53-gorev-ver': () => const EkibimEkrani(ilkSekme: 1),
+    '54-takas-formu': () => const VardiyamEkrani(),
   };
   // ALT MENÜ (kabuk) — sayfa + menü birlikte; iPhone ana ekran çizgisi payı (34) ile.
   Widget menulu(Widget sayfa, int sekme) => Scaffold(
@@ -667,6 +712,26 @@ void main() {
         if (e.key.startsWith('41-tedarik-ana')) {
           await t.drag(find.byType(Scrollable).first, const Offset(0, -560));
           await _bekle(t, 12);
+        }
+        // Üst kaydırmalı kart: 2. (Bugün) / 3. (Bu ay) sayfa
+        if (e.key.startsWith('50-ana-')) {
+          final pv = find.byType(PageView).first;
+          for (var i = 0; i < (e.key.endsWith('-ay') ? 2 : 1); i++) {
+            await t.drag(pv, const Offset(-380, 0));
+            await _bekle(t, 12);
+          }
+        }
+        if (e.key.startsWith('53-gorev-ver')) {
+          await t.ensureVisible(find.text('Görev ver').first);
+          await _bekle(t, 6);
+          await t.tap(find.text('Görev ver').first);
+          await _bekle(t, 20);
+        }
+        if (e.key.startsWith('54-takas-formu')) {
+          await t.ensureVisible(find.text('Takas iste').first);
+          await _bekle(t, 6);
+          await t.tap(find.text('Takas iste').first);
+          await _bekle(t, 20);
         }
         if (e.key.endsWith('-form-son')) {
           await t.drag(find.byType(Scrollable).first, const Offset(0, -1400));

@@ -32,6 +32,17 @@ class Uyg {
   static bool get yonetici => izin('staff.view') || izin('staff.manage') || izin('tasks.assign');
   static bool eklenti(String k) => (hesap.value?['eklentiler'] as Map?)?[k] == true;
 
+  /// İşletme türü (hesap.isletme_turu; eski sunucuda yok → masalı restoran sayılır).
+  static Map get _tur => (hesap.value?['isletme_turu'] as Map?) ?? const {};
+  /// Market/bakkal gibi barkodlu hızlı satış (masa, servis, komi yok).
+  static bool get hizliSatis => _tur['akis'] == 'hizli_satis';
+  /// Self servis kafe tezgâhı (masa ve servis yok; barista hazırlar).
+  static bool get tezgah => _tur['tezgah'] == true;
+  /// Masa/servis akışı olmayan işletme (servis, teslim süresi gösterilmez).
+  static bool get masasiz => hizliSatis || tezgah;
+  /// Türe özel gizli bölüm (ör. tekel/tatlıcıda 'skt').
+  static bool gizli(String bolum) => ((_tur['gizli_bolumler'] as List?) ?? const []).contains(bolum);
+
   static Future<void> kur() async {
     // Tercihler + API istemcisi (çerez dizini) birlikte okunur.
     final sonuc = await Future.wait<Object>([

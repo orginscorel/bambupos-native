@@ -31,8 +31,12 @@ class _Vardiya {
         bit = DateTime.parse(m['ends_at'].toString()).toLocal(),
         pozisyon = m['position']?.toString(),
         sube = m['branch_name']?.toString(),
-        not = m['note']?.toString();
+        not = m['note']?.toString(),
+        takas = (m['takas'] as Map?)?.cast<String, dynamic>();
   final int id;
+  /// Son takas talebi (sunucu 2026-12-19+; eski sunucuda yok → null).
+  final Map<String, dynamic>? takas;
+  String? get takasDurum => takas?['durum']?.toString();
   final DateTime bas;
   final DateTime bit;
   final String? pozisyon;
@@ -716,6 +720,7 @@ class _VardiyamEkraniState extends State<VardiyamEkrani> {
                       const SizedBox(height: 6),
                       Text(v.not!, style: TextStyle(fontSize: 12.5, color: r.soluk)),
                     ],
+                    if (!suruyor && v.bas.isAfter(simdi) && Uyg.eklenti('shifts')) _takasSatiri(v),
                     if (suruyor) ...[
                       const SizedBox(height: 10),
                       ClipRRect(
@@ -741,6 +746,71 @@ class _VardiyamEkraniState extends State<VardiyamEkrani> {
         ),
       ),
     );
+  }
+
+  /* ───────────── Takas (değişim talebi) ───────────── */
+
+  /// Bekleyen talep: durum + "Geri çek"; reddedilen: yönetici notu; yoksa "Takas iste".
+  Widget _takasSatiri(_Vardiya v) {
+    final r = context.pa;
+    final d = v.takasDurum;
+    if (d == 'pending' || d == 'rejected') {
+      final bekliyor = d == 'pending';
+      final renk = bekliyor ? const Color(0xFFB45309) : Marka.gul;
+      final not = v.takas?['not']?.toString();
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+          decoration: BoxDecoration(color: renk.withValues(alpha: .1), borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            Icon(bekliyor ? Icons.swap_horiz_rounded : Icons.block_rounded, size: 17, color: renk),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(bekliyor ? 'Takas istendi · yönetici onayı bekleniyor' : 'Takas talebin reddedildi',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: renk)),
+                if (!bekliyor && not != null && not.isNotEmpty) Text(not, style: TextStyle(fontSize: 12, color: r.soluk)),
+              ]),
+            ),
+            if (bekliyor) PaMetinDugme(yazi: 'Geri çek', kucuk: true, renk: renk, onTap: () => _takasIptal(v))
+            else PaMetinDugme(yazi: 'Yeniden iste', kucuk: true, onTap: () => _takasIste(v)),
+          ]),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: PaMetinDugme(yazi: 'Takas iste', ikon: Icons.swap_horiz_rounded, kucuk: true, onTap: () => _takasIste(v)),
+      ),
+    );
+  }
+
+  Future<void> _takasIste(_Vardiya v) async {
+    final gonderildi = await panoAc<bool>(
+      context,
+      baslik: 'Vardiya takası iste',
+      alt: '${_gunFmt.format(v.bas)} · ${_saatFmt.format(v.bas)} – ${_saatFmt.format(v.bit)}',
+      icerik: (_) => _TakasFormu(vardiyaId: v.id),
+    );
+    if (gonderildi == true) {
+      bildir('Takas talebi gönderildi', mesaj: 'Yöneticin onaylayınca bildirim alırsın.');
+      await _vardiyaYukle();
+    }
+  }
+
+  Future<void> _takasIptal(_Vardiya v) async {
+    final id = (v.takas?['id'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      await Uyg.api.post('/api/v1/portal/takas/$id/iptal');
+      bildir('Takas talebi geri çekildi');
+      await _vardiyaYukle();
+    } on ApiHata catch (e) {
+      bildir('Geri çekilemedi', mesaj: e.mesaj, tur: BildirimTur.hata);
+    }
   }
 
   Widget _bilgi(IconData i, String t) {
@@ -896,6 +966,58 @@ class _VardiyamEkraniState extends State<VardiyamEkrani> {
       setState(() => _izinYukleniyor = true);
       await _izinYukle();
     }
+  }
+}
+
+/* ───────────── Takas formu (pano içi) ───────────── */
+
+class _TakasFormu extends StatefulWidget {
+  const _TakasFormu({required this.vardiyaId});
+  final int vardiyaId;
+  @override
+  State<_TakasFormu> createState() => _TakasFormuState();
+}
+
+class _TakasFormuState extends State<_TakasFormu> {
+  final _neden = TextEditingController();
+  bool _gonder = false;
+
+  @override
+  void dispose() {
+    _neden.dispose();
+    super.dispose();
+  }
+
+  Future<void> _kaydet() async {
+    setState(() => _gonder = true);
+    try {
+      await Uyg.api.post('/api/v1/portal/shift/${widget.vardiyaId}/takas', {if (_neden.text.trim().isNotEmpty) 'neden': _neden.text.trim()});
+      if (mounted) Navigator.pop(context, true);
+    } on ApiHata catch (e) {
+      bildir('Talep gönderilemedi', mesaj: e.mesaj, tur: BildirimTur.hata);
+    } finally {
+      if (mounted) setState(() => _gonder = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Yöneticin talebi onaylarken vardiyayı kimin alacağını seçer. Onaylanana kadar vardiya sende kalır.',
+          style: TextStyle(fontSize: 13, color: r.soluk, height: 1.4)),
+      const SizedBox(height: 14),
+      TextField(
+        controller: _neden,
+        maxLength: 255,
+        maxLines: 3,
+        minLines: 2,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Neden (isteğe bağlı)', hintText: 'Örn. okulda sınavım var'),
+      ),
+      const SizedBox(height: 8),
+      GradDugme(yazi: 'Talebi gönder', ikon: Icons.swap_horiz_rounded, yukleniyor: _gonder, onTap: _gonder ? null : _kaydet),
+    ]);
   }
 }
 
