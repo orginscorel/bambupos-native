@@ -9,6 +9,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../app/hareket.dart';
 
 import '../app/tema.dart';
@@ -254,6 +255,15 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// v5 (2026-12-17): "Servis · …" (Bardak tipi) grubu sol sütunda büyük kutularla.
   SecenekGrubu? get _bardakGrubu => u.gruplar.where((g) => g.ad.startsWith('Servis · ') && g.secenekler.isNotEmpty).firstOrNull;
 
+  /// SERVİS: Burada / Take Away (2026-12-19, web 0.38.0). Seçenekleri yalnız Burada + Take Away
+  /// olan grup "Bardak tipi" yerine "Servis" olarak en üstte; ikon yoksa ada bakılır.
+  /// Geçiş yapılmamış işletmede eski "Servis · …" (Bardak tipi) aynen kalır.
+  static bool _taSecenek(Secenek s) => s.ikon == 'paket' || s.ikon == 'burada' || RegExp(r'^(burada|take ?away)$', caseSensitive: false).hasMatch(s.ad.trim());
+  static bool _taPaket(Secenek s) => s.ikon == 'paket' || RegExp(r'take ?away', caseSensitive: false).hasMatch(s.ad);
+  SecenekGrubu? get _servisGrubu => u.gruplar.where((g) => g.secenekler.isNotEmpty && g.secenekler.every(_taSecenek)).firstOrNull;
+  SecenekGrubu? get _kartGrubu => _servisGrubu ?? _bardakGrubu;
+  String _grupAdi(SecenekGrubu g) => g == _servisGrubu ? 'Servis' : tezgahGrupAdi(g.ad);
+
   /// Sol sütuna giden kısa gruplar: buz, sıcaklık (2026-12-17, web ile birebir).
   static bool _solGrup(SecenekGrubu g) {
     final a = g.ad.toLowerCase();
@@ -262,11 +272,11 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   List<SecenekGrubu> get _solGruplar => [
         for (final g in [...u.gruplar.where((g) => g.zorunlu), ...u.gruplar.where((g) => !g.zorunlu)])
-          if (g != _bardakGrubu && g.secenekler.isNotEmpty && _solGrup(g)) g,
+          if (g != _kartGrubu && g.secenekler.isNotEmpty && _solGrup(g)) g,
       ];
 
   List<SecenekGrubu> get _akisGruplari {
-    final b = _bardakGrubu;
+    final b = _kartGrubu;
     final l = u.gruplar.where((g) => g != b && !_solGrup(g));
     return [...l.where((g) => g.zorunlu), ...l.where((g) => !g.zorunlu)];
   }
@@ -311,7 +321,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         const SizedBox(height: 12),
         ..._solBloklar(dar: true),
         for (final x in _ogeler) ...[_kart(x, _Olcu.rahat), const SizedBox(height: 10)],
-        _kart('not', _Olcu.rahat),
+        _solNot(),
       ]);
     } else {
       _alcak = MediaQuery.sizeOf(context).height <= 800;
@@ -328,7 +338,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 width: (widget.genislik * .33).clamp(320.0, 440.0),
                 decoration: BoxDecoration(color: Renk.yuzey, border: Border(right: BorderSide(color: Renk.cizgi))),
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(16, _alcak ? 10 : 14, 14, _alcak ? 10 : 14),
+                  padding: EdgeInsets.all(_alcak ? 10 : 14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     ..._solBloklar(dar: false),
                     _solNot(),
@@ -348,36 +358,83 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// Alçak ekran (≤800 px): sol kutular daha sıkı (web @media max-height: 800px).
   bool _alcak = false;
 
+  /// Not çipleri (v7, web notCipleri): içeceğe/yiyeceğe göre; dokununca nota virgülle eklenir/çıkar.
+  List<String> get _notCipleri {
+    if (!_icecek) return const ['Isıtılmasın', 'Ayrı tabak', 'Sossuz'];
+    final sg = _servisGrubu;
+    final soguk = sg != null ? sg.ad.toLowerCase().contains('soğuk') : u.gruplar.any((g) => g.ad.toLowerCase().contains('buz'));
+    return soguk ? const ['Şekersiz', 'Az buz', 'Az süt', 'Pipetsiz'] : const ['Şekersiz', 'Az şekerli', 'Sıcak olmasın', 'Az süt'];
+  }
+
+  List<String> get _notParca => [for (final x in _not.text.split(',')) if (x.trim().isNotEmpty) x.trim()];
+  bool _notVar(String c) => _notParca.any((x) => x.toLowerCase() == c.toLowerCase());
+  void _notCip(String c) {
+    final p = _notParca;
+    final i = p.indexWhere((x) => x.toLowerCase() == c.toLowerCase());
+    if (i >= 0) {
+      p.removeAt(i);
+    } else {
+      p.add(c);
+    }
+    var m = p.join(', ');
+    if (m.length > 160) m = m.substring(0, 160);
+    _not.value = TextEditingValue(text: m, selection: TextSelection.collapsed(offset: m.length));
+  }
+
+  /// Not (v7, web .v7-not): hızlı çipler + uzayan tek satırlık alan (160 karakter).
   Widget _solNot() {
     final dolu = _not.text.trim().isNotEmpty;
-    return _v6Kart(
-      ikon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+    return _v7Kart(
+      ikon: (r) => Icon(Icons.chat_bubble_outline_rounded, size: 15, color: r),
       ad: 'Not',
-      sag: _bardakGrubu != null ? 'bardağa ve barista ekranına' : 'barista ekranına',
+      sag: _kartGrubu != null ? 'bardağa ve barista ekranına' : 'barista ekranına',
       dolu: dolu,
       altBosluk: 0,
-      child: KlavyeliAlan(
-        key: const ValueKey('tz-not'),
-        controller: _not,
-        maxLength: 160,
-        minLines: 2,
-        maxLines: 4,
-        multiline: true,
-        textCapitalization: TextCapitalization.sentences,
-        style: TextStyle(fontSize: 14.5, height: 1.35, color: Renk.yazi),
-        decoration: InputDecoration(
-          counterText: '',
-          isDense: true,
-          filled: true,
-          fillColor: Renk.yuzey,
-          hintText: 'Alerji, şekersiz, sıcak olmasın…',
-          hintStyle: TextStyle(fontSize: 13.5, color: Renk.soluk),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0x0F0F172A))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0x0F0F172A))),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.marka, width: 2)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final c in _notCipleri)
+            Builder(builder: (_) {
+              final on = _notVar(c);
+              return Material(
+                color: on ? Color.lerp(Renk.yuzey, Renk.marka, .12) : Renk.yuzey,
+                shape: StadiumBorder(side: BorderSide(color: on ? Renk.marka : const Color(0x140F172A), width: on ? 1.5 : 1)),
+                child: InkWell(
+                  key: ValueKey('tz-notcip-$c'),
+                  customBorder: const StadiumBorder(),
+                  onTap: () => _notCip(c),
+                  child: Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
+                    child: Center(widthFactor: 1, child: Text(c, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Renk.marka : Renk.yazi))),
+                  ),
+                ),
+              );
+            }),
+        ]),
+        const SizedBox(height: 9),
+        KlavyeliAlan(
+          key: const ValueKey('tz-not'),
+          controller: _not,
+          maxLength: 160,
+          minLines: 1,
+          maxLines: 4,
+          multiline: true,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(fontSize: 14, height: 1.35, color: Renk.yazi),
+          decoration: InputDecoration(
+            counterText: '',
+            isDense: true,
+            filled: true,
+            fillColor: Renk.yuzey,
+            hintText: 'Başka bir not yazın…',
+            hintStyle: TextStyle(fontSize: 13.5, color: Renk.soluk),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0x120F172A))),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0x120F172A))),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: Renk.marka, width: 2)),
+          ),
         ),
-      ),
+      ]),
     );
   }
 
@@ -476,26 +533,48 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     );
   }
 
-  /// Sol sütun v6 (2026-12-19, web aside.v5-sol.v6): sağdaki grup kartlarıyla aynı dil —
-  /// her grup kendi kartında (başlık simgesi + sağda ipucu), kompakt dikey kutular;
-  /// tek boyda dev düğme yerine sade "Standart · fiyat" satırı.
+  /// Sol sütun v7 (2026-12-19, web aside.v5-sol.v7): Servis (Burada / Take Away) en üstte iki
+  /// yan yana düğme; Boy tek boyda başlık satırında "Standart · fiyat", çok boyda kompakt
+  /// düğme dizisi; Buz/sıcaklık ikonlu dizi (kısa adlar); Not çipleri.
   List<Widget> _solBloklar({required bool dar}) {
-    final b = _bardakGrubu;
+    final sg = _servisGrubu;
+    final b = sg == null ? _bardakGrubu : null;
     final enBuyuk = u.varyantlar.length;
-    final boyIkon = _icecek ? _BoyIkon(boyut: 16, renk: Colors.white) : KategoriSimgesi(_tur, boyut: 17, renk: Colors.white);
+    Widget boyIkon(Color r) => _icecek ? _BoyIkon(boyut: 15, renk: r) : KategoriSimgesi(_tur, boyut: 16, renk: r);
     final boyAd = _icecek ? 'Boy' : 'Porsiyon';
+    final taSecili = sg != null && sg.secenekler.any((o) => _taPaket(o) && _secim[sg.id]!.contains(o.id));
     return [
+      if (sg != null)
+        _v7Kart(
+          ikon: (r) => _TaSimge('burada', boyut: 16, renk: r),
+          ad: 'Servis',
+          sag: _secim[sg.id]!.isEmpty ? 'birini seçin' : (taSecili ? 'ambalaj stoktan eklenir' : 'yalnız reçete düşer'),
+          dolu: _secim[sg.id]!.isNotEmpty,
+          eksik: _eksik?.id == sg.id,
+          child: _v7Dizi(iki: true, [
+            for (final o in sg.secenekler)
+              _v7Dugme(
+                ValueKey('tz-sec-${o.id}'),
+                simge: (on) => _TaSimge(_taPaket(o) ? 'paket' : 'burada', boyut: 22, renk: on ? Colors.white : Renk.marka),
+                ad: o.ad,
+                alt: o.fiyat > 0 ? '+${para(o.fiyat)}' : (_taPaket(o) ? 'ambalaj eklenir' : 'ambalaj düşmez'),
+                on: _secim[sg.id]!.contains(o.id),
+                bas: () => _dokun(sg, o),
+              ),
+          ]),
+        ),
       if (u.varyantlar.length > 1)
-        _v6Kart(
+        _v7Kart(
           ikon: boyIkon,
           ad: boyAd,
           sag: 'birini seçin',
           dolu: true,
-          child: _v6Izgara([
+          child: _v7Dizi([
             for (final (i, v) in u.varyantlar.indexed)
-              _v6Kutu(
+              _v7Dugme(
                 ValueKey('tz-boy-${v.id}'),
-                simge: _icecek ? _boySimge(v.ad, i, enBuyuk) : (on) => KategoriSimgesi(_tur, boyut: 20.0 + 6.0 * (enBuyuk <= 1 ? 1 : i / (enBuyuk - 1)), renk: on ? Colors.white : Renk.marka),
+                dik: true,
+                simge: _icecek ? _boySimge(v.ad, i, enBuyuk) : (on) => KategoriSimgesi(_tur, boyut: 16.0 + 5.0 * (enBuyuk <= 1 ? 1 : i / (enBuyuk - 1)), renk: on ? Colors.white : Renk.marka),
                 ad: v.ad,
                 alt: para(v.fiyat),
                 on: _varyant == v.id,
@@ -504,75 +583,51 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           ]),
         )
       else
-        _v6Kart(
+        _v7Kart(
           ikon: boyIkon,
           ad: boyAd,
-          sag: _icecek ? 'tek boy' : 'tek porsiyon',
+          sagW: Row(key: const ValueKey('tz-boy-standart'), mainAxisSize: MainAxisSize.min, children: [
+            Text('Standart', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.soluk)),
+            Text(' · ', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.soluk)),
+            Text(para(u.varyantlar.firstOrNull?.fiyat ?? u.kanalFiyati('pickup')),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Renk.yazi, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
           dolu: true,
-          child: Container(
-            key: const ValueKey('tz-boy-standart'),
-            height: 48,
-            padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-            decoration: BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0x0F0F172A))),
-            child: Row(children: [
-              SizedBox(
-                width: 30,
-                child: Center(child: _icecek ? _BoyIkon(boyut: 22, renk: Renk.marka) : KategoriSimgesi(_tur, boyut: 22, renk: Renk.marka)),
-              ),
-              const SizedBox(width: 9),
-              Expanded(child: Text('Standart', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi))),
-              Text(para(u.varyantlar.firstOrNull?.fiyat ?? u.kanalFiyati('pickup')),
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi, fontFeatures: const [FontFeature.tabularFigures()])),
-            ]),
-          ),
         ),
       if (b != null)
-        _v6Kart(
-          ikon: const Icon(Icons.local_cafe_outlined, size: 17),
+        _v7Kart(
+          ikon: (r) => Icon(Icons.local_cafe_outlined, size: 15, color: r),
           ad: 'Bardak tipi',
           sag: _secim[b.id]!.isEmpty ? _kural(b) : 'fiyat aynı',
           dolu: _secim[b.id]!.isNotEmpty,
           eksik: _eksik?.id == b.id,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _v6Izgara([
-              for (final s in b.secenekler)
-                _v6Kutu(
-                  ValueKey('tz-sec-${s.id}'),
-                  simge: (on) => KategoriSimgesi(_bardakSimgesi(s.ad), boyut: 24, renk: on ? Colors.white : Renk.marka),
-                  ad: _bardakAdi(s.ad),
-                  alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : _bardakAlt(s.ad),
-                  on: _secim[b.id]!.contains(s.id),
-                  bas: () => _dokun(b, s),
-                ),
-            ]),
-            // İşletme (2026-12-17): ambalaj stoğu bu seçime göre düşer — kartın içinde, sade satır.
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.inventory_2_outlined, size: 14, color: Renk.uyari)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('Stok kontrolünün doğru işlenmesi için lütfen hatalı seçim yapmayınız.',
-                      style: TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w600, color: _eksik?.id == b.id ? Renk.uyari : Renk.soluk)),
-                ),
-              ]),
-            ),
+          child: _v7Dizi([
+            for (final s in b.secenekler)
+              _v7Dugme(
+                ValueKey('tz-sec-${s.id}'),
+                dik: true,
+                simge: (on) => KategoriSimgesi(_bardakSimgesi(s.ad), boyut: 20, renk: on ? Colors.white : Renk.marka),
+                ad: _bardakAdi(s.ad),
+                alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : _bardakAlt(s.ad),
+                on: _secim[b.id]!.contains(s.id),
+                bas: () => _dokun(b, s),
+              ),
           ]),
         ),
       for (final g in _solGruplar)
-        _v6Kart(
-          ikon: Icon(_grupIkon(g.ad), size: 17),
+        _v7Kart(
+          ikon: (r) => Icon(_grupIkon(g.ad), size: 15, color: r),
           ad: tezgahGrupAdi(g.ad),
           sag: _kural(g),
           dolu: _secim[g.id]!.isNotEmpty,
           eksik: _eksik?.id == g.id,
-          child: _v6Izgara([
+          child: _v7Dizi([
             for (final s in g.secenekler)
-              _v6Kutu(
+              _v7Dugme(
                 ValueKey('tz-sec-${s.id}'),
-                simge: (on) => _SecenekIkon(s.ad, grup: g.ad, renk: on ? Colors.white : Renk.marka),
-                ad: s.ad,
+                dik: true,
+                simge: (on) => _SecenekIkon(s.ad, grup: g.ad, boyut: 22, renk: on ? Colors.white : Renk.marka),
+                ad: _kisaSecenek(s.ad, g.ad),
                 alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : null,
                 on: _secim[g.id]!.contains(s.id),
                 bas: () => _dokun(g, s),
@@ -582,86 +637,99 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     ];
   }
 
-  /// v6 grup kartı (web .v6-k): gömük zemin, 18 köşe; eksik zorunlu grupta uyarı çerçevesi.
-  Widget _v6Kart({required Widget ikon, required String ad, required String sag, required Widget child, bool dolu = false, bool eksik = false, double altBosluk = 12}) {
+  /// Buz grubunda "Normal buz" → "Normal" (dizide kısa); diğer gruplarda ad aynen.
+  static String _kisaSecenek(String ad, String grup) {
+    final a = ad.trim();
+    if (grup.toLowerCase().contains('buz') && RegExp(r' buz$', caseSensitive: false).hasMatch(a)) return a.substring(0, a.length - 4);
+    return a;
+  }
+
+  /// v7 grup kartı (web .v7-k): gömük zemin, 16 köşe; başlık 28 px simge + ad + sağda ipucu.
+  Widget _v7Kart({required Widget Function(Color) ikon, required String ad, String? sag, Widget? sagW, Widget? child, bool dolu = false, bool eksik = false, double altBosluk = 10}) {
     return Padding(
       padding: EdgeInsets.only(bottom: altBosluk),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
         decoration: BoxDecoration(
           color: Renk.ic,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: eksik ? Renk.uyari.withValues(alpha: .4) : Colors.transparent),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: eksik ? Renk.uyari.withValues(alpha: .45) : Colors.transparent),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              width: 32,
-              height: 32,
+              width: 28,
+              height: 28,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: eksik ? Renk.uyari : (dolu ? Renk.marka : Renk.yuzey), borderRadius: BorderRadius.circular(10)),
-              child: IconTheme(data: IconThemeData(color: dolu || eksik ? Colors.white : Renk.soluk), child: ikon),
+              decoration: BoxDecoration(color: eksik ? Renk.uyari : (dolu ? Renk.marka : Renk.yuzey), borderRadius: BorderRadius.circular(9)),
+              child: ikon(dolu || eksik ? Colors.white : Renk.soluk),
             ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Renk.yazi))),
+            const SizedBox(width: 9),
+            Expanded(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Renk.yazi))),
             const SizedBox(width: 8),
-            Text(sag, style: TextStyle(fontSize: 12, fontWeight: eksik ? FontWeight.w800 : FontWeight.w700, color: eksik ? Renk.uyari : Renk.soluk)),
+            if (sagW != null)
+              sagW
+            else if (sag != null)
+              Text(sag, style: TextStyle(fontSize: 11.5, fontWeight: eksik ? FontWeight.w800 : FontWeight.w700, color: eksik ? Renk.uyari : Renk.soluk)),
           ]),
-          const SizedBox(height: 10),
-          child,
+          if (child != null) ...[const SizedBox(height: 9), child],
         ]),
       ),
     );
   }
 
-  /// Kutular (web .v6-kt): en az 112 px'lik eşit sütunlar, 8 px aralık.
-  Widget _v6Izgara(List<Widget> l) => LayoutBuilder(builder: (_, k) {
-        final n = math.max(1, ((k.maxWidth + 8) / (112 + 8)).floor());
-        final w = (k.maxWidth - 8 * (n - 1)) / n;
-        return Wrap(spacing: 8, runSpacing: 8, children: [for (final x in l) SizedBox(width: w, child: x)]);
-      });
+  /// Düğme dizisi (web .v7-seg): beyaz zemin, 4 px iç boşluk; ikili ya da en az 78 px'lik eşit sütunlar.
+  Widget _v7Dizi(List<Widget> l, {bool iki = false}) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(13), border: Border.all(color: const Color(0x120F172A))),
+        child: LayoutBuilder(builder: (_, k) {
+          final n = iki ? 2 : math.max(1, math.min(l.length, ((k.maxWidth + 4) / (78 + 4)).floor()));
+          final w = (k.maxWidth - 4 * (n - 1)) / n;
+          return Wrap(spacing: 4, runSpacing: 4, children: [for (final x in l) SizedBox(width: w, child: x)]);
+        }),
+      );
 
-  /// v6 kutu (web .v6-t): dikey, kompakt (en az 78 px); seçili → marka geçişli.
-  Widget _v6Kutu(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas}) {
+  /// Dizi düğmesi (web .v7-s): yatayda simge + ad/alt, dikeyde (dik) üst üste; seçili → marka geçişli.
+  Widget _v7Dugme(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas, bool dik = false}) {
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
+    final yazi = TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.yazi);
+    final altS = TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.soluk);
+    final Widget ic = dik
+        ? Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 22, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: simge(on)))),
+            const SizedBox(height: 1),
+            Text(ad, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: yazi),
+            if (alt != null) Text(alt, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: altS),
+          ])
+        : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            simge(on),
+            const SizedBox(width: 9),
+            Flexible(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: yazi),
+                if (alt != null) Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: altS),
+              ]),
+            ),
+          ]);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: key,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         onTap: bas,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          constraints: const BoxConstraints(minHeight: 78),
-          padding: const EdgeInsets.fromLTRB(6, 9, 6, 8),
+          constraints: BoxConstraints(minHeight: dik ? 58 : 52),
+          padding: dik ? const EdgeInsets.symmetric(horizontal: 4, vertical: 6) : const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? null : Renk.yuzey,
             gradient: on ? LinearGradient(colors: [Renk.marka, marka2], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
-            borderRadius: BorderRadius.circular(14),
-            border: on ? null : Border.all(color: const Color(0x0F0F172A)),
-            boxShadow: on
-                ? [BoxShadow(color: Renk.marka.withValues(alpha: .5), blurRadius: 18, spreadRadius: -8, offset: const Offset(0, 8))]
-                : const [BoxShadow(color: Color(0x120F172A), blurRadius: 2, offset: Offset(0, 1))],
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: on ? [BoxShadow(color: Renk.marka.withValues(alpha: .5), blurRadius: 14, spreadRadius: -8, offset: const Offset(0, 6))] : null,
           ),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 26, child: Center(child: simge(on))),
-            const SizedBox(height: 2),
-            Text(ad,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.yazi)),
-            if (alt != null) ...[
-              const SizedBox(height: 2),
-              Text(alt,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w700, color: on ? Colors.white.withValues(alpha: .9) : Renk.soluk)),
-            ],
-          ]),
+          child: ic,
         ),
       ),
     );
@@ -870,7 +938,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         o,
         cipEnAz: _grupEn(x, o, DefaultTextStyle.of(context).style, MediaQuery.textScalerOf(context)),
         ikon: Icon(_grupIkon(x.ad), size: o.baslikH * .58),
-        ad: tezgahGrupAdi(x.ad),
+        ad: _grupAdi(x),
         sag: !tek && sec.isNotEmpty ? '${sec.length}${(x.enCok ?? 0) > 0 ? ' / ${x.enCok}' : ''} seçili' : _kural(x),
         sayac: !tek && sec.isNotEmpty,
         dolu: sec.isNotEmpty,
@@ -887,7 +955,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       o,
       ikon: Icon(Icons.edit_note_rounded, size: o.baslikH * .62),
       ad: 'Not',
-      sag: _bardakGrubu != null ? 'bardağa ve barista ekranına yazılır' : 'barista ekranına yazılır',
+      sag: _kartGrubu != null ? 'bardağa ve barista ekranına yazılır' : 'barista ekranına yazılır',
       dolu: dolu,
       cipler: const [],
       alt: KlavyeliAlan(
@@ -1108,7 +1176,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 onTap: eksik != null ? null : _onayla,
                 child: Center(
                   child: eksik != null
-                      ? Text('${tezgahGrupAdi(eksik.ad)} seçin', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white))
+                      ? Text('${_grupAdi(eksik)} seçin', style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w800, color: Colors.white))
                       : Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           // Dar telefonda (fiyat geniş) taşmasın: gerekirse orantılı küçülür.
@@ -1215,9 +1283,10 @@ class _BardakCizer extends CustomPainter {
 /// Buz / sıcaklık seçeneği simgesi (web secenekSimgesi birebir): Normal buz iki küp,
 /// Az buz tek küp, Ekstra buz üç küp, Buzsuz üstü çizili küp; sıcaklıkta alev/termometre.
 class _SecenekIkon extends StatelessWidget {
-  const _SecenekIkon(this.ad, {this.grup = '', required this.renk});
+  const _SecenekIkon(this.ad, {this.grup = '', required this.renk, this.boyut = 30});
   final String ad, grup;
   final Color renk;
+  final double boyut;
 
   @override
   Widget build(BuildContext context) {
@@ -1241,9 +1310,9 @@ class _SecenekIkon extends StatelessWidget {
               : a.contains('soğuk')
                   ? Icons.ac_unit_rounded
                   : Icons.local_fire_department_outlined; // "Normal" sıcaklık
-      return Icon(i, size: 28, color: renk);
+      return Icon(i, size: boyut * 28 / 30, color: renk);
     }
-    return CustomPaint(size: const Size(30, 30), painter: _KupBoyaci(kupler, cizgi, renk));
+    return CustomPaint(size: Size.square(boyut), painter: _KupBoyaci(kupler, cizgi, renk));
   }
 }
 
@@ -1271,4 +1340,25 @@ class _KupBoyaci extends CustomPainter {
 
   @override
   bool shouldRepaint(_KupBoyaci o) => o.renk != renk || o.cizgi != cizgi || o.kupler != kupler;
+}
+
+/// Servis tipi simgesi (web BS.burada / BS.paket, lucide store / package).
+class _TaSimge extends StatelessWidget {
+  const _TaSimge(this.tur, {required this.boyut, required this.renk});
+  final String tur;
+  final double boyut;
+  final Color renk;
+
+  static const _yol = {
+    'burada': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-2.4-1.4A2.7 2.7 0 0 1 15.2 12 2.7 2.7 0 0 1 12 10.6 2.7 2.7 0 0 1 8.8 12a2.7 2.7 0 0 1-2.4-1.4A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>',
+    'paket': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>',
+  };
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.string(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${_yol[tur]}</svg>',
+        width: boyut,
+        height: boyut,
+        colorFilter: ColorFilter.mode(renk, BlendMode.srcIn),
+      );
 }

@@ -423,6 +423,8 @@ class Secenek {
   String get ad => _metin(ham['name']) ?? '';
   int get fiyat => tamSayi(ham['price_minor']);
   bool get varsayilan => ham['is_default'] == true;
+  /// Servis tipi simgesi (2026-12-19, web 0.38.0): 'burada' / 'paket'; eski katalogda yok.
+  String? get ikon => _metin(ham['ikon']);
 }
 
 class SecenekGrubu {
