@@ -370,8 +370,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     _sqr = SadakatQrDenetci(_api, bagli: _sqrBagli);
     _sqr.kod.addListener(_musteriPlanla);
     _musteri.acik.addListener(_musteriPlanla);
-    final dur = context.durum;
-    if (_musteri.destekli) _musteri.izle(() => dur.tercihOku(MusteriEkrani.otomatikTercih));
+    // Kasa ikinci ekranı kendiliğinden açmaz (izle yok); yalnız zaten açıksa yayın yapar.
     _yukle();
     _posDurumu();
     _kasalariYukle();
