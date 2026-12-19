@@ -9,9 +9,11 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app/hareket.dart';
 import '../core/bicim.dart';
+import '../core/sadakat_qr.dart' show sadakatMaske;
 import 'isletme_logosu.dart';
 import 'reklam_video.dart';
 import 'urun_gorseli.dart';
@@ -744,11 +746,14 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               SizedBox(height: .9 * em),
               Text('Bu alışverişte ${para(kazanc)} kazandınız', style: TextStyle(fontSize: 1.15 * em, fontWeight: FontWeight.w600, color: _c('kazanc_yazi', 0xFFB45309))),
             ],
-            if (sad != null) ...[
+            if (sad != null && ((sad['kartlar'] as List?) ?? const []).isNotEmpty) ...[
+              SizedBox(height: 1.1 * em),
+              _tesekkurKart(sad, em),
+            ] else if (sad != null) ...[
               SizedBox(height: .6 * em),
               Text.rich(TextSpan(children: [
-                WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.only(right: .3 * em), child: Icon(Icons.star_rounded, size: 1.2 * em, color: const Color(0xFFF59E0B)))),
-                TextSpan(text: '${sad['uye_adi'] ?? ''} · puanınız hesabınıza işlendi'),
+                WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.only(right: .35 * em), child: Icon(Icons.credit_card_rounded, size: 1.2 * em, color: _marka))),
+                TextSpan(text: '${sadakatMaske('${sad['uye_adi'] ?? ''}')} · puanınız hesabınıza işlendi'),
               ]), style: TextStyle(fontSize: 1.1 * em, color: _ikinci)),
             ],
             SizedBox(height: 2 * em),
@@ -757,6 +762,220 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         ),
       ),
     ]);
+  }
+
+  /* ───────── SADAKAT (2026-12-19, web MusteriEkran v3 birebir: kurumsal kart) ───────── */
+
+  Map? get _qr => _d['sadakat_qr'] as Map?;
+
+  /// Kod süresi dolmadıysa ve sipariş ekranındaysak QR çizilir (kasa yenisini gönderir).
+  bool get _qrGecerli {
+    final q = _qr;
+    if (q == null || '${q['url'] ?? ''}'.isEmpty || _d['durum'] != 'siparis') return false;
+    final b = _i(q['bitis']);
+    return b == 0 || b > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  String _damga(Map k, int n, {bool islendi = false}) {
+    final hedef = _i(k['hedef']);
+    final dolu = math.min(hedef, _i(k['damga']));
+    final artis = _i(k['artis']);
+    if (islendi) return n <= dolu ? (n > dolu - artis ? 'yeni' : 'dolu') : '';
+    if (n <= dolu) return 'dolu';
+    if (n <= dolu + artis) return 'bekl';
+    return '';
+  }
+
+  Widget _izgara(Map k, double em, {bool islendi = false}) {
+    final n = math.min(_i(k['hedef']), 12);
+    return Row(children: [
+      for (var i = 1; i <= n; i++) ...[
+        if (i > 1) SizedBox(width: .3 * em),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 1.5 * em),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: () {
+                final t = _damga(k, i, islendi: islendi);
+                return Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: t == 'dolu' || t == 'yeni' ? _marka : (t == 'bekl' ? _markaAcik : null),
+                    border: t == 'dolu' || t == 'yeni' ? null : Border.all(color: t == 'bekl' ? _marka : _cizgi, width: 1.5),
+                    boxShadow: t == 'yeni' ? [BoxShadow(color: _markaAcik, spreadRadius: .2 * em)] : null,
+                  ),
+                );
+              }(),
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  Widget _rozet(String m, double em) => Container(
+        padding: EdgeInsets.symmetric(horizontal: .65 * em, vertical: .2 * em),
+        decoration: BoxDecoration(color: _markaAcik, borderRadius: BorderRadius.circular(99)),
+        child: Text(m, style: TextStyle(fontSize: .78 * em, fontWeight: FontWeight.w700, color: _marka)),
+      );
+
+  Widget _kartSatiri(Map k, double em, {bool islendi = false}) {
+    final hedef = _i(k['hedef']);
+    final damga = math.min(hedef, _i(k['damga']));
+    return Container(
+      margin: EdgeInsets.only(top: .75 * em),
+      padding: EdgeInsets.only(top: .7 * em),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: _cizgi))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Expanded(child: Text('${k['ad'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .9 * em, color: _ikinci))),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: '$damga', style: TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+            TextSpan(text: '/$hedef', style: TextStyle(fontWeight: FontWeight.w500, color: _soluk)),
+          ]), style: TextStyle(fontSize: .9 * em, fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
+        SizedBox(height: .45 * em),
+        _izgara(k, em, islendi: islendi),
+        if (!islendi && _i(k['artis']) > 0) Padding(padding: EdgeInsets.only(top: .45 * em), child: _rozet('+${_i(k['artis'])} damga · ödeme sonrası', em)),
+        if (islendi && hedef > 0 && _i(k['damga']) >= hedef) Padding(padding: EdgeInsets.only(top: .45 * em), child: _rozet('Ödülünüz hazır · kasada isteyebilirsiniz', em)),
+      ]),
+    );
+  }
+
+  Widget _ikonKutu(IconData ik, double em) => Container(
+        width: 2.3 * em,
+        height: 2.3 * em,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: _markaAcik, borderRadius: BorderRadius.circular(.65 * em)),
+        child: Icon(ik, size: 1.25 * em, color: _marka),
+      );
+
+  Widget _etiket(String t, double em) =>
+      Text(t.toUpperCase(), style: TextStyle(fontSize: .72 * em, fontWeight: FontWeight.w600, letterSpacing: .1 * em, color: _soluk));
+
+  /// Bağlı üye: maskeli ad + damga ızgaraları (+ bu alışverişin bekleyen damgası) + puan.
+  Widget _sadakatKart(Map sad, double em) {
+    final kartlar = ((sad['kartlar'] as List?) ?? const []).whereType<Map>().toList();
+    final kazanim = ((sad['kazanim'] as List?) ?? const []).whereType<Map>().toList();
+    final puan = sad['puan'] as Map?;
+    final bakiye = '${sad['bakiye_metni'] ?? ''}';
+    Widget cizgiSatir(String a, String b) => Container(
+          margin: EdgeInsets.only(top: .7 * em),
+          padding: EdgeInsets.only(top: .65 * em),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: _cizgi))),
+          child: Row(children: [
+            Expanded(child: Text(a, style: TextStyle(fontSize: .9 * em, color: _ikinci))),
+            Text(b, style: TextStyle(fontSize: .9 * em, fontWeight: FontWeight.w700, color: _marka, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+        );
+    return Container(
+      margin: EdgeInsets.only(top: em),
+      padding: EdgeInsets.symmetric(horizontal: em, vertical: .85 * em),
+      decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(.9 * em), border: Border.all(color: _cizgi)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          _ikonKutu(Icons.credit_card_rounded, em),
+          SizedBox(width: .75 * em),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _etiket('Sadakat üyesi', em),
+              Text(sadakatMaske('${sad['uye_adi'] ?? ''}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700, color: _ink)),
+              if (bakiye.isNotEmpty) Text(bakiye, style: TextStyle(fontSize: .85 * em, color: _ikinci)),
+            ]),
+          ),
+        ]),
+        if (kartlar.isNotEmpty)
+          for (final k in kartlar) _kartSatiri(k, em)
+        else
+          for (final z in kazanim) cizgiSatir('${z['kart'] ?? ''}', '${z['metin'] ?? ''}'),
+        if (puan != null) cizgiSatir('${puan['ad'] ?? 'Puan'}', '${(_i(puan['bakiye_minor']) ~/ 100)} puan'),
+      ]),
+    );
+  }
+
+  /// Üye yokken: telefonla okutulup sadakat kartına bağlanma kodu.
+  Widget _qrKart(double em) {
+    final q = _qr!;
+    final kalanMs = math.max(0, _i(q['bitis']) - DateTime.now().millisecondsSinceEpoch);
+    final dk = (kalanMs / 60000).ceil().clamp(1, 10);
+    final oran = (kalanMs / 600000).clamp(0.0, 1.0);
+    final program = '${q['program'] ?? ''}';
+    return Container(
+      margin: EdgeInsets.only(top: em),
+      padding: EdgeInsets.all(.9 * em),
+      decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(.9 * em), border: Border.all(color: _cizgi)),
+      child: Row(children: [
+        Container(
+          padding: EdgeInsets.all(.35 * em),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(.6 * em), border: Border.all(color: _cizgi)),
+          child: QrImageView(
+            data: '${q['url']}',
+            size: 6.4 * em,
+            padding: EdgeInsets.zero,
+            backgroundColor: Colors.white,
+            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF14161F)),
+            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF14161F)),
+          ),
+        ),
+        SizedBox(width: em),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _etiket('Sadakat programı', em),
+            SizedBox(height: .25 * em),
+            Text('Sadakat kartınıza ekleyin', style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700, color: _ink, height: 1.25)),
+            SizedBox(height: .25 * em),
+            Text(program.isNotEmpty ? '$program.' : 'Bu alışverişin kazanımı hesabınıza işlensin.', style: TextStyle(fontSize: .85 * em, color: _ikinci, height: 1.3)),
+            SizedBox(height: .45 * em),
+            Row(children: [
+              Icon(Icons.qr_code_scanner_rounded, size: 1.05 * em, color: _marka),
+              SizedBox(width: .4 * em),
+              Flexible(child: Text('Kameranızla okutun', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w600, color: _marka))),
+            ]),
+            SizedBox(height: .4 * em),
+            Row(children: [
+              Container(
+                width: 6 * em,
+                height: .22 * em,
+                decoration: BoxDecoration(color: _markaAcik, borderRadius: BorderRadius.circular(99)),
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: oran,
+                  heightFactor: 1,
+                  child: DecoratedBox(decoration: BoxDecoration(color: _marka, borderRadius: BorderRadius.circular(99))),
+                ),
+              ),
+              SizedBox(width: .5 * em),
+              Text('$dk dk', style: TextStyle(fontSize: .72 * em, color: _soluk, fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Teşekkür sahnesi: kazanım işlendikten sonra güncel ızgara.
+  Widget _tesekkurKart(Map sad, double em) {
+    final kartlar = ((sad['kartlar'] as List?) ?? const []).whereType<Map>();
+    return Container(
+      width: 26 * em,
+      padding: EdgeInsets.symmetric(horizontal: 1.2 * em, vertical: em),
+      decoration: BoxDecoration(
+        color: _kart,
+        borderRadius: BorderRadius.circular(em),
+        border: Border.all(color: _cizgi),
+        boxShadow: [BoxShadow(color: const Color(0x4D14161F), blurRadius: 2 * em, spreadRadius: -1.2 * em, offset: Offset(0, em))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(Icons.credit_card_rounded, size: 1.3 * em, color: _marka),
+          SizedBox(width: .5 * em),
+          Expanded(child: Text(sadakatMaske('${sad['uye_adi'] ?? ''}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, color: _ink))),
+          Text('kazanımınız işlendi', style: TextStyle(fontSize: .82 * em, fontWeight: FontWeight.w600, color: _yesil)),
+        ]),
+        for (final k in kartlar) _kartSatiri(k, em, islendi: true),
+      ]),
+    );
   }
 
   BoxDecoration _kartKutu(double em) => BoxDecoration(
@@ -924,53 +1143,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             Expanded(child: Text('${para(kazanc)} kazancınız var', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, color: _c('kazanc_yazi', 0xFFB45309)))),
           ]),
         ),
-      if (sad != null)
-        Container(
-          margin: EdgeInsets.only(top: em),
-          padding: EdgeInsets.symmetric(horizontal: em, vertical: .9 * em),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(em),
-            gradient: LinearGradient(colors: [_c('sadakat_1', 0xFFFBBF24), _c('sadakat_2', 0xFFF59E0B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          ),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(color: _c('sadakat_yazi', 0xFF3B2300)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Container(
-                  width: 2.2 * em,
-                  height: 2.2 * em,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0x73FFFFFF), borderRadius: BorderRadius.circular(.7 * em)),
-                  child: Icon(Icons.star_rounded, size: 1.3 * em, color: _c('sadakat_yazi', 0xFF3B2300)),
-                ),
-                SizedBox(width: .7 * em),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${sad['uye_adi'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w700)),
-                    if ('${sad['bakiye_metni'] ?? ''}'.isNotEmpty) Opacity(opacity: .8, child: Text('${sad['bakiye_metni']}', style: TextStyle(fontSize: .85 * em))),
-                  ]),
-                ),
-              ]),
-              for (final z in (sad['kazanim'] as List? ?? const []).whereType<Map>())
-                Container(
-                  margin: EdgeInsets.only(top: .6 * em),
-                  padding: EdgeInsets.only(top: .6 * em),
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x263B2300)))),
-                  child: Row(children: [
-                    Expanded(child: Text('${z['kart'] ?? ''}', style: TextStyle(fontSize: .9 * em))),
-                    Text('${z['metin'] ?? ''}', style: TextStyle(fontSize: .9 * em, fontWeight: FontWeight.w800)),
-                  ]),
-                ),
-              if ((sad['kazanim'] as List? ?? const []).isEmpty)
-                Container(
-                  margin: EdgeInsets.only(top: .6 * em),
-                  padding: EdgeInsets.only(top: .6 * em),
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x263B2300)))),
-                  child: Text('Bu alışverişle puan kazanıyorsunuz', style: TextStyle(fontSize: .9 * em)),
-                ),
-            ]),
-          ),
-        ),
+      if (sad != null) _sadakatKart(sad, em),
+      if (sad == null && _qrGecerli) _qrKart(em),
     ];
     final toplamKart = Container(
       margin: EdgeInsets.only(top: em),

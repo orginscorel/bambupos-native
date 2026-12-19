@@ -6,8 +6,10 @@ import '../app/tema.dart';
 import '../core/durum.dart';
 
 class UstBildirimVeri {
-  UstBildirimVeri(this.baslik, this.metin, this.hata, this.sure, this.no);
+  UstBildirimVeri(this.baslik, this.metin, this.hata, this.sure, this.no, [this.eylem]);
   final String baslik;
+  /// İsteğe bağlı tek eylem düğmesi (ör. sadakat QR "Kaldır"); varsa kart dokunulabilir olur.
+  final ({String ad, VoidCallback calis})? eylem;
   final String metin;
   final bool hata;
   final Duration sure;
@@ -25,13 +27,14 @@ class UstBildirim extends StatefulWidget {
   static final deger = ValueNotifier<UstBildirimVeri?>(null);
   static int _no = 0;
 
-  static void goster(String baslik, {String metin = '', bool hata = false, Duration? sure}) {
+  static void goster(String baslik, {String metin = '', bool hata = false, Duration? sure, ({String ad, VoidCallback calis})? eylem}) {
     deger.value = UstBildirimVeri(
       baslik,
       metin,
       hata,
       sure ?? Duration(milliseconds: hata ? 3500 : 2000),
       ++_no,
+      eylem,
     );
   }
 
@@ -82,6 +85,7 @@ class _UstBildirimState extends State<UstBildirim> {
       left: 12,
       right: 12,
       child: IgnorePointer(
+        ignoring: v?.eylem == null,
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
@@ -122,6 +126,23 @@ class _UstBildirimState extends State<UstBildirim> {
                   Text(v.metin, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: yazi.withValues(alpha: .9))),
               ]),
             ),
+            if (v.eylem != null) ...[
+              const SizedBox(width: 12),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: yazi,
+                  backgroundColor: yazi.withValues(alpha: .12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  minimumSize: const Size(0, 32),
+                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                onPressed: () {
+                  UstBildirim.deger.value = null;
+                  v.eylem!.calis();
+                },
+                child: Text(v.eylem!.ad),
+              ),
+            ],
           ]),
         ),
       ),

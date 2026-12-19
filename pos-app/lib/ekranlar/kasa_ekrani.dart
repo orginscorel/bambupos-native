@@ -11,6 +11,8 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/katalog_deposu.dart';
 import '../core/modeller.dart';
+import '../core/musteri_ekrani.dart';
+import '../core/sadakat_qr.dart';
 import '../core/pos_cihaz.dart';
 import '../core/senkron_merkezi.dart';
 import 'adet_kartlari.dart';
@@ -21,6 +23,7 @@ import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
+import 'ust_bildirim.dart';
 
 /// KASA — web /panel/kasa (Cashier.vue) birebiri. Şartname:
 /// /root/work/spec/kasa.md (bölüm numaraları ona göre).
@@ -254,10 +257,121 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   bool get _ikramEder => _can('orders.comp');
   bool get _bahsisAcik => _o.eklenti('tips', varsayilan: false);
 
+  /* ───────── MÜŞTERİ EKRANI + SADAKAT QR (2026-12-19, web Cashier birebir) ─────────
+     Seçili adisyon ikinci ekrana yansır. Kalan tutar ve bağlı üye yokken müşteri
+     ekranında QR çıkar; sunucu bağı adisyona kendisi yazar (başka üye varsa
+     üzerine yazmaz), burada yalnız üye rozeti tazelenir. */
+  final _musteri = MusteriEkrani.ornek;
+  late final SadakatQrDenetci _sqr;
+  String? _meImza;
+  bool _mePlanli = false;
+
+  void _sqrBagli(SadakatQrBag b) {
+    final s = _secili;
+    if (!mounted || s == null || b.anahtar != 'adisyon:${s.id}') return;
+    setState(() => _sadakatUye = b.uye);
+    _sadakatUyeTazele();
+    UstBildirim.goster(
+      b.yeniUye ? 'Yeni sadakat üyesi bağlandı' : 'Sadakat üyesi bağlandı',
+      metin: '${b.maske}${b.telSon.isEmpty ? '' : ' · ${b.telSon}'} · QR ile. Puan bu adisyona işlenecek.',
+      sure: const Duration(seconds: 12),
+      eylem: (
+        ad: 'Kaldır',
+        calis: () async {
+          final id = s.id;
+          try {
+            await _api.delete('/api/v1/sadakat/adisyon/$id/uye');
+            if (mounted && _secili?.id == id) setState(() => _sadakatUye = null);
+          } on ApiHata {
+            if (mounted) context.bildir2('Kaldırılamadı', 'Sadakat bağı silinemedi.', hata: true);
+          }
+        },
+      ),
+    );
+  }
+
+  /// Çizimden sonra (birleştirerek) müşteri ekranını tazeler; aynı içerik tekrar gönderilmez.
+  void _musteriPlanla() {
+    if (_mePlanli) return;
+    _mePlanli = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _mePlanli = false;
+      _musteriKasa();
+    });
+  }
+
+  void _musteriKasa() {
+    if (!mounted) return;
+    final s = _secili;
+    final d = _detay;
+    final hazir = s != null && d != null && d.id == s.id && _sekme != 'debts';
+    final sadakatAcik = _o.eklenti('loyalty', varsayilan: false);
+    _sqr.guncelle(
+      kosul: hazir && sadakatAcik && _musteri.acik.value && s.kalan > 0 && _sadakatUye == null,
+      anahtar: 'adisyon:${s?.id ?? 0}',
+      orderId: s?.id,
+    );
+    if (!_musteri.acik.value) return;
+    if (!hazir) {
+      if (_meImza != 'bos') {
+        _meImza = 'bos';
+        _musteri.bosalt();
+      }
+      return;
+    }
+    final kalemler = [
+      for (final k in d.aktifKalemler)
+        if (!k.iade)
+          MusteriEkranKalem(
+            ad: k.ad,
+            varyant: k.varyant,
+            adet: k.adet,
+            birim: k.adet > 0 ? (k.ikram ? 0 : k.tutar) ~/ k.adet : 0,
+            tutar: k.ikram ? 0 : k.tutar,
+            ikram: k.ikram,
+            liste: !k.ikram && k.listeTutar > k.tutar ? k.listeTutar : null,
+          ),
+    ];
+    final u = sadakatAcik ? _sadakatUye : null;
+    final odendi = s.kalan <= 0 && s.odenen > 0;
+    Map<String, dynamic>? sad;
+    if (u != null) {
+      final kartlar = ((u['kartlar'] as List?) ?? const []).whereType<Map>().toList();
+      final damga = kartlar.fold<int>(0, (t, k) => t + (k['tur'] == 'damga' ? ((k['damga'] as num?)?.toInt() ?? 0) : 0));
+      final puanMinor = (u['puan_minor'] as num?)?.toInt() ?? 0;
+      final puanKarti = kartlar.where((k) => k['tur'] == 'puan').firstOrNull;
+      sad = {
+        'uye_adi': '${u['ad'] ?? ''}',
+        'bakiye_metni': damga > 0 ? '$damga damga' : (puanMinor > 0 ? '${para(puanMinor)} puan' : null),
+        'kazanim': const [],
+        'kartlar': [
+          for (final k in kartlar)
+            if (k['tur'] != 'puan' && ((k['hedef'] as num?) ?? 0) > 0) {'ad': '${k['ad']}', 'damga': (k['damga'] as num?)?.toInt() ?? 0, 'hedef': (k['hedef'] as num).toInt(), 'artis': 0},
+        ],
+        'puan': puanKarti == null ? null : {'ad': '${puanKarti['ad']}', 'bakiye_minor': puanMinor, 'artis_minor': 0},
+        'islendi': odendi,
+      };
+    }
+    final qr = sad == null ? _sqr.kod.value?.yayin() : null;
+    final imza = jsonEncode([s.id, [for (final k in kalemler) k.json()], s.toplam, s.odenen, s.kalan, s.indirim, sad, qr]);
+    if (imza == _meImza) return;
+    _meImza = imza;
+    if (odendi) {
+      _musteri.odendi(s.toplam, sadakat: sad);
+      return;
+    }
+    _musteri.yayinla(kalemler: kalemler, indirim: s.indirim, odenen: s.odenen, sadakat: sad, sadakatQr: qr);
+  }
+
   @override
   void initState() {
     super.initState();
     _api = context.api;
+    _sqr = SadakatQrDenetci(_api, bagli: _sqrBagli);
+    _sqr.kod.addListener(_musteriPlanla);
+    _musteri.acik.addListener(_musteriPlanla);
+    final dur = context.durum;
+    if (_musteri.destekli) _musteri.izle(() => dur.tercihOku(MusteriEkrani.otomatikTercih));
     _yukle();
     _posDurumu();
     _kasalariYukle();
@@ -290,6 +404,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _musteri.acik.removeListener(_musteriPlanla);
+    _sqr.kapat();
+    if (_meImza != null && _meImza != 'bos') _musteri.bosalt();
     _tur?.cancel();
     _canli?.cancel();
     _oyunTik?.cancel();
@@ -2095,6 +2212,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     final g = MediaQuery.sizeOf(context).width;
     final genis = g >= 1024;
     final tahsilat = _sekme == 'debts' ? _borclu != null : _secili != null;
+    _musteriPlanla();
 
     Widget govde;
     if (!tahsilat) {

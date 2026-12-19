@@ -391,6 +391,28 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
 
+  // 2026-12-19: tek boy + Bardak tipi (Cofil Iced Americano) — web seçenek penceresi v6 karşılığı.
+  testWidgets('tezgah secim v6 tek boy', (t) async {
+    await _boyut(t, const Size(1366, 768));
+    final d = await _durum();
+    Map<String, dynamic> sec(int id, String ad, [int f = 0]) => {'id': id, 'name': ad, 'price_minor': f, 'is_default': false};
+    final urun = Urun({
+      'id': 502, 'name': 'Iced Americano', 'price_minor': 15000, 'variants': [],
+      'option_groups': [
+        {'id': 10, 'name': 'Servis · sıcak', 'is_required': true, 'selection_type': 'single', 'options': [sec(101, 'Fincanda'), sec(102, 'Karton bardakta')]},
+        {'id': 15, 'name': 'Buz', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(151, 'Normal buz'), 'is_default': true}, sec(153, 'Ekstra buz'), sec(154, 'Buzsuz')]},
+        {'id': 13, 'name': 'Ekstra shot', 'is_required': false, 'selection_type': 'single', 'options': [sec(131, '+1 shot espresso', 3000), sec(132, '+2 shot espresso', 5500)]},
+        {'id': 12, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 3, 'options': [sec(121, 'Vanilya', 2000), sec(122, 'Karamel', 2000), sec(123, 'Fındık', 2000), sec(124, 'Beyaz çikolata', 2000)]},
+        {'id': 16, 'name': 'Tatlandırıcı', 'is_required': false, 'selection_type': 'multiple', 'max_select': 2, 'options': [sec(161, 'Beyaz şeker'), sec(162, 'Esmer şeker'), sec(163, 'Bal', 1000), sec(164, 'Tatlandırıcı')]},
+      ],
+    });
+    await t.pumpWidget(_uygulama(d, Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => tezgahSecimiAc(c, urun), child: const Text('Aç')))))));
+    await t.tap(find.text('Aç'));
+    await _bekle(t);
+    await _yaz(t, '14-secim-v6-tek-boy');
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
+
   // K/O/B'siz ürün (tatlı): Boy "Standart" sol sütunda (2026-12-17).
   testWidgets('tezgah secim v5 tatli', (t) async {
     await _boyut(t, const Size(1366, 768));
@@ -1545,6 +1567,27 @@ void main() {
     ('bos', {'durum': 'bos', 'marka': 'Demo Kafe'}),
     ('markasiz', {'durum': 'bos'}),
     ('tesekkur', {'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 58000}),
+    // 2026-12-19: SADAKAT QR — üye yokken QR kartı; bağlanınca maskeli ad + damga ızgarası; ödeme sonrası güncel ızgara.
+    ('sadakat-qr', {
+      'durum': 'siparis', 'marka': 'Demo Kafe',
+      'kalemler': [{'ad': 'Iced Latte', 'varyant': 'Orta', 'adet': 1, 'birim_fiyat_minor': 19000, 'tutar_minor': 19000}],
+      'ara_toplam_minor': 19000, 'indirim_minor': 0, 'toplam_minor': 19000, 'odenen_minor': 0, 'kalan_minor': 19000,
+      'sadakat_qr': {'url': 'https://bambumpos.com/sadakat-qr/oRnEkKoD0123456789abcdefABCDEF01', 'bitis': DateTime.now().add(const Duration(minutes: 9)).millisecondsSinceEpoch, 'program': '8 kahveye 1 kahve hediye'},
+    }),
+    ('sadakat-bagli', {
+      'durum': 'siparis', 'marka': 'Demo Kafe',
+      'kalemler': [{'ad': 'Iced Latte', 'varyant': 'Orta', 'adet': 1, 'birim_fiyat_minor': 19000, 'tutar_minor': 19000}],
+      'ara_toplam_minor': 19000, 'indirim_minor': 0, 'toplam_minor': 19000, 'odenen_minor': 0, 'kalan_minor': 19000,
+      'sadakat': {
+        'uye_adi': 'Deniz Mavi', 'bakiye_metni': null,
+        'kazanim': [{'kart': 'Kahve kartı', 'metin': '+1 damga'}],
+        'kartlar': [{'ad': 'Kahve kartı', 'damga': 5, 'hedef': 8, 'artis': 1}, {'ad': 'Tatlı kartı', 'damga': 2, 'hedef': 5, 'artis': 0}],
+      },
+    }),
+    ('sadakat-tesekkur', {
+      'durum': 'odendi', 'marka': 'Demo Kafe', 'toplam_minor': 19000,
+      'sadakat': {'uye_adi': 'Deniz Mavi', 'kazanim': [], 'kartlar': [{'ad': 'Kahve kartı', 'damga': 6, 'hedef': 8, 'artis': 1}, {'ad': 'Tatlı kartı', 'damga': 5, 'hedef': 5, 'artis': 0}], 'islendi': true},
+    }),
     // 2026-12-14: boşta reklam (alt bilgi şeridiyle) — görsel ağdan gelmez, yerleşim denetlenir.
     ('reklam-serit', {
       'durum': 'bos', 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},

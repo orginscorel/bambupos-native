@@ -313,7 +313,9 @@ class MusteriEkrani {
   }
 
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
-  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat}) {
+  /// [sadakatQr] (2026-12-19): üye yokken müşteri ekranında gösterilecek bağlanma kodu
+  /// ({url, bitis (ms), program}); [sadakat] üye bağlıysa kart özeti.
+  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat, Map<String, dynamic>? sadakatQr}) {
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + (k.liste ?? k.tutar));
     final hh = kalemler.where((k) => !k.ikram && k.liste != null).fold<int>(0, (t, k) => t + (k.liste! - k.tutar));
     final toplam = ara - hh - indirim;
@@ -328,13 +330,15 @@ class MusteriEkrani {
       'odenen_minor': odenen,
       'kalan_minor': toplam - odenen,
       'sadakat': sadakat,
+      'sadakat_qr': sadakat == null ? sadakatQr : null,
     };
     _gonder();
   }
 
   /// Ödeme tamam: "Teşekkür ederiz" (birkaç saniye sonra bekleme ekranı).
-  void odendi(int toplam) {
-    _son = {'durum': 'odendi', 'kalemler': const [], 'toplam_minor': toplam, 'ara_toplam_minor': toplam, 'indirim_minor': 0, 'odenen_minor': toplam, 'kalan_minor': 0};
+  /// [sadakat] verilirse teşekkür sahnesinde güncel damga ızgarası çıkar (islendi: true).
+  void odendi(int toplam, {Map<String, dynamic>? sadakat}) {
+    _son = {'durum': 'odendi', 'kalemler': const [], 'toplam_minor': toplam, 'ara_toplam_minor': toplam, 'indirim_minor': 0, 'odenen_minor': toplam, 'kalan_minor': 0, 'sadakat': ?sadakat};
     _gonder();
   }
 
