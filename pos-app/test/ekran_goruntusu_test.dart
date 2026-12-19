@@ -413,9 +413,10 @@ void main() {
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
 
-  // 2026-12-19: Servis = Burada / Take Away (web 0.38.0) + sol sütun v7 (segment düğmeler, not çipleri).
-  for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('820', const Size(820, 1180))]) {
-    testWidgets('tezgah secim v7 servis $ad', (t) async {
+  // 2026-12-19: Servis kartı v9 (web 0.38.2): ikonla tanınan servis grubu (burada/paket/kurye),
+  // alt yazısız büyük karolar; eksikte kırmızı yok, ana düğmeye basınca nabız; Not yalnız alan.
+  for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('820', const Size(820, 1180)), ('390', const Size(390, 844))]) {
+    testWidgets('tezgah secim v9 servis $ad', (t) async {
       await _boyut(t, boyut);
       final d = await _durum();
       Map<String, dynamic> sec(int id, String ad, [int f = 0, String? ikon]) => {'id': id, 'name': ad, 'price_minor': f, 'is_default': false, 'ikon': ?ikon};
@@ -429,43 +430,59 @@ void main() {
         final f = find.byKey(ValueKey(k));
         if (f.evaluate().isEmpty) return;
         await t.ensureVisible(f);
-        await t.tap(f);
+        await t.tap(f, warnIfMissed: false);
         await _bekle(t);
       }
 
       await ac(Urun({
         'id': 701, 'name': 'Iced Latte', 'price_minor': 19000, 'variants': [],
         'option_groups': [
-          {'id': 30, 'name': 'Servis · soğuk', 'is_required': true, 'selection_type': 'single', 'options': [sec(301, 'Burada', 0, 'burada'), sec(302, 'Take Away', 0, 'paket')]},
+          {'id': 30, 'name': 'Servis · soğuk', 'is_required': true, 'selection_type': 'single', 'options': [sec(301, 'Bardak', 0, 'burada'), sec(302, 'Take Away', 0, 'paket'), sec(303, 'Paket', 0, 'kurye')]},
           {'id': 31, 'name': 'Süt seçimi', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(311, 'Tam yağlı süt'), 'is_default': true}, sec(312, 'Yarım yağlı süt'), sec(313, 'Laktozsuz süt', 1500), sec(314, 'Yulaf sütü', 2500)]},
           {'id': 32, 'name': 'Buz', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(321, 'Normal buz'), 'is_default': true}, sec(322, 'Ekstra buz'), sec(323, 'Buzsuz')]},
           {'id': 33, 'name': 'Ekstra shot', 'is_required': false, 'selection_type': 'single', 'options': [sec(331, '+1 shot espresso', 3000), sec(332, '+2 shot espresso', 5500)]},
           {'id': 34, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 3, 'options': [sec(341, 'Vanilya', 2000), sec(342, 'Karamel', 2000), sec(343, 'Fındık', 2000)]},
         ],
       }));
-      await _yaz(t, '15-secim-v7-iced-latte-$ad');
-      await dokun('tz-sec-302');
-      await dokun('tz-notcip-Şekersiz');
-      await dokun('tz-notcip-Az buz');
-      await _yaz(t, '15-secim-v7-iced-latte-secili-$ad');
+      await _yaz(t, '16-servis-v9-iced-latte-$ad');
+      // Eksikken ana düğme: kırmızı yok, servis kartı nabız atar.
+      await t.tap(find.byKey(const ValueKey('tz-secim-ekle')), warnIfMissed: false);
+      await t.pump(const Duration(milliseconds: 220));
+      await _yaz(t, '16-servis-v9-iced-latte-nabiz-$ad');
+      await _bekle(t);
+      await _bekle(t);
+      await dokun('tz-sec-303');
+      await _yaz(t, '16-servis-v9-iced-latte-paket-$ad');
 
       await ac(Urun({
-        'id': 702, 'name': 'Caffè Latte', 'price_minor': 16000,
-        'variants': [
-          {'id': 1, 'name': 'Küçük', 'price_minor': 15000},
-          {'id': 2, 'name': 'Orta', 'price_minor': 17000, 'is_default': true},
-          {'id': 3, 'name': 'Büyük', 'price_minor': 19000},
-        ],
+        'id': 702, 'name': 'Caffè Latte', 'price_minor': 18500, 'variants': [],
         'option_groups': [
-          {'id': 40, 'name': 'Servis · sıcak', 'is_required': true, 'selection_type': 'single', 'options': [sec(401, 'Burada'), sec(402, 'Take Away')]},
+          {'id': 40, 'name': 'Servis · sıcak', 'is_required': true, 'selection_type': 'single', 'options': [sec(401, 'Fincan', 0, 'burada'), sec(402, 'Take Away', 0, 'paket'), sec(403, 'Paket', 0, 'kurye')]},
           {'id': 41, 'name': 'Süt seçimi', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(411, 'Tam yağlı süt'), 'is_default': true}, sec(412, 'Yulaf sütü', 2500), sec(413, 'Badem sütü', 2500)]},
-          {'id': 42, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 3, 'options': [sec(421, 'Vanilya', 2000), sec(422, 'Karamel', 2000)]},
+          {'id': 42, 'name': 'Sıcaklık', 'is_required': true, 'selection_type': 'single', 'options': [{...sec(421, 'Normal'), 'is_default': true}, sec(422, 'Ekstra sıcak'), sec(423, 'Ilık')]},
+          {'id': 43, 'name': 'Şurup', 'is_required': false, 'selection_type': 'multiple', 'max_select': 3, 'options': [sec(431, 'Vanilya', 2000), sec(432, 'Karamel', 2000)]},
         ],
       }));
-      await _yaz(t, '15-secim-v7-caffe-latte-$ad');
-      await dokun('tz-sec-401');
-      await dokun('tz-notcip-Az süt');
-      await _yaz(t, '15-secim-v7-caffe-latte-secili-$ad');
+      await _yaz(t, '16-servis-v9-caffe-latte-$ad');
+      await dokun('tz-sec-402');
+      await _yaz(t, '16-servis-v9-caffe-latte-takeaway-$ad');
+
+      // İki seçenekli (Burada / Take Away) ve ikonsuz eski grup (Bardak tipi aynen kalır).
+      await ac(Urun({
+        'id': 703, 'name': 'Türk Kahvesi', 'price_minor': 9000, 'variants': [],
+        'option_groups': [
+          {'id': 50, 'name': 'Servis · sıcak', 'is_required': true, 'selection_type': 'single', 'options': [sec(501, 'Burada', 0, 'burada'), sec(502, 'Take Away', 0, 'paket')]},
+          {'id': 51, 'name': 'Şeker', 'is_required': true, 'selection_type': 'single', 'options': [sec(511, 'Sade'), sec(512, 'Az şekerli'), sec(513, 'Orta'), sec(514, 'Şekerli')]},
+        ],
+      }));
+      await _yaz(t, '16-servis-v9-iki-$ad');
+      await ac(Urun({
+        'id': 704, 'name': 'Americano', 'price_minor': 14000, 'variants': [],
+        'option_groups': [
+          {'id': 60, 'name': 'Servis · sıcak', 'is_required': true, 'selection_type': 'single', 'options': [sec(601, 'Burada'), sec(602, 'Take Away')]},
+        ],
+      }));
+      await _yaz(t, '16-servis-v9-ikonsuz-$ad');
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
   }
