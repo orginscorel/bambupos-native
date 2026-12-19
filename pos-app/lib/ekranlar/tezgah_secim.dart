@@ -377,7 +377,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     if (dar) {
       govde = ListView(padding: const EdgeInsets.fromLTRB(14, 6, 14, 14), children: [
         _isimAlani(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24), // isim alanı ile gruplar arası ek boşluk (2026-12-19)
         ..._solBloklar(dar: true),
         for (final x in _ogeler) ...[_kart(x, _Olcu.rahat), const SizedBox(height: 10)],
         _solNot(),
@@ -385,7 +385,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     } else {
       _alcak = MediaQuery.sizeOf(context).height <= 800;
       final sag = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: _isimAlani()),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 22), child: _isimAlani()),
         if (_ogeler.isNotEmpty) Expanded(child: LayoutBuilder(builder: (ctx, k) => _akis(ctx, k, false))),
       ]);
       govde = !_solVar
