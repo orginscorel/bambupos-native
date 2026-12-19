@@ -31,7 +31,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
   /// 6.4 (2026-12-19): türüne göre açılacak ekran — izin talebi → Mesai › Talepler,
   /// borca taşındı → Borca yazılanlar, düşük stok → Stok (uyarılar), mola → Mesai.
   static Widget? _ekran(Map<String, dynamic> n) => switch (n.s('type')) {
-        'leave_requested' => const MesaiEkrani(sekme: 1),
+        'leave_requested' || 'swap_requested' => const MesaiEkrani(sekme: 1),
         'staff_break' => const MesaiEkrani(),
         'debt_transferred' => const BorclarEkrani(),
         'low_stock' => const StokEkrani(uyari: true),
