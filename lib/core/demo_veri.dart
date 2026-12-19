@@ -724,6 +724,24 @@ class DemoSunucu implements HttpClientAdapter {
     if (p == '/api/v1/notifications') {
       return (200, {'items': _bildirimler, 'unread_count': _bildirimler.where((n) => n['read'] != true).length});
     }
+    if (p == '/api/v1/notifications/preferences') {
+      // 6.2 demo: sahip varsayılanları (mutfak kapalı).
+      Map<String, dynamic> t(String k, String ad, String ac, String g, String gAd, bool acik) =>
+          {'key': k, 'label': ad, 'description': ac, 'category': g, 'category_label': gAd, 'in_app': acik, 'push': acik};
+      return (200, {
+        'types': [
+          t('purchase_invoice', 'Yeni alış faturası', 'Bir alış faturası ya da irsaliye kaydedildiğinde.', 'stock', 'Stok', true),
+          t('supplier_due', 'Tedarikçi vadesi', 'Bir tedarikçi faturasının ödeme vadesi yaklaştığında ya da geçtiğinde.', 'stock', 'Stok', true),
+          t('low_stock', 'Düşük stok uyarısı', 'Bir stok kalemi kritik eşiğin altına indiğinde.', 'stock', 'Stok', true),
+          t('leave_requested', 'İzin talebi', 'Bir personel izin/rapor talebinde bulunduğunda.', 'staff', 'Personel', true),
+          t('staff_break', 'Personel molası', 'Bir personel molaya/tuvalete çıktığında veya döndüğünde.', 'staff', 'Personel', true),
+          t('debt_transferred', 'Borca taşındı', 'Bir adisyon ödenmeden borca (şahıs) taşındığında.', 'orders', 'Siparişler', true),
+          t('order_placed', 'Yeni sipariş', 'Şubene yeni bir sipariş düştüğünde (mutfak/barista).', 'orders', 'Siparişler', false),
+          t('item_ready', 'Sipariş hazır (teslim bekliyor)', 'Bir ürün hazırlanıp teslim beklerken (komi).', 'kitchen', 'Mutfak & Teslim', false),
+          t('item_moved', 'Ürün taşındı', 'Bir ürün başka masaya/şahsa taşındığında (yeni sipariş değildir).', 'kitchen', 'Mutfak & Teslim', false),
+        ],
+      });
+    }
     if (p.startsWith('/api/v1/notifications/')) {
       for (final n in _bildirimler) {
         if (p.endsWith('read-all') || n['id'] == id(3)) n['read'] = true;

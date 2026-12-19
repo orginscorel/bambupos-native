@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/bicim.dart';
+import '../core/raporlar.dart' show isletmeMasa;
 import '../core/bildirim.dart';
 import '../core/canli.dart';
 import '../core/durum.dart';
@@ -298,13 +299,22 @@ class OzetKapak extends StatelessWidget {
               final planli = v.l('upcoming_today').length;
               return Row(children: [
                 Expanded(
-                  child: KapakKutu(
-                    ikon: Icons.table_restaurant_rounded,
-                    ad: 'Açık masa',
-                    deger: acik.i('open_tables'),
-                    yaz: (n) => Bicim.sayi(n),
-                    altYazi: Bicim.paraKisa(acik.i('open_amount_minor')),
-                  ),
+                  // 6.5: masasız işletmede (market, pastane, self kafe) açık masa yerine ciro.
+                  child: isletmeMasa
+                      ? KapakKutu(
+                          ikon: Icons.table_restaurant_rounded,
+                          ad: 'Açık masa',
+                          deger: acik.i('open_tables'),
+                          yaz: (n) => Bicim.sayi(n),
+                          altYazi: Bicim.paraKisa(acik.i('open_amount_minor')),
+                        )
+                      : KapakKutu(
+                          ikon: Icons.payments_rounded,
+                          ad: 'Ciro',
+                          deger: s.i('revenue_minor'),
+                          yaz: (n) => Bicim.paraKisa(n.round()),
+                          altYazi: 'bugün',
+                        ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -321,7 +331,7 @@ class OzetKapak extends StatelessWidget {
                 Expanded(
                   child: KapakKutu(
                     ikon: Icons.receipt_long_rounded,
-                    ad: 'Adisyon',
+                    ad: isletmeMasa ? 'Adisyon' : 'Satış',
                     deger: s.i('orders'),
                     yaz: (n) => Bicim.sayi(n),
                     altYazi: 'ort. ${Bicim.paraKisa(s.i('avg_basket_minor'))}',

@@ -5,10 +5,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/hareket.dart';
 import '../core/bildirim.dart';
+import '../core/raporlar.dart' show isletmeVeresiye;
 import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
+import 'bildirim_tercih.dart';
 import 'bildirimler.dart';
 import '../core/canli.dart';
 import '../ortak/ust_serit.dart';
@@ -170,7 +172,7 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
         Belirme(
           sira: 2,
           child: SatirGrubu([
-            Satir(
+            if (isletmeVeresiye) Satir(
               baslik: 'Borca yazılanlar',
               alt: 'Kim, ne zaman, ne kadar',
               ikon: Icons.receipt_long_rounded,
@@ -192,6 +194,12 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
                       )
                     : null,
               ),
+            ),
+            Satir(
+              baslik: 'Bildirim tercihleri',
+              alt: 'Hangi olaylardan haber alacağınız',
+              ikon: Icons.tune_rounded,
+              onTap: () => git(context, const BildirimTercihEkrani()),
             ),
           ]),
         ),

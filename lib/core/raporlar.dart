@@ -32,7 +32,10 @@ enum GrafikTur { yok, cizgi, sutun, siraliSutun }
 
 class RaporTanim {
   const RaporTanim(this.anahtar, this.baslik, this.grup, this.satirlar, this.sutunlar,
-      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak, this.yalnizTezgah = false});
+      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak, this.yalnizTezgah = false, this.yalnizMasa = false});
+
+  /// Yalnız masalı işletmede listelenir (market/pastane/self kafede yok, 2026-12-19).
+  final bool yalnizMasa;
 
   /// Yalnız tezgâh türü işletmede (self kafe) listelenir (2026-12-14).
   final bool yalnizTezgah;
@@ -59,13 +62,35 @@ class RaporTanim {
 /// Türe özel raporlar (tezgâh iptalleri) yalnız ilgili işletmede listelenir.
 final isletmeTezgah = ValueNotifier<bool>(false);
 
+/// İŞLETME YETENEKLERİ (2026-12-19, 6.5): overview `isletme.yetenekler`
+/// (masa, veresiye…) ve `isletme.kapali` (türde kapalı eklentiler). Alan
+/// gelmezse (eski sunucu) her şey görünür — geriye uyumlu.
+final isletmeYetenek = ValueNotifier<Map<String, dynamic>>(const {});
+final isletmeKapali = ValueNotifier<Set<String>>(const {});
+
+/// Masa / adisyon ekranları bu işletmede anlamlı mı? (market, pastane, self kafe: hayır)
+bool get isletmeMasa => isletmeYetenek.value['masa'] != false;
+
+/// Veresiye (borca yazma) bu işletmede var mı? (self kafe: hayır)
+bool get isletmeVeresiye => isletmeYetenek.value['veresiye'] != false && !isletmeKapali.value.contains('receivables');
+
 void isletmeOgren(Map<String, dynamic>? ozet) {
   final i = ozet?['isletme'];
-  if (i is Map) isletmeTezgah.value = i['tezgah'] == true;
+  if (i is Map) {
+    isletmeTezgah.value = i['tezgah'] == true;
+    final y = i['yetenekler'];
+    isletmeYetenek.value = y is Map ? Map<String, dynamic>.from(y) : const {};
+    final k = i['kapali'];
+    isletmeKapali.value = k is List ? k.map((e) => '$e').toSet() : const {};
+  }
 }
 
 /// Bu işletmede gösterilecek raporlar.
-List<RaporTanim> get gorunenRaporlar => raporlar.where((t) => !t.yalnizTezgah || isletmeTezgah.value).toList();
+List<RaporTanim> get gorunenRaporlar => raporlar
+    .where((t) => !t.yalnizTezgah || isletmeTezgah.value)
+    .where((t) => !t.yalnizMasa || isletmeMasa)
+    .where((t) => t.grup != RaporGrup.borc || isletmeVeresiye)
+    .toList();
 
 const raporlar = <RaporTanim>[
   // ── Satış
@@ -77,7 +102,7 @@ const raporlar = <RaporTanim>[
   RaporTanim('sales-categories', 'Kategori satışları', RaporGrup.satis, 'rows',
       {'name': 'Kategori', 'qty': 'Adet', 'orders': 'Sipariş', 'revenue_minor': 'Ciro'}),
   RaporTanim('sales-tables', 'Masa satışları', RaporGrup.satis, 'rows',
-      {'name': 'Masa', 'orders': 'Sipariş', 'turns': 'Devir', 'avg_minutes': 'Ort. süre (dk)', 'revenue_minor': 'Ciro'}),
+      {'name': 'Masa', 'orders': 'Sipariş', 'turns': 'Devir', 'avg_minutes': 'Ort. süre (dk)', 'revenue_minor': 'Ciro'}, yalnizMasa: true),
   RaporTanim('sales-channels', 'Kanal satışları', RaporGrup.satis, 'rows',
       {'label': 'Kanal', 'orders': 'Sipariş', 'share': 'Pay', 'revenue_minor': 'Ciro'}),
   RaporTanim('sales-cancellations', 'İptal edilen kalemler', RaporGrup.satis, 'rows', {
@@ -86,7 +111,7 @@ const raporlar = <RaporTanim>[
   }, aciklama: 'Kim, neyi, neden iptal etti', grafikEtiket: 'name', grafikDeger: 'amount_minor'),
   RaporTanim('sales-open-items', 'Açık masalarda bekleyenler', RaporGrup.satis, 'rows',
       {'kategori': 'Kategori', 'name': 'Ürün', 'qty': 'Adet', 'orders': 'Adisyon', 'revenue_minor': 'Tutar'},
-      aciklama: 'Hesabı kapanmamış masalardaki ürünler', grafikEtiket: 'name'),
+      aciklama: 'Hesabı kapanmamış masalardaki ürünler', grafikEtiket: 'name', yalnizMasa: true),
 
   // ── Ürün
   RaporTanim('sales-products', 'Ürün satışları', RaporGrup.urun, 'rows', {'name': 'Ürün', 'qty': 'Adet', 'orders': 'Sipariş', 'revenue_minor': 'Ciro'}),
@@ -131,7 +156,7 @@ const raporlar = <RaporTanim>[
   RaporTanim('ops-delivery-sla', 'Komi teslim süresi', RaporGrup.personel, 'rows', {
     'staff': 'Komi', 'item': 'Ürün', 'table': 'Masa', 'picked_up_at': 'Teslim alındı', 'served_at': 'Masaya verildi',
     'duration_minutes': 'Süre (dk)', 'status': 'Durum', 'breached': 'Süre aşımı',
-  }, grafik: GrafikTur.yok),
+  }, grafik: GrafikTur.yok, yalnizMasa: true),
 
   // ── Operasyon
   RaporTanim('ops-delayed', 'Geciken siparişler', RaporGrup.operasyon, 'rows',
@@ -149,7 +174,7 @@ const raporlar = <RaporTanim>[
   RaporTanim('ops-station-prep', 'İstasyon hazırlama süreleri', RaporGrup.operasyon, 'rows',
       {'station': 'İstasyon', 'items': 'Kalem', 'avg_minutes': 'Ortalama (dk)', 'max_minutes': 'En uzun (dk)'}, grafikDeger: 'avg_minutes'),
   RaporTanim('ops-service-requests', 'Servis talepleri', RaporGrup.operasyon, 'rows',
-      {'label': 'Talep', 'total': 'Toplam', 'open': 'Açık', 'avg_response_minutes': 'Ort. yanıt (dk)'}, grafikDeger: 'total'),
+      {'label': 'Talep', 'total': 'Toplam', 'open': 'Açık', 'avg_response_minutes': 'Ort. yanıt (dk)'}, grafikDeger: 'total', yalnizMasa: true),
   RaporTanim('ops-channel-usage', 'QR / kiosk kullanımı', RaporGrup.operasyon, 'channels', {'label': 'Kanal', 'orders': 'Sipariş', 'share': 'Pay'},
       grafikDeger: 'orders'),
 

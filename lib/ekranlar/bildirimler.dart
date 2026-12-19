@@ -5,6 +5,11 @@ import '../core/bicim.dart';
 import '../core/bildirim.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
+import 'bildirim_tercih.dart';
+import 'borclar.dart';
+import 'kabuk.dart' show git;
+import 'mesai.dart';
+import 'tedarik/stok.dart';
 import 'tedarik/tedarik_ortak.dart' show tedarikBaglantisiAc;
 
 /// BİLDİRİMLER: GET /api/v1/notifications; okundu: POST …/{id}/read, read-all.
@@ -21,6 +26,24 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
   static String? _baglanti(Map<String, dynamic> n) {
     final u = n.m('data').s('url').ifBos(n.s('url'));
     return u.contains('/tedarik/') ? u : null;
+  }
+
+  /// 6.4 (2026-12-19): türüne göre açılacak ekran — izin talebi → Mesai › Talepler,
+  /// borca taşındı → Borca yazılanlar, düşük stok → Stok (uyarılar), mola → Mesai.
+  static Widget? _ekran(Map<String, dynamic> n) => switch (n.s('type')) {
+        'leave_requested' => const MesaiEkrani(sekme: 1),
+        'staff_break' => const MesaiEkrani(),
+        'debt_transferred' => const BorclarEkrani(),
+        'low_stock' => const StokEkrani(uyari: true),
+        _ => null,
+      };
+
+  static bool _acilir(Map<String, dynamic> n) => _baglanti(n) != null || _ekran(n) != null;
+
+  void _ac(Map<String, dynamic> n) {
+    if (tedarikBaglantisiAc(context, _baglanti(n))) return;
+    final e = _ekran(n);
+    if (e != null) git(context, e);
   }
 
   @override
@@ -46,7 +69,14 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
           alt: okunmamis > 0 ? '$okunmamis okunmamış' : 'Hepsi okundu',
           geri: true,
           yenile: _yenile,
-          sag: okunmamis > 0 ? TextButton(onPressed: BildirimMerkezi.hepsiOkundu, child: const Text('Tümünü okundu say')) : null,
+          sag: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (okunmamis > 0) TextButton(onPressed: BildirimMerkezi.hepsiOkundu, child: const Text('Tümünü okundu say')),
+            IconButton(
+              tooltip: 'Bildirim tercihleri',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => git(context, const BildirimTercihEkrani()),
+            ),
+          ]),
           children: [
             if (_yukleniyor && liste.isEmpty)
               const Column(children: [Iskelet(yukseklik: 64), SizedBox(height: 8), Iskelet(yukseklik: 64), SizedBox(height: 8), Iskelet(yukseklik: 64)])
@@ -62,12 +92,12 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
                       padding: const EdgeInsets.all(12),
                       renk: liste[i].b('read') ? null : r.birincilYumusak,
                       etiket: '${liste[i].b('read') ? '' : 'Okunmamış. '}${liste[i].s('title')}. ${liste[i].s('body')}',
-                      onTap: liste[i].b('read') && _baglanti(liste[i]) == null
+                      onTap: liste[i].b('read') && !_acilir(liste[i])
                           ? null
                           : () {
                               final n = liste[i];
                               if (!n.b('read')) BildirimMerkezi.okundu(n.i('id'));
-                              tedarikBaglantisiAc(context, _baglanti(n));
+                              _ac(n);
                             },
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Icon(liste[i].b('read') ? Icons.notifications_none_rounded : Icons.notifications_active_rounded, color: r.birincil, size: 22),
@@ -83,7 +113,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
                               ),
                           ]),
                         ),
-                        if (_baglanti(liste[i]) != null) Icon(Icons.chevron_right_rounded, color: r.silik),
+                        if (_acilir(liste[i])) Icon(Icons.chevron_right_rounded, color: r.silik),
                       ]),
                     ),
                   ),

@@ -806,7 +806,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
     final debts = v.m('debts');
     final td = v.m('top_debtors');
     final rec = v.m('open').m('receivables');
-    if (debts.b('enabled') || td.b('enabled') || rec.b('enabled')) {
+    if (isletmeVeresiye && (debts.b('enabled') || td.b('enabled') || rec.b('enabled'))) {
       out.add(
         b(
           PaKart(
@@ -922,7 +922,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
       );
     }
     final oi = v.m('open_items');
-    if (bugun && oi.l('rows').isNotEmpty) {
+    if (bugun && isletmeMasa && oi.l('rows').isNotEmpty) {
       out.add(
         b(
           PaKart(
@@ -1178,9 +1178,9 @@ class _HedefKarti extends StatelessWidget {
                       kalan > 0
                           ? satir(Icons.more_horiz_rounded, 'Kalan', Bicim.para(kalan, tam: true))
                           : satir(Icons.emoji_events_rounded, 'Aşıldı', '+${Bicim.para(-kalan, tam: true)}', renk: r.arti),
-                    satir(Icons.receipt_rounded, 'Ortalama adisyon', Bicim.para(s.i('avg_basket_minor'), tam: true)),
+                    satir(Icons.receipt_rounded, isletmeMasa ? 'Ortalama adisyon' : 'Ortalama sepet', Bicim.para(s.i('avg_basket_minor'), tam: true)),
                     if (tahmin != null) satir(Icons.auto_graph_rounded, 'Gün sonu tahmini', '≈ ${Bicim.paraKisa(tahmin)}', renk: Marka.mavi),
-                    if (v.m('operations').i('covers') > 0) satir(Icons.people_alt_rounded, 'Kuver', Bicim.sayi(v.m('operations').i('covers'))),
+                    if (isletmeMasa && v.m('operations').i('covers') > 0) satir(Icons.people_alt_rounded, 'Kuver', Bicim.sayi(v.m('operations').i('covers'))),
                   ],
                 ),
               ),
@@ -1208,15 +1208,15 @@ class _KpiIzgara extends StatelessWidget {
     final verilen = ind.i('discount_minor') + ind.i('iskonto_minor') + ind.i('comp_minor');
     final kartlar = <Kpi>[
       Kpi(
-        'Adisyon',
+        isletmeMasa ? 'Adisyon' : 'Satış',
         s.i('orders'),
         Bicim.sayi,
         Icons.receipt_rounded,
         degisim: d.d('orders'),
-        alt: ops.d('table_turnover') != null ? 'Masa devri ${Bicim.ondalik(ops.d('table_turnover'))}' : null,
+        alt: isletmeMasa && ops.d('table_turnover') != null ? 'Masa devri ${Bicim.ondalik(ops.d('table_turnover'))}' : null,
       ),
-      Kpi('Ortalama adisyon', s.i('avg_basket_minor'), (n) => Bicim.para(n, tam: true), Icons.functions_rounded, degisim: d.d('avg_basket')),
-      Kpi(
+      Kpi(isletmeMasa ? 'Ortalama adisyon' : 'Ortalama sepet', s.i('avg_basket_minor'), (n) => Bicim.para(n, tam: true), Icons.functions_rounded, degisim: d.d('avg_basket')),
+      if (isletmeMasa) Kpi(
         'Kuver',
         ops.i('covers'),
         Bicim.sayi,
@@ -1238,7 +1238,7 @@ class _KpiIzgara extends StatelessWidget {
         Icons.local_offer_rounded,
         alt: '${ind.i('discount_orders') + ind.i('iskonto_orders')} indirim · ${ind.i('comp_orders')} ikram',
       ),
-      Kpi(
+      if (isletmeMasa) Kpi(
         'Açık masa',
         acik.i('open_tables'),
         Bicim.sayi,
