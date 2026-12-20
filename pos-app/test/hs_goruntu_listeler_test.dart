@@ -19,6 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hs_gorsel_yardim.dart';
 
+import 'yazi_tipleri.dart';
+
 final _dizin = Platform.environment['GORUNTU_DIZINI'];
 
 String _veri(String ad) => File('test/veri/$ad.json').readAsStringSync();
@@ -42,11 +44,7 @@ class _Sunucu implements HttpClientAdapter {
 }
 
 Future<void> _fontlar() async {
-  final poppins = FontLoader('Poppins');
-  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    poppins.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Poppins-$w.ttf').readAsBytesSync())));
-  }
-  await poppins.load();
+  await yaziTipleriniYukle();
   final artifacts = File(Platform.resolvedExecutable).parent.parent.parent.path;
   final kok = Platform.environment['FLUTTER_FONTLARI'] ?? '$artifacts/material_fonts';
   final ikon = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File('$kok/MaterialIcons-Regular.otf').readAsBytesSync())));

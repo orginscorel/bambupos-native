@@ -25,6 +25,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'hs_gorsel_yardim.dart';
 
+import 'yazi_tipleri.dart';
+
 final _dizin = Platform.environment['GORUNTU_DIZINI'];
 final _sinir = GlobalKey();
 final _kok = GlobalKey<NavigatorState>();
@@ -32,11 +34,7 @@ final _kok = GlobalKey<NavigatorState>();
 Map<String, dynamic> _veri(String ad) => (jsonDecode(File('test/veri/$ad.json').readAsStringSync()) as Map).cast<String, dynamic>();
 
 Future<void> _fontlar() async {
-  final poppins = FontLoader('Poppins');
-  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    poppins.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Poppins-$w.ttf').readAsBytesSync())));
-  }
-  await poppins.load();
+  await yaziTipleriniYukle();
   final artifacts = File(Platform.resolvedExecutable).parent.parent.parent.path;
   final kok = Platform.environment['FLUTTER_FONTLARI'] ?? '$artifacts/material_fonts';
   final f = File('$kok/MaterialIcons-Regular.otf');

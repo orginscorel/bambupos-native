@@ -16,6 +16,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'yazi_tipleri.dart';
+
 final _ozet = {
   'orders': 42,
   'orders_opened': 45,
@@ -164,11 +166,7 @@ void main() {
   // Gerçek yazı tipi (Poppins): test yazı tipi Ahem her harfi kare çizip
   // sabit genişlikli pencerelerde sahte taşma üretir.
   setUpAll(() async {
-    final poppins = FontLoader('Poppins');
-    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      poppins.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Poppins-$w.ttf').readAsBytesSync())));
-    }
-    await poppins.load();
+    await yaziTipleriniYukle();
   });
 
   for (final (ad, boyut, koyu) in [

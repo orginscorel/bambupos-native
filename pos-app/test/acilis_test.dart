@@ -7,8 +7,9 @@ import 'dart:ui' as ui;
 import 'package:bambumpos_pos/ekranlar/acilis.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'yazi_tipleri.dart';
 
 final _dizin = Platform.environment['GORUNTU_DIZINI'];
 final _sinir = GlobalKey();
@@ -43,11 +44,7 @@ void main() {
 
   testWidgets('kareler', (t) async {
     if (_dizin == null) return;
-    final p = FontLoader('Poppins');
-    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      p.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Poppins-$w.ttf').readAsBytesSync())));
-    }
-    await p.load();
+    await yaziTipleriniYukle();
     t.view.physicalSize = const Size(1280, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);

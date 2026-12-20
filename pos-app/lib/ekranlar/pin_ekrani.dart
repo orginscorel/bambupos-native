@@ -9,8 +9,12 @@ import 'ortak.dart';
 import 'telefonla_giris.dart';
 
 /// PERSONEL GİRİŞİ — web'deki terminal PIN ekranının ("Oturum aç") birebiri:
-/// noktalı PIN kutusu + "en az 4 hane", 3×4 tuş takımı (Sil · 0 · Temizle),
+/// noktalı PIN kutusu + hane sayısı (PIN en az 2 hane; asıl denetim sunucuda), 3×4 tuş takımı (Sil · 0 · Temizle),
 /// geniş "Oturum aç" düğmesi; üstte işletme künyesi, altta cihaz künyesi.
+/// Personel PIN'i en az 2 hane (2026-12-20: sunucu işletme ayarına göre 2
+/// haneli PIN kabul ediyor; Cofil'de PIN'ler 2 haneli). Uzunluğu sunucu denetler.
+const _enAzHane = 2;
+
 class PinEkrani extends StatefulWidget {
   const PinEkrani({super.key});
 
@@ -63,7 +67,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
   }
 
   Future<void> _gir() async {
-    if (_pin.length < 4 || _bekliyor) return;
+    if (_pin.length < _enAzHane || _bekliyor) return;
     _bekliyorN.value = true;
     try {
       await context.durum.pinIleGir(_pin);
@@ -229,7 +233,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                         decoration: BoxDecoration(shape: BoxShape.circle, color: i < _pin.length ? Renk.yazi : const Color(0xFFCBD5E1)),
                       ),
                     const Spacer(),
-                    Text(_pin.length >= 4 ? '${_pin.length} hane' : 'en az 4 hane', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                    Text(_pin.isEmpty ? "PIN'inizi girin" : '${_pin.length} hane', style: TextStyle(fontSize: 12, color: Renk.soluk)),
                   ],
                 ),
               ),
@@ -262,7 +266,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
             child: ListenableBuilder(
               listenable: _degisim,
               builder: (context, _) => FilledButton(
-                onPressed: _pin.length >= 4 && !_bekliyor ? _gir : null,
+                onPressed: _pin.length >= _enAzHane && !_bekliyor ? _gir : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF4F5BD5),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
