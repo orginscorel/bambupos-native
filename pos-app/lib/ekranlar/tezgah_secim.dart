@@ -18,6 +18,7 @@ import '../core/bicim.dart';
 import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
 import 'ekran_klavyesi.dart' show KlavyeliAlan, KlavyePayi;
+import 'capraz_satis.dart';
 import 'hazir_not_cipleri.dart';
 import 'urun_gorseli.dart';
 import 'urun_secimi.dart' show UrunSecimi;
@@ -35,6 +36,11 @@ Future<UrunSecimi?> tezgahSecimiAc(
   String? kisi,
   bool duzenle = false,
   ({String simge, String ad})? kategori,
+  List<Urun> capraz = const [],
+  ValueNotifier<Set<int>>? caprazSecili,
+  bool Function(Urun)? caprazHizli,
+  bool caprazMusteri = false,
+  String Function(String)? adres,
 }) {
   return showGeneralDialog<UrunSecimi>(
     context: context,
@@ -50,7 +56,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
       final pay = kucuk ? 8.0 : 16.0;
       final pw = math.min(1360.0, g.width - pay * 2);
       final ph = math.min(940.0, g.height - pay * 2);
-      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw, kategori: kategori);
+      final icerik = _TezgahSecim(urun: urun, varyantId: varyantId, secili: secili, adet: adet, not: not, kisi: kisi, duzenle: duzenle, dar: dar, genislik: pw, kategori: kategori, capraz: duzenle ? const [] : capraz, caprazSecili: caprazSecili, caprazHizli: caprazHizli, caprazMusteri: caprazMusteri, adres: adres);
       final kutu = Material(
         color: Renk.yuzey,
         borderRadius: dar ? null : BorderRadius.circular(26),
@@ -97,7 +103,14 @@ Future<UrunSecimi?> tezgahSecimiAc(
 String tezgahGrupAdi(String ad) => ad.startsWith('Servis · ') ? 'Bardak tipi' : ad;
 
 class _TezgahSecim extends StatefulWidget {
-  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940, this.kategori});
+  const _TezgahSecim({required this.urun, this.varyantId, this.secili, required this.adet, this.not, this.kisi, required this.duzenle, required this.dar, this.genislik = 940, this.kategori, this.capraz = const [], this.caprazSecili, this.caprazHizli, this.caprazMusteri = false, this.adres});
+  /// Çapraz satış önerileri (web .cs-pen): SEÇ / BIRAK. Seçilenler [caprazSecili]'de; tezgâh
+  /// "Sepete ekle"den sonra ana ürünün ardından ekler (seçeneklinin penceresi sonra açılır).
+  final List<Urun> capraz;
+  final ValueNotifier<Set<int>>? caprazSecili;
+  final bool Function(Urun)? caprazHizli;
+  final bool caprazMusteri;
+  final String Function(String)? adres;
   final Urun urun;
   /// Ürünün kategorisi (simge anahtarı + ad): içecek / yiyecek ayrımı için.
   final ({String simge, String ad})? kategori;
@@ -411,9 +424,51 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _ust(dar),
       Expanded(child: govde),
+      if (widget.capraz.isNotEmpty && widget.caprazSecili != null) _caprazBolum(),
       _alt(dar),
     ]);
   }
+
+  /* ÇAPRAZ SATIŞ (2026-12-20, web .cs-pen birebir): önerilen ürünler SEÇ / BIRAK (en çok 1);
+     seçilenler "Sepete ekle" ile ana ürünün ardından eklenir. */
+  Widget _caprazBolum() => Container(
+        key: const ValueKey('tz-capraz'),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+        decoration: BoxDecoration(color: Renk.ic, border: Border(top: BorderSide(color: Renk.cizgi))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            const Expanded(child: CaprazBaslik(baslik: 'Çapraz satış önerileri', aciklama: 'seçilenler ürünle birlikte eklenir')),
+            if (widget.caprazMusteri && MediaQuery.sizeOf(context).width >= 1100) ...[
+              Icon(Icons.desktop_windows_outlined, size: 13, color: Renk.soluk),
+              const SizedBox(width: 4),
+              Text('müşteri ekranında', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.soluk)),
+            ],
+          ]),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<Set<int>>(
+            valueListenable: widget.caprazSecili!,
+            builder: (_, sec, _) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final o in widget.capraz) ...[
+                  CaprazKarti(
+                    key: ValueKey('tz-capraz-${o.id}'),
+                    urun: o,
+                    secili: sec.contains(o.id),
+                    ek: sec.contains(o.id) && !(widget.caprazHizli?.call(o) ?? true) ? 'seçenek sonra' : null,
+                    adres: widget.adres,
+                    bas: () {
+                      final n = widget.caprazSecili!;
+                      n.value = sec.contains(o.id) ? ({...n.value}..remove(o.id)) : {...n.value, o.id};
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ]),
+            ),
+          ),
+        ]),
+      );
 
   /// Alçak ekran (≤800 px): sol kutular daha sıkı (web @media max-height: 800px).
   bool _alcak = false;

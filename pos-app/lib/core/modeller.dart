@@ -450,6 +450,8 @@ class Urun {
   String get ad => _metin(ham['name']) ?? '';
   /// Ürün etiketi (konsol › ürün › "Ürün etiketi", 2026-12-20), ör. "GYM SHAKE"; yoksa null.
   String? get rozet => _metin(ham['rozet']);
+  /// Çapraz satış önerileri (eklenti açıksa; önerilen ürün id'leri, sıralı). Kapalı/yoksa boş.
+  List<int> get capraz => [for (final x in (ham['capraz'] is List ? ham['capraz'] as List : const [])) if (x is num) x.toInt()];
   int get fiyat {
     final ind = ham['discounted_price_minor'];
     return ind != null ? tamSayi(ind) : tamSayi(ham['price_minor']);

@@ -315,7 +315,7 @@ class MusteriEkrani {
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
   /// [sadakatQr] (2026-12-19): üye yokken müşteri ekranında gösterilecek bağlanma kodu
   /// ({url, bitis (ms), program}); [sadakat] üye bağlıysa kart özeti.
-  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat, Map<String, dynamic>? sadakatQr}) {
+  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat, Map<String, dynamic>? sadakatQr, Map<String, dynamic>? oneri, Map<String, dynamic>? oneriPencere}) {
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + (k.liste ?? k.tutar));
     final hh = kalemler.where((k) => !k.ikram && k.liste != null).fold<int>(0, (t, k) => t + (k.liste! - k.tutar));
     final toplam = ara - hh - indirim;
@@ -331,6 +331,10 @@ class MusteriEkrani {
       'kalan_minor': toplam - odenen,
       'sadakat': sadakat,
       'sadakat_qr': sadakat == null ? sadakatQr : null,
+      // Çapraz satış önerisi (2026-12-20): {ad, gorsel, fiyat_minor, urun_id}.
+      'oneri': kalemler.isEmpty ? null : oneri,
+      // Seçenek penceresi önerileri (sepet boşken de): {tetik:{ad,gorsel,fiyat_minor}, oneriler:[{urun_id,ad,gorsel,fiyat_minor,secili}]}.
+      'oneri_pencere': oneriPencere,
     };
     _gonder();
   }
@@ -350,7 +354,15 @@ class MusteriEkrani {
   String _paket({bool ekli = false}) =>
       jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
 
+  /// TAKILMA ÖNLEMİ (2026-12-20, web 0.38.82): son hal 3 sn'de bir yeniden gönderilir; kaçan bir
+  /// yayın (ekran yeniden bağlanırken vb.) eski sepeti ekranda kalıcı bırakmasın. Ekran aynı
+  /// içeriği yok sayar (teşekkür süresi vb. sıfırlanmaz).
+  Timer? _nabiz;
+
   void _gonder({bool ekli = false}) {
+    _nabiz ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (acik.value) _gonder();
+    });
     if (!acik.value) return;
     final p = _paket(ekli: ekli);
     for (final s in _soketler.toList()) {

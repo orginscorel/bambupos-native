@@ -1443,6 +1443,53 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // ÇAPRAZ SATIŞ (web 0.38.82): Çay penceresi, öneriler seç/bırak. CAPRAZ_KATALOG = gerçek Cofil kataloğu.
+  for (final (ad, boyut) in [('masaustu', const Size(1440, 900)), ('tablet', const Size(1024, 768))]) {
+    testWidgets('tezgah-capraz $ad', (t) async {
+      final dosya = Platform.environment['CAPRAZ_KATALOG'];
+      if (dosya == null) return;
+      await _boyut(t, boyut);
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/orders/catalog': File(dosya).readAsStringSync(),
+        '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+        '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+        '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+        '/api/v1/capraz-satis/olay': jsonEncode({'ok': true}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      const sekme = 'Sıcak İçecekler';
+      if (find.text(sekme).evaluate().isEmpty) {
+        await t.dragUntilVisible(find.text(sekme), find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal).first, const Offset(-200, 0));
+      }
+      await t.tap(find.text(sekme).first);
+      await _bekle(t);
+      await t.tap(find.text('Çay').first);
+      await _bekle(t);
+      expect(find.text('Çapraz satış önerileri'), findsOneWidget);
+      for (final (u, n) in [('Sweet cookie', 3), ('Sade Cookie', 2), ('Çikolatalı Cookie', 1)]) {
+        for (var i = 0; i < n; i++) {
+          await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-capraz')), matching: find.text(u)));
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      }
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-capraz-$ad');
+      await t.tap(find.text('Sepete ekle').first);
+      await _bekle(t);
+      expect(find.text('Sweet cookie'), findsWidgets);
+      expect(find.text('Çikolatalı Cookie'), findsWidgets);
+      await _yaz(t, '14-tezgah-capraz-sepet-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
   // ALT KATEGORİ (web 0.38.77 tasarım C): ana kategori solda, alt kategoriler çip şeridi + başlıklı bölümler.
   // ALTKAT_KATALOG verilirse gerçek katalog (yerel karşılaştırma), yoksa sentetik iki seviyeli menü.
   for (final (ad, boyut) in [('masaustu', const Size(1440, 900)), ('tablet', const Size(1024, 768))]) {
@@ -1775,6 +1822,25 @@ void main() {
         'reklam': {'acik': true, 'gecikme_sn': 0, 'yerlesim': 'serit', 'medya': [{'tur': 'gorsel', 'url': 'https://ornek.invalid/a.png', 'sure_ms': 8000}]},
         'gorseller': <String, String>{},
       },
+    }),
+    // 2026-12-20 çapraz satış: seçenek penceresi açıkken (sepet boş) öneri katmanı, biri seçili.
+    ('capraz-pencere', {
+      'durum': 'bos', 'kalemler': <Object>[], 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},
+      'oneri_pencere': {
+        'tetik': {'ad': 'Çay', 'fiyat_minor': 7000},
+        'oneriler': [
+          {'urun_id': 1, 'ad': 'Sweet cookie', 'fiyat_minor': 8000, 'secili': true},
+          {'urun_id': 2, 'ad': 'Sade Cookie', 'fiyat_minor': 10000, 'secili': false},
+          {'urun_id': 3, 'ad': 'Çikolatalı Cookie', 'fiyat_minor': 10000, 'secili': true},
+        ],
+      },
+    }),
+    // Sepet altı tek öneri (ürün doğrudan eklendi).
+    ('capraz-sepet', {
+      'durum': 'siparis', 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},
+      'kalemler': [{'ad': 'Su', 'adet': 1, 'birim_fiyat_minor': 3000, 'tutar_minor': 3000}],
+      'ara_toplam_minor': 3000, 'indirim_minor': 0, 'toplam_minor': 3000, 'odenen_minor': 0, 'kalan_minor': 3000,
+      'oneri': {'ad': 'Sade Cookie', 'fiyat_minor': 10000, 'urun_id': 2},
     }),
   ]) {
     testWidgets('musteri-ekrani $ad', (t) async {
