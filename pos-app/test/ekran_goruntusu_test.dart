@@ -908,7 +908,18 @@ void main() {
       final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
       final d = await _durum(oturumDegis: {
         'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.update', 'orders.view'],
-      }, ek: _kasaVerisi(notlu: true));
+      }, ek: {
+        ..._kasaVerisi(notlu: true),
+        // Hazır notlar (2026-12-20): not penceresinde çip olarak çıkar.
+        '/api/v1/hazir-notlar': jsonEncode({
+          'hazir_notlar': [
+            {'id': 1, 'metin': 'Az pişmiş', 'kapsam': 'urun', 'sort_order': 1},
+            {'id': 2, 'metin': 'Soğansız', 'kapsam': 'urun', 'sort_order': 2},
+            {'id': 3, 'metin': 'Acele', 'kapsam': 'adisyon', 'sort_order': 1},
+            {'id': 4, 'metin': 'Paket servis', 'kapsam': 'genel', 'sort_order': 1},
+          ],
+        }),
+      });
       await t.runAsync(d.oturumuYenile);
       await t.pumpWidget(_uygulama(d, const AdisyonEkrani(adisyonId: 300)));
       await _bekle(t);

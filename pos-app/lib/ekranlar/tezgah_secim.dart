@@ -18,6 +18,7 @@ import '../core/bicim.dart';
 import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
 import 'ekran_klavyesi.dart' show KlavyeliAlan, KlavyePayi;
+import 'hazir_not_cipleri.dart';
 import 'urun_gorseli.dart';
 import 'urun_secimi.dart' show UrunSecimi;
 
@@ -427,7 +428,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       sag: n > 120 ? '$n/160' : null,
       dolu: dolu,
       altBosluk: 0,
-      child: KlavyeliAlan(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+       KlavyeliAlan(
         key: const ValueKey('tz-not'),
         controller: _not,
         maxLength: 160,
@@ -448,7 +450,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0x120F172A))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: Renk.marka, width: 2)),
         ),
-      ),
+       ),
+       // Hazır notlar (2026-12-20): işletme tanımladıysa çip; yoksa hiçbir şey.
+       HazirNotCipleri(controller: _not, kapsam: 'urun', enCok: 160, ust: 6),
+      ]),
     );
   }
 
@@ -1024,7 +1029,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       sag: _kartGrubu != null ? 'bardağa ve barista ekranına yazılır' : 'barista ekranına yazılır',
       dolu: dolu,
       cipler: const [],
-      alt: KlavyeliAlan(
+      alt: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+       KlavyeliAlan(
         key: const ValueKey('tz-not'),
         controller: _not,
         maxLength: 160,
@@ -1045,7 +1051,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Renk.cizgi)),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Renk.marka, width: 2)),
         ),
-      ),
+       ),
+       HazirNotCipleri(controller: _not, kapsam: 'urun', enCok: 160, ust: 8),
+      ]),
     );
   }
 

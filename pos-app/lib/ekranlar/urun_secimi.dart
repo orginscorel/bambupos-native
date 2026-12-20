@@ -5,6 +5,7 @@ import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'urun_gorseli.dart';
+import 'hazir_not_cipleri.dart';
 import 'ortak.dart';
 
 class UrunSecimi {
@@ -120,6 +121,10 @@ class _UrunSecimiState extends State<_UrunSecimi> {
         padding: const EdgeInsets.fromLTRB(20, 14, 8, 6),
         child: Row(children: [
           Expanded(child: UrunAdi(u.ad, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          if (u.kombo) ...[
+            const SizedBox(width: 8),
+            Rozet('Menü', renk: Renk.marka, zemin: Renk.markaAcik, kenar: Renk.markaKenar, ikon: Icons.lunch_dining_outlined),
+          ],
           IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
         ]),
       ),
@@ -198,10 +203,17 @@ class _UrunSecimiState extends State<_UrunSecimi> {
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: _secim[g.id]!.contains(s.id) ? Renk.marka : Renk.cizgiKoyu),
                     ),
-                    child: Text(
-                      s.fiyat > 0 ? '${s.ad} +${para(s.fiyat)}' : s.ad,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _secim[g.id]!.contains(s.id) ? Colors.white : Renk.yazi),
-                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      // Servis tipi ikonu (burada / take away / paket; 2026-12-19 katalog `ikon`).
+                      if (_servisIkonu(s.ikon) case final ik?) ...[
+                        Icon(ik, size: 15, color: _secim[g.id]!.contains(s.id) ? Colors.white : Renk.ikinci),
+                        const SizedBox(width: 5),
+                      ],
+                      Text(
+                        s.fiyat > 0 ? '${s.ad} +${para(s.fiyat)}' : s.ad,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _secim[g.id]!.contains(s.id) ? Colors.white : Renk.yazi),
+                      ),
+                    ]),
                   ),
                 ),
             ]),
@@ -228,6 +240,7 @@ class _UrunSecimiState extends State<_UrunSecimi> {
           const Text('Not', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextField(controller: _not, maxLength: 255, decoration: const InputDecoration(hintText: 'ör. az pişmiş, soğansız')),
+          HazirNotCipleri(controller: _not, kapsam: 'urun', enCok: 255, ust: 0),
         ]),
       ),
       const Divider(),
@@ -265,3 +278,11 @@ class _UrunSecimiState extends State<_UrunSecimi> {
     ]);
   }
 }
+
+/// Servis/ambalaj seçeneğinin katalog `ikon` alanı → simge (yoksa null: eski görünüm).
+IconData? _servisIkonu(String? ikon) => switch (ikon) {
+      'burada' => Icons.restaurant_rounded,
+      'paket' => Icons.takeout_dining_outlined,
+      'kurye' => Icons.delivery_dining_outlined,
+      _ => null,
+    };

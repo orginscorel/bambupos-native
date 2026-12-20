@@ -2447,12 +2447,12 @@ class _UrunKarti extends StatelessWidget {
         );
 
     Widget rozetSecenek(double boy) => Tooltip(
-          message: 'Seçenekli ürün — varyant/ek seçim sorulur',
+          message: u.kombo ? 'Menü (kombo) — bileşenler seçilir' : 'Seçenekli ürün — varyant/ek seçim sorulur',
           child: Container(
             width: boy,
             height: boy,
-            decoration: BoxDecoration(color: Renk.uyari, shape: BoxShape.circle),
-            child: Icon(Icons.dashboard_outlined, size: boy * .54, color: Colors.white),
+            decoration: BoxDecoration(color: u.kombo ? Renk.marka : Renk.uyari, shape: BoxShape.circle),
+            child: Icon(u.kombo ? Icons.lunch_dining_outlined : Icons.dashboard_outlined, size: boy * .54, color: Colors.white),
           ),
         );
 

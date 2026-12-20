@@ -460,6 +460,9 @@ class Urun {
   late final List<SecenekGrubu> gruplar = _liste(ham['option_groups']).map(SecenekGrubu.new).toList();
 
   bool get secimGerekir => varyantlar.length > 1 || gruplar.any((g) => g.secenekler.isNotEmpty);
+
+  /// Kombo / menü slotu ürünü (2026-12-20, konsol Menü slotları). Eski sunucuda alan yok → false.
+  bool get kombo => ham['is_combo'] == true;
   int get minAdet => tamSayi(ham['min_order_qty'], 1).clamp(1, 100);
   int get maxAdet => ham['max_order_qty'] == null ? 99 : tamSayi(ham['max_order_qty'], 99);
 
