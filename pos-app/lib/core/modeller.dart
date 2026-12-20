@@ -448,6 +448,8 @@ class Urun {
   int get id => tamSayi(ham['id']);
   int? get kategoriId => ham['category_id'] == null ? null : tamSayi(ham['category_id']);
   String get ad => _metin(ham['name']) ?? '';
+  /// Ürün etiketi (konsol › ürün › "Ürün etiketi", 2026-12-20), ör. "GYM SHAKE"; yoksa null.
+  String? get rozet => _metin(ham['rozet']);
   int get fiyat {
     final ind = ham['discounted_price_minor'];
     return ind != null ? tamSayi(ind) : tamSayi(ham['price_minor']);

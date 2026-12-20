@@ -2536,6 +2536,21 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         ]),
       );
 
+  /// Web .tz-urun .urz: turuncu zemin, beyaz yazı (açık/koyu temada aynı). [kose]: kartın sağ üst
+  /// köşesine yaslı sekme (sol alt yuvarlak; düzenlemede alt iki köşe); değilse satır içi hap (görselsiz düzen).
+  Widget _urunRozeti(String metin, {required bool kose}) => Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 9, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEA580C),
+          borderRadius: !kose
+              ? BorderRadius.circular(999)
+              : _duzenleModu
+                  ? const BorderRadius.vertical(bottom: Radius.circular(10))
+                  : const BorderRadius.only(bottomLeft: Radius.circular(10)),
+        ),
+        child: Text(metin, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: .42, color: Colors.white)),
+      );
+
   Widget _gorselYedek(double ikon) => Container(color: Renk.ic, alignment: Alignment.center, child: Icon(Icons.local_cafe_outlined, size: ikon, color: Renk.soluk));
 
   /// İşletme yönetimi › Ekran yönetimi: bu cihazın ekran türü için ayar (yoksa null).
@@ -2622,8 +2637,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
                             child: const Text('Tükendi', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
                           ),
                         ),
+                      // Ürün etiketi (web .urz): kartın sağ üst köşesine yaslı turuncu sekme; düzenlemede kalem rozetine yer açar.
+                      if (u.rozet != null)
+                        Positioned(
+                          right: _duzenleModu ? 38 : 0,
+                          top: 0,
+                          left: 12,
+                          child: Align(alignment: Alignment.topRight, child: _urunRozeti(u.rozet!, kose: true)),
+                        ),
                     ]),
                   ),
+                  if (gorselsiz && u.rozet != null) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 0), child: Align(alignment: Alignment.center, child: _urunRozeti(u.rozet!, kose: false))),
                   const SizedBox(height: 5),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
