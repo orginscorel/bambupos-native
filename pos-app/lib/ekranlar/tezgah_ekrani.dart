@@ -59,21 +59,28 @@ class _Satir {
     required this.not,
     required this.birim,
     this.kisi,
-  });
+    this.ikram,
+    Map<String, dynamic>? ekstra,
+  }) : ekstra = ekstra ?? {};
 
+  /// Web Satir biçimi (sunucudaki ortak sepet). Eski cihaz kaydındaki 'secenekler' de okunur.
   factory _Satir.jsondan(Map<String, dynamic> j) => _Satir(
         anahtar: '${j['anahtar']}',
         urunId: (j['urunId'] as num).toInt(),
         ad: '${j['ad'] ?? ''}',
         gorsel: j['gorsel'] as String?,
         varyantId: (j['varyantId'] as num?)?.toInt(),
-        secenekler: [for (final x in (j['secenekler'] as List? ?? const [])) (x as num).toInt()],
+        secenekler: [for (final x in (j['secenekIdler'] as List? ?? j['secenekler'] as List? ?? const [])) (x as num).toInt()],
         detay: '${j['detay'] ?? ''}',
         adet: (j['adet'] as num?)?.toInt() ?? 1,
         not: '${j['not'] ?? ''}',
         birim: (j['birim'] as num?)?.toInt() ?? 0,
         kisi: (j['kisi'] as String?)?.trim().isNotEmpty == true ? '${j['kisi']}'.trim() : null,
+        ikram: (j['ikram'] is String && (j['ikram'] as String).isNotEmpty) ? j['ikram'] as String : null,
+        ekstra: {for (final e in j.entries) if (!_satirAlanlari.contains(e.key)) e.key: e.value},
       );
+
+  static const _satirAlanlari = {'anahtar', 'urunId', 'ad', 'gorsel', 'varyantId', 'secenekIdler', 'secenekler', 'detay', 'adet', 'not', 'birim', 'kisi', 'ikram'};
 
   final String anahtar;
   final int urunId;
@@ -87,35 +94,51 @@ class _Satir {
   final int birim;
   /// Ürün bazında kişi adı (web Satir.kisi, 2026-12-13): bardağa/etikete ve TV anonsuna gider.
   String? kisi;
+  /// Webde verilen ikram sebebi (2026-12-20, ortak sepet): satır 0 ₺; hesapla/tamamla'ya aynen gider.
+  final String? ikram;
+  /// Bu sürümün tanımadığı alanlar (web ya da yeni sürüm yazdıysa) kaybolmadan geri yazılır.
+  final Map<String, dynamic> ekstra;
 
   Map<String, dynamic> json() => {
+        ...ekstra,
         'anahtar': anahtar,
         'urunId': urunId,
         'ad': ad,
         'gorsel': gorsel,
         'varyantId': varyantId,
-        'secenekler': secenekler,
+        'secenekIdler': secenekler,
         'detay': detay,
         'adet': adet,
         'not': not,
         'birim': birim,
         'kisi': kisi,
+        if (ikram != null) 'ikram': ikram,
       };
 }
 
 class _Sepet {
   _Sepet(this.id);
-  factory _Sepet.jsondan(Map<String, dynamic> j) => _Sepet((j['id'] as num).toInt())
+  /// [ayir]: eski (adetli) cihaz kaydı tek adetlik satırlara bölünür. Sunucudaki ortak sepet zaten
+  /// bölünmüştür — orada anahtarlar YENİDEN ÜRETİLMEZ (eşitleme satır anahtarıyla birleştirir).
+  factory _Sepet.jsondan(Map<String, dynamic> j, {bool ayir = true}) => _Sepet((j['id'] as num).toInt())
     ..musteri = '${j['musteri'] ?? ''}'
     ..nerede = j['nerede'] == 'paket' && (j['satirlar'] as List?)?.isNotEmpty == true ? 'paket' : 'burada'
-    ..satirlar.addAll(_ayriSatirlar([for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())], (j['odenen'] as List?)?.isNotEmpty == true))
+    ..satirlar.addAll(() {
+      final l = [for (final s in (j['satirlar'] as List? ?? const [])) _Satir.jsondan((s as Map).cast<String, dynamic>())];
+      return ayir ? _ayriSatirlar(l, (j['odenen'] as List?)?.isNotEmpty == true) : l;
+    }())
+    ..ekstra.addAll({for (final e in j.entries) if (!_sepetAlanlari.contains(e.key)) e.key: e.value})
     ..indirim = (j['indirim'] as Map?)?.cast<String, dynamic>()
     ..uye = (j['uye'] as Map?)?.cast<String, dynamic>()
     ..odulId = (j['odulId'] as num?)?.toInt()
     ..puan = (j['puan'] as num?)?.toInt() ?? 0
     ..odenen.addAll([for (final o in (j['odenen'] as List? ?? const [])) (o as Map).cast<String, dynamic>()]);
 
+  static const _sepetAlanlari = {'id', 'musteri', 'nerede', 'satirlar', 'indirim', 'uye', 'odulId', 'puan', 'odenen'};
+
   final int id;
+  /// Web'in bu sürümde karşılığı olmayan sepet alanları (ikramPin, kisiler, kisi…) korunur.
+  final Map<String, dynamic> ekstra = {};
   /// Seçerek ödeme: alınan ödemeler {method, amount_minor, tendered_minor, adet{anahtar:n}};
   /// hesap kapanınca hepsi TEK siparişle gider (web Sepet.odenen birebir).
   final List<Map<String, dynamic>> odenen = [];
@@ -142,9 +165,10 @@ class _Sepet {
   Map<String, dynamic> govde() => {
         'kalemler': [
           for (final x in satirlar)
-            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not, 'kisi': x.kisi},
+            {'product_id': x.urunId, 'variant_id': x.varyantId, 'option_ids': x.secenekler, 'qty': x.adet, 'note': x.not.isEmpty ? null : x.not, 'kisi': x.kisi, if (x.ikram != null) 'ikram': x.ikram},
         ],
         'nerede': nerede,
+        if (satirlar.any((x) => x.ikram != null) && ekstra['ikramPin'] is String) 'ikram_pin': ekstra['ikramPin'],
         'indirim': indirim == null ? null : {for (final e in indirim!.entries) if (e.key != 'ad') e.key: e.value},
         'sadakat': uye == null ? null : {'uye_id': uye!['id'], 'odul_id': odulId, 'puan_minor': puan > 0 ? puan : null},
       };
@@ -152,7 +176,30 @@ class _Sepet {
   int get adet => satirlar.fold(0, (t, x) => t + x.adet);
   int get toplam => satirlar.fold(0, (t, x) => t + x.birim * x.adet);
 
+  /// Sunucudaki ortak sepet verisi (web Sepet biçimi, id hariç).
+  Map<String, dynamic> veri() => {...json()}..remove('id');
+
+  /// Başka sepetin içeriğini YERİNDE alır (açık pencerelerin tuttuğu başvuru geçerli kalır).
+  void uygula(_Sepet o) {
+    musteri = o.musteri;
+    nerede = o.nerede;
+    satirlar
+      ..clear()
+      ..addAll(o.satirlar);
+    indirim = o.indirim;
+    uye = o.uye;
+    odulId = o.odulId;
+    puan = o.puan;
+    odenen
+      ..clear()
+      ..addAll(o.odenen);
+    ekstra
+      ..clear()
+      ..addAll(o.ekstra);
+  }
+
   Map<String, dynamic> json() => {
+        ...ekstra,
         'id': id,
         'musteri': musteri,
         'nerede': nerede,
@@ -179,7 +226,7 @@ List<_Satir> _ayriSatirlar(List<_Satir> l, bool odenmis) {
         _Satir(
             anahtar: [...x.anahtar.split('|').take(5), _tekil()].join('|'),
             urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler,
-            detay: x.detay, adet: 1, not: x.not, birim: x.birim, kisi: x.kisi),
+            detay: x.detay, adet: 1, not: x.not, birim: x.birim, kisi: x.kisi, ikram: x.ikram, ekstra: {...x.ekstra}),
   ];
 }
 
@@ -415,7 +462,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final n = _secim[x.anahtar] ?? 0;
       if (n == 0) continue;
       y.satirlar.add(_Satir(
-          anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim, kisi: x.kisi));
+          anahtar: x.anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: [...x.secenekler], detay: x.detay, adet: n, not: x.not, birim: x.birim, kisi: x.kisi, ikram: x.ikram));
       secT += b * n;
     }
     final ind = s.indirim == null ? null : Map<String, dynamic>.of(s.indirim!);
@@ -526,6 +573,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _sqr.kod.addListener(_musteriYayinla);
     _musteri.acik.addListener(_musteriYayinla);
     _geriYukle();
+    _esBaslat();
     _yukle();
     _yoklama = Timer.periodic(const Duration(seconds: 8), (_) {
       _siparisYukle();
@@ -548,6 +596,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _siparisSurum.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _yoklama?.cancel();
+    _esZaman?.cancel();
+    _esYoklama?.cancel();
     _sonZaman?.cancel();
     _hesapZaman?.cancel();
     _secZaman?.cancel();
@@ -605,7 +655,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   /// Uygulama öne gelince (başka pencereden dönüş) katalog sürümü hemen sorulur.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) unawaited(_katalogYokla());
+    _onde = s == AppLifecycleState.resumed;
+    if (s == AppLifecycleState.resumed) {
+      unawaited(_katalogYokla());
+      unawaited(_esCek());
+      _esYoklamaKur();
+    }
   }
 
   Future<void> _katalogYokla() async {
@@ -649,7 +704,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final ham = _d.tercihOku(_depo);
       if (ham == null) return;
       final v = (jsonDecode(ham) as Map).cast<String, dynamic>();
-      final l = [for (final s in (v['s'] as List? ?? const [])) _Sepet.jsondan((s as Map).cast<String, dynamic>())];
+      // Sunucu eşitlemesi (2026-12-20): son eşitlenen sürüm/taban da saklı; yeni biçimde satırlar bölünmez.
+      final meta = v['m'];
+      if (meta is Map) {
+        for (final e in meta.entries) {
+          final no = int.tryParse('${e.key}');
+          final x = e.value;
+          if (no != null && x is Map && x['surum'] is num && x['taban'] is String) _esMeta[no] = (surum: (x['surum'] as num).toInt(), taban: x['taban'] as String);
+        }
+      }
+      final l = [for (final s in (v['s'] as List? ?? const [])) _Sepet.jsondan((s as Map).cast<String, dynamic>(), ayir: meta is! Map)];
       if (l.isEmpty) return;
       _sepetler
         ..clear()
@@ -667,10 +731,346 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         s.odenen.clear();
       }
     }
-    unawaited(_d.tercihYaz(_depo, jsonEncode({'s': [for (final s in _sepetler) s.json()], 'a': _aktifId})));
+    unawaited(_d.tercihYaz(_depo, jsonEncode({
+      's': [for (final s in _sepetler) s.json()],
+      'a': _aktifId,
+      'm': {for (final e in _esMeta.entries) '${e.key}': {'surum': e.value.surum, 'taban': e.value.taban}},
+    })));
+    _esPlanla();
     _musteriYayinla();
     _hesapIste();
     _seciliIste();
+  }
+
+  /* ───────── SEPETLER SUNUCUDA — CANLI EŞİTLEME (2026-12-20, web Tezgah birebir) ─────────
+     Açık sepetler api/v1/tezgah/sepetler'de; aynı şubedeki tüm tezgâhlar (web + uygulama) aynı
+     sepetleri görür. Yazım ~300 ms biriktirilip PUT {veri, surum}; okuma 2 sn'de bir ETag'li GET
+     (arka plandayken 15 sn). Sürüm tutmazsa (409) yerel değişiklik sunucudaki yeni halin üzerine
+     satır anahtarıyla yeniden uygulanır — ürün sessizce kaybolmaz. Cihaz kaydı yedek olarak sürer
+     (çevrimdışı açılış; bağlantı gelince eşitlenir). Aktif sepet seçimi cihaza özeldir. */
+  final Map<int, ({int surum, String taban})> _esMeta = {};
+  bool _esHazir = false;
+  String? _esEtag;
+  bool _esMesgul = false;
+  bool _esTekrar = false;
+  bool _onde = true;
+  Timer? _esZaman;
+  Timer? _esYoklama;
+  final Set<int> _esRed = {};
+
+  String _veriJson(_Sepet s) => jsonEncode(s.veri());
+  bool _esKirli(_Sepet s) {
+    final m = _esMeta[s.id];
+    return m == null || m.taban != _veriJson(s);
+  }
+
+  bool _sepetBos(_Sepet s) => s.satirlar.isEmpty && s.musteri.trim().isEmpty && s.odenen.isEmpty;
+  _Sepet _sunucudan(int no, Object? veri) =>
+      _Sepet.jsondan({if (veri is Map) ...veri.cast<String, dynamic>(), 'id': no}, ayir: false);
+
+  void _esBaslat() {
+    unawaited(_esCek().then((_) => _esPlanla(10)));
+    _esYoklamaKur();
+  }
+
+  void _esYoklamaKur() {
+    _esYoklama?.cancel();
+    _esYoklama = Timer(Duration(seconds: _onde ? 2 : 15), () async {
+      if (!mounted) return;
+      if (!_esMesgul) await _esCek();
+      if (mounted) _esYoklamaKur();
+    });
+  }
+
+  void _esPlanla([int ms = 300]) {
+    if (!_esHazir || !mounted) return;
+    _esZaman?.cancel();
+    _esZaman = Timer(Duration(milliseconds: ms), () => unawaited(_esGonder()));
+  }
+
+  /// Sepeti yerinde günceller ya da ekler (numara sırasıyla).
+  void _sepetiDegistir(int no, _Sepet yeni) {
+    final m = _sepetler.where((x) => x.id == no).firstOrNull;
+    if (m != null) {
+      m.uygula(yeni);
+    } else {
+      _sepetler
+        ..add(yeni)
+        ..sort((a, b) => a.id.compareTo(b.id));
+    }
+  }
+
+  void _yerelKaldir(int no) {
+    _esMeta.remove(no);
+    _esRed.remove(no);
+    _sepetler.removeWhere((x) => x.id == no);
+    if (_sepetler.isEmpty) _sepetler.add(_Sepet(1));
+    if (!_sepetler.any((x) => x.id == _aktifId)) _aktifId = _sepetler.first.id;
+  }
+
+  /// Üç yönlü birleştirme: t = son eşitlenen, y = yerel, u = sunucudaki yeni hal.
+  _Sepet _birlestir(_Sepet t, _Sepet y, _Sepet u) {
+    final tj = t.veri(), yj = y.veri();
+    final sonuc = _sunucudan(u.id, u.veri());
+    final sj = sonuc.veri();
+    var degisti = false;
+    for (final k in {...tj.keys, ...yj.keys}) {
+      if (k == 'satirlar') continue;
+      if (jsonEncode(yj[k]) != jsonEncode(tj[k])) {
+        sj[k] = yj[k];
+        degisti = true;
+      }
+    }
+    final birlesik = degisti ? _sunucudan(u.id, sj) : sonuc;
+    final tm = {for (final x in t.satirlar) x.anahtar: x};
+    final ya = {for (final x in y.satirlar) x.anahtar};
+    birlesik.satirlar.removeWhere((x) => tm.containsKey(x.anahtar) && !ya.contains(x.anahtar)); // yerelde silinen
+    for (final x in y.satirlar) {
+      final b = tm[x.anahtar];
+      final i = birlesik.satirlar.indexWhere((z) => z.anahtar == x.anahtar);
+      if (b == null) {
+        if (i < 0) birlesik.satirlar.add(x); // yerelde eklenen
+        continue;
+      }
+      if (jsonEncode(x.json()) == jsonEncode(b.json())) continue; // yerelde dokunulmamış
+      if (i < 0) {
+        birlesik.satirlar.add(x); // sunucuda silinmiş ama yerelde değişmiş → kaybolmasın
+        continue;
+      }
+      final yeni = _Satir.jsondan(x.json())..adet = math.max(1, birlesik.satirlar[i].adet + (x.adet - b.adet));
+      birlesik.satirlar[i] = yeni;
+    }
+    return birlesik;
+  }
+
+  void _esBildir(String baslik, String metin, {bool hata = false}) {
+    if (mounted) context.bildir2(baslik, metin, hata: hata);
+  }
+
+  Future<void> _esGonder() async {
+    if (!_esHazir || !mounted) return;
+    if (_esMesgul) {
+      _esTekrar = true;
+      return;
+    }
+    _esMesgul = true;
+    var yeniden = 0;
+    var degisti = false;
+    try {
+      // 1) Yerelde kapatılan (ödenen/iptal edilen) sepetler sunucudan silinir.
+      for (final no in [..._esMeta.keys]) {
+        if (_sepetler.any((s) => s.id == no)) continue;
+        try {
+          await _api.delete('/api/v1/tezgah/sepetler/$no?surum=${_esMeta[no]!.surum}');
+          _esMeta.remove(no);
+        } on ApiHata catch (e) {
+          if (e.kod == 409) {
+            _esMeta.remove(no);
+            final u = e.govde?['sepet'];
+            if (u is Map) {
+              final ns = _sunucudan((u['no'] as num).toInt(), u['veri']);
+              _esMeta[no] = (surum: (u['surum'] as num).toInt(), taban: _veriJson(ns));
+              if (ns.satirlar.isNotEmpty) {
+                _sepetiDegistir(no, ns);
+                degisti = true;
+                _esBildir('Sepet başka tezgâhta değişmişti', '${ns.musteri.trim().isEmpty ? 'Sepet' : ns.musteri.trim()} kapatılmadı; eklenen ürünlerle geri getirildi.');
+              } else {
+                yeniden = 50;
+              }
+            }
+          } else if (e.baglantiYok) {
+            yeniden = 4000;
+            break;
+          } else {
+            _esMeta.remove(no);
+          }
+        }
+      }
+      // 2) Değişen sepetler yazılır.
+      for (final s in [..._sepetler]) {
+        if (!_esKirli(s) || _esRed.contains(s.id)) continue;
+        final m = _esMeta[s.id];
+        final j = _veriJson(s);
+        try {
+          final r = (await _api.put('/api/v1/tezgah/sepetler/${s.id}', {'veri': jsonDecode(j), 'surum': m?.surum ?? 0, 'cihaz': 'pos'}) as Map).cast<String, dynamic>();
+          _esMeta[s.id] = (surum: ((r['sepet'] as Map)['surum'] as num).toInt(), taban: j);
+        } on ApiHata catch (e) {
+          if (e.baglantiYok) {
+            yeniden = 4000;
+            break;
+          }
+          final simdiki = _sepetler.where((x) => x.id == s.id).firstOrNull;
+          if (simdiki == null) continue;
+          if (e.kod == 409) {
+            final u = e.govde?['sepet'];
+            if (u is! Map) {
+              // Sunucuda yok (başka tezgâh ödedi/kapattı): yerelde değişiklik varsa yeniden açılır.
+              _esMeta.remove(s.id);
+              final t = m == null ? null : _sunucudan(s.id, jsonDecode(m.taban));
+              final fark = t == null || jsonEncode(t.veri()) != jsonEncode(simdiki.veri());
+              if (simdiki.satirlar.isNotEmpty && fark) {
+                _esBildir('Sepet başka tezgâhta kapatılmıştı', 'Sizdeki değişikliklerle yeniden açıldı.');
+                yeniden = 50;
+              } else {
+                _yerelKaldir(s.id);
+                degisti = true;
+              }
+              continue;
+            }
+            final uno = (u['no'] as num).toInt();
+            final us = _sunucudan(uno, u['veri']);
+            final usurum = (u['surum'] as num).toInt();
+            if (m == null) {
+              // Aynı numarada başka tezgâhın sepeti var: boş yerel sepet onu benimser; doluysa boş numaraya taşınır.
+              if (_sepetBos(simdiki)) {
+                _esMeta[uno] = (surum: usurum, taban: _veriJson(us));
+                _sepetiDegistir(uno, us);
+                degisti = true;
+                continue;
+              }
+              final dolu = {..._sepetler.map((x) => x.id), ..._esMeta.keys, uno};
+              var n = 1;
+              while (dolu.contains(n)) {
+                n++;
+              }
+              final tasinan = _Sepet.jsondan({...simdiki.json(), 'id': n}, ayir: false);
+              _sepetler
+                ..remove(simdiki)
+                ..add(tasinan)
+                ..sort((a, b) => a.id.compareTo(b.id));
+              if (_aktifId == s.id) _aktifId = n;
+              _esMeta[uno] = (surum: usurum, taban: _veriJson(us));
+              _sepetiDegistir(uno, us);
+              degisti = true;
+              yeniden = 50;
+              continue;
+            }
+            final birlesik = _birlestir(_sunucudan(s.id, jsonDecode(m.taban)), simdiki, us);
+            _esMeta[s.id] = (surum: usurum, taban: _veriJson(us));
+            simdiki.uygula(birlesik);
+            degisti = true;
+            _esBildir('Sepet başka tezgâhta da değişti', 'İki taraftaki değişiklikler birleştirildi — sepeti kontrol edin.');
+            yeniden = 50;
+            continue;
+          }
+          if (e.kod == 422 && e.govde?['kod'] == 'sinir') {
+            if (_sepetBos(simdiki) && _sepetler.length > 1) {
+              _yerelKaldir(s.id);
+              degisti = true;
+              continue;
+            }
+            _esRed.add(s.id);
+            _esBildir('Sepet yalnız bu cihazda', '${_etiket(simdiki)}: sunucudaki sepet sınırı dolu. Diğer tezgâhta bir sepeti tamamlayınca eşitlenir.', hata: true);
+            continue;
+          }
+          yeniden = 4000;
+          break;
+        } catch (_) {
+          yeniden = 4000;
+          break;
+        }
+      }
+    } finally {
+      _esMesgul = false;
+      if (mounted) {
+        if (degisti) {
+          _degis(() {}); // çizim + kayıt (+ yeniden planlama; kirli değilse istek atılmaz)
+        } else {
+          unawaited(_d.tercihYaz(_depo, jsonEncode({
+            's': [for (final s in _sepetler) s.json()],
+            'a': _aktifId,
+            'm': {for (final e in _esMeta.entries) '${e.key}': {'surum': e.value.surum, 'taban': e.value.taban}},
+          })));
+        }
+        if (_esTekrar) {
+          _esTekrar = false;
+          _esPlanla(50);
+        } else if (yeniden > 0) {
+          _esPlanla(yeniden);
+        }
+      }
+    }
+  }
+
+  /// Sunucudaki hal yerele alınır (yerelde bekleyen değişikliği olan sepete dokunulmaz — yazımda birleşir).
+  bool _esUygula(List<Map> liste) {
+    var degisti = false;
+    final uzak = {for (final x in liste) (x['no'] as num).toInt(): x};
+    for (final s in [..._sepetler]) {
+      final m = _esMeta[s.id];
+      final u = uzak[s.id];
+      if (u != null) {
+        final surum = (u['surum'] as num).toInt();
+        if (m == null) {
+          if (_sepetBos(s)) {
+            final ns = _sunucudan(s.id, u['veri']);
+            _esMeta[s.id] = (surum: surum, taban: _veriJson(ns));
+            s.uygula(ns);
+            degisti = true;
+          }
+          continue;
+        }
+        if (surum == m.surum || _esKirli(s)) continue;
+        final ns = _sunucudan(s.id, u['veri']);
+        _esMeta[s.id] = (surum: surum, taban: _veriJson(ns));
+        s.uygula(ns);
+        degisti = true;
+      } else if (m != null && !_esKirli(s)) {
+        // Başka tezgâhta ödendi / kapatıldı.
+        _esMeta.remove(s.id);
+        _sepetler.remove(s);
+        degisti = true;
+      }
+    }
+    for (final u in liste) {
+      final no = (u['no'] as num).toInt();
+      if (_sepetler.any((s) => s.id == no) || _esMeta.containsKey(no)) continue; // yerelde silinmeyi bekleyen
+      final ns = _sunucudan(no, u['veri']);
+      _esMeta[no] = (surum: (u['surum'] as num).toInt(), taban: _veriJson(ns));
+      _sepetiDegistir(no, ns);
+      degisti = true;
+    }
+    // Sunucuda sepet varken bu cihazdaki eşitlenmemiş BOŞ sepet fazlalıktır (sınırı doldurmasın).
+    if (liste.isNotEmpty) {
+      final once = _sepetler.length;
+      _sepetler.removeWhere((x) => !_esMeta.containsKey(x.id) && _sepetBos(x) && !uzak.containsKey(x.id));
+      if (_sepetler.length != once) degisti = true;
+    }
+    if (_sepetler.isEmpty) {
+      _sepetler.add(_Sepet(1));
+      degisti = true;
+    }
+    if (!_sepetler.any((x) => x.id == _aktifId)) {
+      _aktifId = _sepetler.first.id;
+      degisti = true;
+    }
+    return degisti;
+  }
+
+  Future<void> _esCek() async {
+    ({dynamic veri, String? etag})? r;
+    try {
+      r = await _api.getEtagli('/api/v1/tezgah/sepetler', _esEtag);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (r == null) {
+      // 304: değişmedi. İlk açılışta ETag yoksa buraya düşmez.
+      return;
+    }
+    if (_esMesgul) return; // yazım sürüyor: sonraki yoklamada
+    final v = r.veri;
+    final liste = v is Map && v['sepetler'] is List ? (v['sepetler'] as List).whereType<Map>().toList() : null;
+    if (liste == null) return;
+    /* İLK AÇILIŞ: cihazda olup sunucuda olmayan DOLU sepetler sunucuya taşınır; aynı numara
+       sunucuda doluysa yerel sepet boş bir numaraya kaydırılır (_esGonder). */
+    _esHazir = true;
+    final degisti = _esUygula(liste);
+    final bekleyen = _sepetler.any(_esKirli) || _esMeta.keys.any((k) => !_sepetler.any((s) => s.id == k));
+    _esEtag = bekleyen ? null : r.etag;
+    if (degisti) _degis(() {});
+    if (bekleyen) _esPlanla(50);
   }
 
   /* ───────── müşteri ekranı (web musteriEkranTezgah) ───────── */
@@ -828,8 +1228,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _sakla();
   }
 
-  /// En çok 2 sepet (web SEPET_MAX, 2026-12-16 işletme isteği); 3. bölmede Siparişler durur.
-  static const _sepetMax = 2;
+  /// En çok 3 sepet (web SEPET_MAX 2026-12-19 işletme isteği; sunucu TezgahSepetController::SEPET_MAX).
+  static const _sepetMax = 3;
 
   void _yeniSepet() {
     if (_sepetler.length >= _sepetMax) {
@@ -837,7 +1237,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       return;
     }
     _degis(() {
-        final id = _sepetler.map((s) => s.id).fold(0, math.max) + 1;
+        final id = [..._sepetler.map((s) => s.id), ..._esMeta.keys].fold(0, math.max) + 1;
         _sepetler.add(_Sepet(id));
         _aktifId = id;
       });
@@ -1159,6 +1559,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     try {
       final v = (await _api.post('/api/v1/tezgah/tamamla', {
         'kalemler': g['kalemler'],
+        if (g['ikram_pin'] != null) 'ikram_pin': g['ikram_pin'],
         'indirim': g['indirim'],
         'sadakat': g['sadakat'],
         'odemeler': parcalar ?? [...onceki, bu],
@@ -2263,7 +2664,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final i = s.satirlar.indexOf(x);
       if (i < 0) return;
       s.satirlar[i] = _Satir(
-          anahtar: anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler, detay: x.detay, adet: x.adet, not: x.not, birim: x.birim, kisi: yeni);
+          anahtar: anahtar, urunId: x.urunId, ad: x.ad, gorsel: x.gorsel, varyantId: x.varyantId, secenekler: x.secenekler, detay: x.detay, adet: x.adet, not: x.not, birim: x.birim, kisi: yeni, ikram: x.ikram, ekstra: {...x.ekstra});
       _sec.remove(x.anahtar);
     });
   }
