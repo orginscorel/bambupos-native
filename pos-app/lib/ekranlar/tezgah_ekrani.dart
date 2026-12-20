@@ -19,6 +19,7 @@ import 'urun_gorseli.dart';
 import 'tezgah_pencereleri.dart';
 import 'tezgah_secim.dart';
 import 'tezgah_indirim.dart';
+import 'tezgah/odeme_al_penceresi.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/sadakat_qr.dart';
 import '../core/bicim.dart';
@@ -302,6 +303,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   // kendi sebepleri önce) → yetkisi yoksa yönetici PIN'i. Satır 0 ₺; sunucu kalemi ikram yazar.
   bool _ikramAcik = false;
   bool _ikramYetkisi = false;
+  /// ayarlar.mali_disi: Ödeme al › Diğer'de "cihazsız" kapatma (web tzAyar.mali_disi).
+  bool _maliDisi = false;
   List<String> _ikramSebepleri = const [];
   bool get _indirimVar => _indirimYetkisi && (_indirimler.isNotEmpty || _manuelIndirim);
 
@@ -773,6 +776,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         _ikramAcik = r['ikram'] == true;
         _ikramYetkisi = r['ikram_yetkisi'] == true;
         _ikramSebepleri = [for (final x in (r['ikram_sebepleri'] as List? ?? const [])) '$x'];
+        _maliDisi = r['mali_disi'] == true;
         final ips = [for (final x in (r['iptal_sebepleri'] as List? ?? const [])) '$x'];
         if (ips.isNotEmpty) _iptalSebepleri = ips;
       });
@@ -1994,6 +1998,68 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
 
   ({String k, String ad})? get _kart =>
       _yontemler.where((y) => y.k == 'credit_card').firstOrNull ?? _yontemler.where((y) => y.k != 'cash').firstOrNull;
+
+  /// "Ödeme al" penceresi (tezgah/odeme_al_penceresi.dart). Ara ödemeler sepette birikir;
+  /// kalan kapanınca TEK sipariş: önceki ödemeler + son ödeme [_ode] ile gider (mali cihaz dahil).
+  Future<void> _odemeAlAc() async {
+    final s = _aktif;
+    if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor) return;
+    await _hesapTaze();
+    if (!mounted || !identical(s, _aktif)) return;
+    void uyar(String m) => context.bildir2(m, '', hata: true);
+    if (_hesaplaniyor) return uyar('Tutar hesaplanıyor, bir saniye…');
+    if (_hesapHata != null) return uyar(_hesapHata!);
+    if (_kalanTutar <= 0 && s.odenen.isEmpty) return uyar('Ödenecek tutar yok.');
+    var urun = false;
+    if (_secimSepeti != null) {
+      if (_seciliHesaplaniyor) return uyar('Seçilenlerin tutarı hesaplanıyor, bir saniye…');
+      if (_seciliHata != null) return uyar(_seciliHata!);
+      urun = _odenecek > 0 && _odenecek < _kalanTutar;
+    }
+    final r = await odemeAlAc(context, _OdemeAlKopru(this), urunModu: urun);
+    if (r == null || !mounted || !identical(s, _aktif)) return;
+    _degis(_sec.clear);
+    final parcalar = [for (final o in s.odenen) OdemeAlParca.map(o).gonderim(), if (r.son != null) r.son!.gonderim()];
+    if (parcalar.isEmpty) return;
+    await _ode('${parcalar.last['method']}', parcalar: parcalar);
+  }
+
+  /// Pencere açılırken sepet toplamı en çok 10 sn eski olsun (web hesapTaze, happy hour sınırı).
+  Future<void> _hesapTaze() async {
+    final s = _aktif;
+    if (s.satirlar.isEmpty) return;
+    final k = _anahtarOf(s);
+    final o = _hesapOnbellek[k];
+    if (o == null || DateTime.now().difference(o.z).inSeconds < 10) return;
+    try {
+      final v = (await _api.post('/api/v1/tezgah/hesapla', s.govde()) as Map).cast<String, dynamic>();
+      if (!mounted || k != _anahtarOf(_aktif)) return;
+      _hesapOnbellek[k] = (h: v, z: DateTime.now());
+      setState(() {
+        _hesap = v;
+        _hesapAnahtar = k;
+        _hesapHata = null;
+      });
+      _hesapBildirim.value++;
+    } catch (_) {
+      // eski toplamla devam
+    }
+  }
+
+  /// Tamamı ikram (toplam 0 ₺): ödeme alınmadan baristaya gider (web ikramGonder).
+  void _ikramGonder() {
+    final s = _aktif;
+    if (s.satirlar.isEmpty || _gonderiliyor || _hesaplaniyor || _toplamOf(s) != 0) return;
+    if (_hesapHata != null) {
+      context.bildir2(_hesapHata!, '', hata: true);
+      return;
+    }
+    _degis(_sec.clear);
+    final y = _yontemler.any((y) => y.k == 'cash') ? 'cash' : (_kart?.k ?? 'cash');
+    unawaited(_ode(y, parcalar: [
+      {'method': y, 'amount_minor': 0, 'tendered_minor': null},
+    ]));
+  }
 
   Future<void> _ode(String yontem, {List<Map<String, dynamic>>? parcalar}) async {
     final s = _aktif;
@@ -3608,9 +3674,6 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   Widget _altBolum(_Sepet s, void Function(VoidCallback) tazele, bool alcak) {
     final bos = s.satirlar.isEmpty;
     final kapali = bos || !_odemeYetkisi || _gonderiliyor;
-    final kart = _kart;
-    final digerleri = _yontemler.where((y) => y.k != 'cash' && y.k != kart?.k).toList();
-
     Widget anaDugme({required IconData ikon, required String etiket, required Color zemin, required Color yazi, required VoidCallback bas}) {
       final yuvarlak = BorderRadius.circular(12);
       return DecoratedBox(
@@ -3639,12 +3702,20 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       );
     }
 
-    final nakit = _yontemler.any((y) => y.k == 'cash')
-        ? anaDugme(ikon: Icons.account_balance_wallet_outlined, etiket: 'Nakit', zemin: Renk.yazi, yazi: Renk.yuzey, bas: () => _ode('cash'))
-        : null;
-    final kartD = kart == null
-        ? null
-        : anaDugme(ikon: Icons.credit_card_rounded, etiket: kart.k == 'credit_card' ? 'Kart' : kart.ad, zemin: Renk.marka, yazi: Colors.white, bas: () => _ode(kart.k));
+    // TEK "Ödeme al" (web 0.36.6 → 0.38.9): tutar / ürün seç / eşit böl penceresi; tamamı ikramsa
+    // "İkram olarak gönder". Eski Nakit / Kart / diğer yöntem düğmeleri pencerenin içinde.
+    final ikramla = !bos && _hesapGecerli != null && _toplamOf(s) == 0 && !_kismiVar;
+    final secimli = _secimSepeti != null;
+    final bekliyor = _hesaplaniyor || (secimli && _seciliHesaplaniyor);
+    final odemeD = ikramla
+        ? anaDugme(ikon: Icons.card_giftcard_rounded, etiket: 'İkram olarak gönder', zemin: Renk.marka, yazi: Colors.white, bas: _ikramGonder)
+        : anaDugme(
+            ikon: Icons.account_balance_wallet_outlined,
+            etiket: bos ? 'Ödeme al' : 'Ödeme al  ${bekliyor ? '…' : para(secimli ? _odenecek : _kalanTutar)}',
+            zemin: Renk.marka,
+            yazi: Colors.white,
+            bas: () => unawaited(_odemeAlAc()),
+          );
 
     return Container(
       padding: EdgeInsets.fromLTRB(12, alcak ? 8 : 10, 12, 12 + MediaQuery.paddingOf(context).bottom),
@@ -3716,44 +3787,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           ]),
         ],
         SizedBox(height: alcak ? 6 : 8),
-        Row(children: [
-          if (nakit != null) Expanded(child: nakit),
-          if (nakit != null && kartD != null) const SizedBox(width: 8),
-          if (kartD != null) Expanded(child: kartD),
-        ]),
-        if (digerleri.isNotEmpty) ...[
-          SizedBox(height: alcak ? 6 : 8),
-          LayoutBuilder(builder: (_, kutu) {
-            // web .dy: repeat(auto-fit, minmax(84px, 1fr)), gap 6
-            const bosluk = 6.0;
-            final n = math.max(1, math.min(digerleri.length, ((kutu.maxWidth + bosluk) / (84 + bosluk)).floor()));
-            final gen = (kutu.maxWidth - bosluk * (n - 1)) / n;
-            return Wrap(spacing: bosluk, runSpacing: bosluk, children: [
-              for (final y in digerleri)
-                SizedBox(
-                  width: gen,
-                  height: 36,
-                  child: Opacity(
-                    opacity: kapali ? .45 : 1,
-                    child: Material(
-                      color: Renk.yuzey,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: Renk.cizgi)),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(9),
-                        onTap: kapali ? null : () => _ode(y.k),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text(y.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Renk.yazi)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ]);
-          }),
-        ],
+        KeyedSubtree(key: const ValueKey('tz-odeme-al'), child: odemeD),
       ]),
     );
   }
@@ -4906,4 +4940,90 @@ class _SabitBaslik extends SliverPersistentHeaderDelegate {
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => SizedBox.expand(child: cocuk);
   @override
   bool shouldRebuild(_SabitBaslik eski) => true;
+}
+
+/// Ödeme al penceresinin tezgâh sepetine köprüsü (seçim, sunucu hesabı ve alınan ödemeler ekranla ortak).
+class _OdemeAlKopru implements OdemeAlKaynak {
+  _OdemeAlKopru(this.e);
+  final _TezgahEkraniState e;
+  _Sepet get _s => e._aktif;
+
+  @override
+  Listenable get degisim => e._hesapBildirim;
+
+  @override
+  String get altBaslik {
+    final s = _s;
+    final et = e._etiket(s);
+    final m = s.musteri.trim();
+    return [et, if (m.isNotEmpty && m != et) m, '${s.adet} ürün', if (s.nerede == 'paket') 'Al-götür'].join(' · ');
+  }
+
+  @override
+  List<OdemeAlSatir> get satirlar {
+    final s = _s;
+    return [
+      for (var i = 0; i < s.satirlar.length; i++)
+        () {
+          final x = s.satirlar[i];
+          final h = e._satirHesap(i);
+          return OdemeAlSatir(
+            anahtar: x.anahtar,
+            ad: x.ad,
+            detay: x.detay,
+            kisi: x.kisi,
+            adet: x.adet,
+            odenenAdet: s.odenenAdet(x.anahtar),
+            birimMinor: (h?['birim_minor'] as num?)?.toInt() ?? x.birim,
+            ikram: h?['ikram'] == true,
+            elleIkram: x.ikram != null,
+          );
+        }(),
+    ];
+  }
+
+  @override
+  int get toplam => e._toplamOf(_s);
+  @override
+  bool get hesaplaniyor => e._hesaplaniyor;
+  @override
+  String? get hesapHata => e._hesapHata;
+
+  @override
+  List<OdemeAlParca> get odemeler => [for (final o in _s.odenen) OdemeAlParca.map(o)];
+  @override
+  void odemeEkle(OdemeAlParca p) {
+    final s = _s;
+    e._degis(() => s.odenen.add(p.sepetMap()));
+  }
+
+  @override
+  OdemeAlParca? odemeSil(int i) {
+    final s = _s;
+    if (i < 0 || i >= s.odenen.length) return null;
+    final o = OdemeAlParca.map(s.odenen[i]);
+    e._degis(() => s.odenen.removeAt(i));
+    return o;
+  }
+
+  @override
+  List<({String k, String ad})> get yontemler => e._yontemler;
+  @override
+  bool get maliDisi => e._maliDisi;
+
+  @override
+  Map<String, int> get secim => Map.unmodifiable(e._secim);
+  @override
+  void secimYaz(Map<String, int> yeni) => e._degis(() {
+        e._secim
+          ..clear()
+          ..addAll(yeni);
+      });
+
+  @override
+  int? get secimTutari => e._secimSepeti == null || e._seciliHesaplaniyor || e._seciliHata != null ? null : e._odenecek;
+  @override
+  bool get secimHesaplaniyor => e._seciliHesaplaniyor;
+  @override
+  String? get secimHata => e._seciliHata;
 }
