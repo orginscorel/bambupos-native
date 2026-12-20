@@ -133,7 +133,7 @@ class _AnketEkraniState extends State<AnketEkrani> {
     final l = _sorular;
     return PaSayfa(
       baslik: 'Operasyon anketi',
-      altBaslik: 'Bugünün kontrolleri — yanıtlar yöneticine gider',
+      altBaslik: 'Bugünün kontrolleri',
       yenile: _yukle,
       govde: _hata != null && l == null
           ? Kaydir(children: [HataDurum(hata: _hata!, onTekrar: _yukle)])

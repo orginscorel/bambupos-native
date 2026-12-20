@@ -13,6 +13,7 @@ import 'package:bambumpos_personel/core/konum.dart';
 import 'package:bambumpos_personel/core/tedarik.dart';
 import 'package:bambumpos_personel/core/tema.dart';
 import 'package:bambumpos_personel/ekranlar/ana_sayfa.dart';
+import 'package:bambumpos_personel/ekranlar/anket.dart';
 import 'package:bambumpos_personel/ekranlar/bildirimler.dart';
 import 'package:bambumpos_personel/ekranlar/davet.dart';
 import 'package:bambumpos_personel/ekranlar/destek.dart';
@@ -161,6 +162,22 @@ Map<String, dynamic> _yanit(String yol, String sorgu) {
             {'id': 1, 'ad': 'Somun ekmek', 'reyon': 'Fırın', 'kg': false, 'miktar': 3120000, 'ciro': 4680000, 'fis': 2010},
           ],
         },
+      };
+    case '/api/v1/portal/anket':
+      return {
+        'sorular': [
+          {'id': 1, 'soru': 'Tezgâh ve masalar temiz mi?', 'tur': 'evet_hayir'},
+          {'id': 2, 'soru': 'Buzdolabı sıcaklığı uygun mu?', 'tur': 'evet_hayir'},
+          {'id': 3, 'soru': 'Bugünkü hizmet kalitesine puan ver', 'tur': 'puan'},
+          {'id': 4, 'soru': 'Eksik malzeme var mı? Yaz', 'tur': 'metin'},
+        ],
+        'bugun': {
+          '1': {'deger': 'evet', 'not': null, 'saat': '2026-12-20 08:10:00'},
+          '3': {'deger': '4', 'not': 'Öğlen yoğundu', 'saat': '2026-12-20 08:10:00'},
+        },
+        'yanitlanan': 2,
+        'toplam': 4,
+        'tamam': false,
       };
     case '/api/v1/portal/skt-yaklasan':
       return {
@@ -617,6 +634,8 @@ void main() {
     '52-skt': () => const SktEkrani(),
     '53-gorev-ver': () => const EkibimEkrani(ilkSekme: 1),
     '54-takas-formu': () => const VardiyamEkrani(),
+    // 2026-12-20: operasyon anketi
+    '55-anket': () => const AnketEkrani(),
   };
   // ALT MENÜ (kabuk) — sayfa + menü birlikte; iPhone ana ekran çizgisi payı (34) ile.
   Widget menulu(Widget sayfa, int sekme) => Scaffold(
