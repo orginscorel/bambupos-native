@@ -94,8 +94,8 @@ class _Satir {
   final int birim;
   /// Ürün bazında kişi adı (web Satir.kisi, 2026-12-13): bardağa/etikete ve TV anonsuna gider.
   String? kisi;
-  /// Webde verilen ikram sebebi (2026-12-20, ortak sepet): satır 0 ₺; hesapla/tamamla'ya aynen gider.
-  final String? ikram;
+  /// İkram sebebi (web Satir.ikram, 2026-12-17/20): satır 0 ₺; hesapla/tamamla'ya aynen gider.
+  String? ikram;
   /// Bu sürümün tanımadığı alanlar (web ya da yeni sürüm yazdıysa) kaybolmadan geri yazılır.
   final Map<String, dynamic> ekstra;
 
@@ -290,6 +290,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   bool _manuelIndirim = false;
   List<Map<String, dynamic>> _indirimler = const [];
   double _onayEsigi = 10;
+  // TEZGÂHTA İKRAM (web 0.38.71, özellik tezgah_ikram): satırdaki hediye → sebep (işletmenin
+  // kendi sebepleri önce) → yetkisi yoksa yönetici PIN'i. Satır 0 ₺; sunucu kalemi ikram yazar.
+  bool _ikramAcik = false;
+  bool _ikramYetkisi = false;
+  List<String> _ikramSebepleri = const [];
   bool get _indirimVar => _indirimYetkisi && (_indirimler.isNotEmpty || _manuelIndirim);
 
   // SUNUCU HESABI: ekran fiyat uydurmaz; gösterilen toplam = ödenecek tutar.
@@ -314,6 +319,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
      katalogdan anında; yanıtlar 60 sn önbellekte (sekme geçişinde liste fiyatı yanıp sönmez). */
   final Map<String, ({Map<String, dynamic> h, DateTime z})> _hesapOnbellek = {};
   Map<String, dynamic>? _yerelKalem(_Satir x, int i) {
+    if (x.ikram != null) return {'i': i, 'birim_minor': x.birim, 'liste_birim_minor': x.birim, 'toplam_minor': 0, 'ikram': true, 'hh': null};
     final u = _katalog?.urun(x.urunId);
     final h = u == null ? null : _katalog!.hhFiyat(u, varyantId: x.varyantId);
     if (h == null) return null;
@@ -325,7 +331,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     var t = 0;
     for (var i = 0; i < s.satirlar.length; i++) {
       final x = s.satirlar[i];
-      t += ((_yerelKalem(x, i)?['birim_minor'] as int?) ?? x.birim) * x.adet;
+      final y = _yerelKalem(x, i);
+      t += y?['ikram'] == true ? 0 : ((y?['birim_minor'] as int?) ?? x.birim) * x.adet;
     }
     return t;
   }
@@ -381,6 +388,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           _hesapAnahtar = null;
           _hesapHata = e.mesaj;
         });
+        // Yanlış ikram PIN'i (sunucu 422): PIN silinir, ikramlar kalır; tekrar sorulur (web birebir).
+        if (e.mesaj.contains('PIN') && RegExp('[İi]kram').hasMatch(e.mesaj) && s.ekstra.containsKey('ikramPin')) {
+          _degis(() => s.ekstra.remove('ikramPin'));
+        }
       }
       _hesapBildirim.value++;
       _musteriYayinla();
@@ -547,6 +558,105 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         }
       });
 
+  /// Satırı ikram et / ikramı kaldır (web ikramAc + ikramOnayla).
+  Future<void> _ikramAc(_Sepet s, _Satir x, void Function(VoidCallback) tazele) async {
+    if (s.odenen.isNotEmpty) {
+      context.bildir2('Ödeme alınmaya başlandı', 'İkram artık değiştirilemez.', hata: true);
+      return;
+    }
+    if (x.ikram != null) {
+      _degis(() {
+        x.ikram = null;
+        if (!s.satirlar.any((y) => y.ikram != null)) s.ekstra.remove('ikramPin');
+      });
+      tazele(() {});
+      return;
+    }
+    final pinGerek = !_ikramYetkisi && s.ekstra['ikramPin'] is! String;
+    final sebepler = [..._ikramSebepleri, 'Diğer'];
+    var sebep = _ikramSebepleri.isNotEmpty ? _ikramSebepleri.first : 'Diğer';
+    final diger = TextEditingController();
+    final pin = TextEditingController();
+    String? hata;
+    final sonuc = await showDialog<({String sebep, String? pin})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, yaz) {
+        void onayla() {
+          final sb = sebep == 'Diğer' ? diger.text.trim() : sebep;
+          if (sb.isEmpty) return yaz(() => hata = 'İkram sebebini seçin ya da yazın.');
+          if (pinGerek && pin.text.trim().isEmpty) return yaz(() => hata = "İkram için yönetici PIN'i gerekir.");
+          Navigator.pop(ctx, (sebep: sb.length > 80 ? sb.substring(0, 80) : sb, pin: pinGerek ? pin.text.trim() : null));
+        }
+
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('İkram', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text('${x.ad}${x.detay.isEmpty ? '' : ' · ${x.detay}'} · ${para(x.birim * x.adet)}', style: TextStyle(fontSize: 13, color: Renk.soluk)),
+          ]),
+          content: SizedBox(
+            width: 440,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Sebep', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final sb in sebepler)
+                  ChoiceChip(
+                    label: Text(sb),
+                    selected: sebep == sb,
+                    showCheckmark: false,
+                    labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: sebep == sb ? Renk.marka : Renk.yazi),
+                    selectedColor: Renk.markaAcik,
+                    backgroundColor: Renk.yuzey,
+                    side: BorderSide(color: sebep == sb ? Renk.marka : Renk.cizgi),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    onSelected: (_) => yaz(() {
+                      sebep = sb;
+                      hata = null;
+                    }),
+                  ),
+              ]),
+              if (sebep == 'Diğer') ...[
+                const SizedBox(height: 10),
+                TextField(controller: diger, autofocus: true, maxLength: 80, decoration: const InputDecoration(labelText: 'Sebep yazın', counterText: '')),
+              ],
+              if (pinGerek) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: pin,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 10,
+                  decoration: const InputDecoration(labelText: "Yönetici onay PIN'i", counterText: ''),
+                  onSubmitted: (_) => onayla(),
+                ),
+                const SizedBox(height: 4),
+                Text("İkram yetkiniz yok — yönetici PIN'ini girsin. Bu sepetteki diğer ikramlar için tekrar sorulmaz.", style: TextStyle(fontSize: 12, color: Renk.soluk)),
+              ],
+              if (hata != null) ...[
+                const SizedBox(height: 10),
+                Text(hata!, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.hata)),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+            FilledButton.icon(onPressed: onayla, icon: const Icon(Icons.card_giftcard_rounded, size: 18), label: const Text('İkram et')),
+          ],
+        );
+      }),
+    );
+    diger.dispose();
+    pin.dispose();
+    if (sonuc == null || !mounted || !s.satirlar.contains(x)) return;
+    _degis(() {
+      if (sonuc.pin != null && sonuc.pin!.isNotEmpty) s.ekstra['ikramPin'] = sonuc.pin;
+      x.ikram = sonuc.sebep;
+    });
+    tazele(() {});
+  }
+
   Future<void> _indirimAc(void Function(VoidCallback) tazele) async {
     if (_aktif.satirlar.isEmpty) {
       context.bildir2('Önce ürün ekleyin', 'İndirim boş sepete uygulanamaz.', hata: true);
@@ -642,6 +752,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         _manuelIndirim = r['manuel_indirim'] == true;
         _indirimler = [for (final p in (r['indirimler'] as List? ?? const []).whereType<Map>()) p.cast<String, dynamic>()];
         _onayEsigi = (r['onay_esigi'] as num?)?.toDouble() ?? 10;
+        _ikramAcik = r['ikram'] == true;
+        _ikramYetkisi = r['ikram_yetkisi'] == true;
+        _ikramSebepleri = [for (final x in (r['ikram_sebepleri'] as List? ?? const [])) '$x'];
         final ips = [for (final x in (r['iptal_sebepleri'] as List? ?? const [])) '$x'];
         if (ips.isNotEmpty) _iptalSebepleri = ips;
       });
@@ -2835,7 +2948,30 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
                     ),
                   ),
                 ),
-                if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0) ...[
+                if (_ikramAcik && s.odenenAdet(x.anahtar) == 0) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: x.ikram != null ? 'İkramı kaldır (${x.ikram})' : 'İkram et (sebep sorulur)',
+                    child: SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: OutlinedButton(
+                        key: ValueKey('ikram-${x.anahtar}'),
+                        onPressed: s.odenen.isNotEmpty ? null : () => _ikramAc(s, x, tazele),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(32, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          backgroundColor: x.ikram != null ? Renk.markaAcik : null,
+                          side: BorderSide(color: x.ikram != null ? Renk.marka : Renk.cizgi),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                        child: Icon(Icons.card_giftcard_rounded, size: 16, color: x.ikram != null ? Renk.marka : Renk.ikinci, semanticLabel: x.ikram != null ? 'İkramı kaldır' : 'İkram et'),
+                      ),
+                    ),
+                  ),
+                ],
+                if (u != null && (u.varyantlar.length > 1 || u.gruplar.isNotEmpty) && s.odenenAdet(x.anahtar) == 0 && x.ikram == null) ...[
                   const SizedBox(width: 6),
                   Tooltip(
                     message: 'Düzenle (boy, süt, şurup…)',
@@ -2903,7 +3039,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
       if (ikram) ...[
         Text(para(birim * x.adet), style: ustCizili),
-        rozet('Ödül', Renk.basari),
+        x.ikram != null ? Tooltip(message: x.ikram!, child: rozet('İkram', Renk.marka)) : rozet('Ödül', Renk.basari),
       ] else ...[
         if (hh != null && liste > birim) Text(para(liste * x.adet), style: ustCizili),
         Text(para(birim * x.adet), textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
