@@ -72,6 +72,15 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
   Future<void> _ac(Map<String, dynamic> n) async {
     final id = (n['id'] as num).toInt();
     if (n['read'] != true) BildirimMerkezi.okundu(id);
+    // Personel duyurusu (2026-12-20): tam metni pencerede göster.
+    if (n['type'] == 'personel_duyurusu') {
+      final metin = '${n['metin'] ?? n['body'] ?? ''}'.trim();
+      await panoAc<void>(context,
+          baslik: '${n['title'] ?? 'Duyuru'}',
+          alt: 'İşletme duyurusu',
+          icerik: (ctx) => Text(metin.isEmpty ? 'Duyurunun ayrıntısı yok.' : metin, style: TextStyle(fontSize: 15.5, height: 1.45, color: ctx.pa.metin)));
+      return;
+    }
     final url = bildirimUrl(n) ?? '';
     if (url.isNotEmpty) adreseGit(url);
   }
@@ -103,6 +112,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
       'leave_requested' => (zemin: Marka.kehribar.withValues(alpha: .16), renk: const Color(0xFFB45309)),
       'purchase_invoice' => (zemin: const Color(0xFF0284C7).withValues(alpha: .14), renk: r.koyu ? Marka.gok : const Color(0xFF0369A1)),
       'supplier_due' => (zemin: Marka.gul.withValues(alpha: .13), renk: r.koyu ? const Color(0xFFFDA4AF) : Marka.gul),
+      'personel_duyurusu' => (zemin: Marka.kehribar.withValues(alpha: .16), renk: r.koyu ? const Color(0xFFFCD34D) : const Color(0xFFB45309)),
       _ => (zemin: r.birincilYumusak, renk: r.birincil),
     };
   }
@@ -114,6 +124,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> with WidgetsBindi
         'staff_break' => Icons.coffee_rounded,
         'purchase_invoice' => Icons.receipt_long_rounded,
         'supplier_due' => Icons.event_busy_rounded,
+        'personel_duyurusu' => Icons.campaign_rounded,
         _ => Icons.notifications_rounded,
       };
 

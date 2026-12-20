@@ -19,6 +19,7 @@ import 'ekibim.dart';
 import 'hedefler.dart';
 import 'kabuk.dart';
 import 'mesaim.dart';
+import 'anket.dart';
 import 'perakende.dart';
 import 'perakende_rapor.dart';
 import 'primler.dart';
@@ -42,6 +43,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
   Map<String, dynamic>? _prim;
   Map<String, dynamic>? _ekip;
   bool _perakende = false; // market/bakkal/manav: Ürün & Stok kartı
+  Map<String, dynamic>? _anket; // operasyon anketi (2026-12-20): soru yoksa kart yok
   /// Stok & Tedarik özeti (yalnız tedarik/durum › gor iken; kart Tedarik.durum'u dinler).
   Map<String, dynamic>? _tedarik;
   List<Map<String, dynamic>> _gecmis = const [];
@@ -153,6 +155,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
       Uyg.yonetici ? _al(_ucEkip) : Future.value(null),
       (Uyg.izin('catalog.view') || Uyg.izin('stock.view') || Uyg.izin('catalog.change_price') || Uyg.izin('catalog.create') || Uyg.izin('stock.adjust'))
           ? _al('/api/v1/portal/perakende/durum') : Future.value(null),
+      _al('/api/v1/portal/anket'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -170,6 +173,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
       if (sonuc[5] != null || !Uyg.eklenti('commission')) _prim = (sonuc[5]?['scheme_name'] != null) ? sonuc[5] : null;
       if (sonuc[6] != null || !Uyg.yonetici) _ekip = sonuc[6];
       if (sonuc.length > 7 && sonuc[7] != null) _perakende = sonuc[7]?['acik'] == true;
+      if (sonuc.length > 8 && sonuc[8] != null) _anket = sonuc[8];
       _yukleniyor = false;
     });
     _tedarikYukle();
@@ -728,6 +732,15 @@ class _AnaSayfaState extends State<AnaSayfa> {
           // Prim: masalı işletmede eskisi gibi; market/self kafede yalnız tanımlı prim şeması varsa.
           if (!Uyg.masasiz || _prim != null)
           _AltKart(ikon: Icons.account_balance_wallet_rounded, baslik: 'Primlerim', alt: _prim != null ? paraYaz(_prim!['commission_minor'] as num) : 'Kazanç ve hakedişler', zemin: const Color(0xFFFEF3C7), renk: const Color(0xFFB45309), onTap: () => git(context, const PrimlerEkrani())),
+          if (((_anket?['toplam'] as num?) ?? 0) > 0)
+            _AltKart(
+              ikon: Icons.fact_check_rounded,
+              baslik: 'Operasyon anketi',
+              alt: _anket?['tamam'] == true ? 'Bugün tamamlandı' : '${_anket?['yanitlanan'] ?? 0}/${_anket?['toplam'] ?? 0} yanıtlandı',
+              zemin: const Color(0xFFE0F2FE),
+              renk: const Color(0xFF0369A1),
+              onTap: () => git(context, const AnketEkrani()).then((_) => _yukle()),
+            ),
           _AltKart(ikon: Icons.trending_up_rounded, baslik: 'Hedeflerim', alt: 'Bu ayki ilerlemen', zemin: const Color(0xFFF1EAFE), renk: const Color(0xFF7C3AED), onTap: () => git(context, const HedeflerEkrani())),
           // App Store kurulumunda ortaklık (abonelikten komisyon) gösterilmez → yerine Puantaj.
           if (Guncelleme.magazaKurulumu)
