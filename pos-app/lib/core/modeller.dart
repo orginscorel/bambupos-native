@@ -452,6 +452,13 @@ class Urun {
   String? get rozet => _metin(ham['rozet']);
   /// Çapraz satış önerileri (eklenti açıksa; önerilen ürün id'leri, sıralı). Kapalı/yoksa boş.
   List<int> get capraz => [for (final x in (ham['capraz'] is List ? ham['capraz'] as List : const [])) if (x is num) x.toInt()];
+  /// Çapraz TEKLİF (sunucu 0.38.85): önerilen id → şu an geçerli teklif (tur, hedef, metin, eski/yeni fiyat).
+  Map<String, dynamic>? caprazTeklif(int onerilenId) {
+    final m = ham['capraz_teklif'];
+    if (m is! Map) return null;
+    final t = m['$onerilenId'];
+    return t is Map ? t.cast<String, dynamic>() : null;
+  }
   int get fiyat {
     final ind = ham['discounted_price_minor'];
     return ind != null ? tamSayi(ind) : tamSayi(ham['price_minor']);

@@ -360,10 +360,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       final ad = '${o['ad'] ?? ''}';
       final on = o['secili'] == true;
       final t = o['teklif'] is Map ? o['teklif'] as Map : null;
-      final ikram = t != null && _ikram(t);
+      // Teklif (web 0.38.86): yeni fiyat yalnız öneriye uygulanan fiyat teklifinde gelir;
+      // tetik ikram/fiyatında öneri fiyatı değişmez, rozet "<Tetik> İKRAM" olur.
       final fiyat = _i(o['fiyat_minor']);
-      final eski = t == null ? 0 : (t['eski_fiyat_minor'] is num ? _i(t['eski_fiyat_minor']) : fiyat);
-      final yeni = t == null ? fiyat : (t['yeni_fiyat_minor'] is num ? _i(t['yeni_fiyat_minor']) : fiyat);
+      final yeni = t != null && t['yeni_fiyat_minor'] is num ? _i(t['yeni_fiyat_minor']) : fiyat;
+      final eski = t != null && t['eski_fiyat_minor'] is num && t['yeni_fiyat_minor'] is num ? _i(t['eski_fiyat_minor']) : 0;
+      final ikram = t != null && t['yeni_fiyat_minor'] is num && yeni == 0;
+      final rozet = t == null ? '' : ('${t['rozet'] ?? ''}'.trim().isNotEmpty ? '${t['rozet']}' : (_ikram(t) ? 'İKRAM' : 'FIRSAT'));
       final oran = n > 3 ? 9 / 16 : ((dikey && n == 3) ? 1.0 : .75);
       final gw = w - 1.6 * em;
       Widget gorsel = ClipRRect(
@@ -405,7 +408,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     Container(
                       padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .25 * em),
                       decoration: BoxDecoration(color: _vurgu, borderRadius: BorderRadius.circular(.6 * em)),
-                      child: Text(ikram ? 'İKRAM' : 'FIRSAT', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .06 * em, color: Colors.white)),
+                      child: Text(rozet, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .06 * em, color: Colors.white)),
                     ),
                     if ('${t['metin'] ?? ''}'.trim().isNotEmpty) Text('${t['metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, height: 1.2)),
                   ]),
@@ -604,10 +607,16 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               Text('Bu ürünün yanında bu da gider', style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w700, color: _marka)),
             ]),
             Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.3 * em, fontWeight: FontWeight.w800)),
-            Text('Almak ister misiniz?', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w600, color: _ikinci)),
+            if ('${o['teklif_metin'] ?? ''}'.trim().isNotEmpty)
+              Text('${o['teklif_metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, color: _vurgu))
+            else
+              Text('Almak ister misiniz?', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w600, color: _ikinci)),
           ]),
         ),
-        Text(para(_i(o['fiyat_minor'])), style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, color: _marka)),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          if (_i(o['eski_fiyat_minor']) > 0) Text(para(_i(o['eski_fiyat_minor'])), style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough)),
+          Text(o['eski_fiyat_minor'] != null && _i(o['fiyat_minor']) == 0 ? 'İkram' : para(_i(o['fiyat_minor'])), style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, color: _marka)),
+        ]),
       ]),
     );
   }
@@ -1430,6 +1439,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   Widget _siparisEkrani(List<Map> kalemler, double em, bool dikey) {
     final indirim = _i(_d['indirim_minor']);
     final hhMinor = _i(_d['hh_minor']);
+    final caprazMinor = _i(_d['capraz_minor']);
     final odenen = _i(_d['odenen_minor']);
     final kalan = _i(_d['kalan_minor']);
     final adetToplam = kalemler.fold<int>(0, (a, k) => a + _i(k['adet']));
@@ -1560,11 +1570,11 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       ]),
     );
 
-    Widget satir(String a, String b, {bool kirmizi = false}) => Padding(
+    Widget satir(String a, String b, {bool kirmizi = false, bool turuncu = false}) => Padding(
           padding: EdgeInsets.only(bottom: .55 * em),
           child: Row(children: [
-            Expanded(child: Text(a, style: TextStyle(fontSize: 1.05 * em, color: kirmizi ? _c('indirim', 0xFFDC2626) : _ikinci))),
-            Text(b, style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: kirmizi ? _c('indirim', 0xFFDC2626) : _ink)),
+            Expanded(child: Text(a, style: TextStyle(fontSize: 1.05 * em, color: turuncu ? _vurgu : kirmizi ? _c('indirim', 0xFFDC2626) : _ikinci))),
+            Text(b, style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: turuncu ? _vurgu : kirmizi ? _c('indirim', 0xFFDC2626) : _ink)),
           ]),
         );
 
@@ -1574,8 +1584,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final ozetIcerik = <Widget>[
       Padding(padding: EdgeInsets.only(bottom: .6 * em), child: Text(_tyazi('ozet', 'Özet'), style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w700, letterSpacing: -.02 * em))),
       satir('Ürün', '$adetToplam adet'),
-      if (indirim > 0 || hhMinor > 0) satir('Ara toplam', para(_i(_d['ara_toplam_minor']))),
+      if (indirim > 0 || hhMinor > 0 || caprazMinor > 0) satir('Ara toplam', para(_i(_d['ara_toplam_minor']))),
       if (hhMinor > 0) satir('Happy Hour', '− ${para(hhMinor)}', kirmizi: true),
+      if (caprazMinor > 0) satir('Kampanya indirimi', '− ${para(caprazMinor)}', turuncu: true),
       if (indirim > 0) satir('İndirim', '− ${para(indirim)}', kirmizi: true),
       if (kalanVar) satir('Ödenen', para(odenen)),
       if (kazanc > 0)

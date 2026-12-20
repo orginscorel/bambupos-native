@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -315,10 +316,13 @@ class MusteriEkrani {
   /// Açık siparişi yayınla (kalem yoksa bekleme ekranına döner).
   /// [sadakatQr] (2026-12-19): üye yokken müşteri ekranında gösterilecek bağlanma kodu
   /// ({url, bitis (ms), program}); [sadakat] üye bağlıysa kart özeti.
-  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat, Map<String, dynamic>? sadakatQr, Map<String, dynamic>? oneri, Map<String, dynamic>? oneriPencere}) {
+  void yayinla({String? baslik, required List<MusteriEkranKalem> kalemler, int indirim = 0, int odenen = 0, String durum = 'siparis', Map<String, dynamic>? sadakat, Map<String, dynamic>? sadakatQr, Map<String, dynamic>? oneri, Map<String, dynamic>? oneriPencere, int capraz = 0}) {
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + (k.liste ?? k.tutar));
-    final hh = kalemler.where((k) => !k.ikram && k.liste != null).fold<int>(0, (t, k) => t + (k.liste! - k.tutar));
-    final toplam = ara - hh - indirim;
+    // [capraz] (2026-12-20): çapraz kampanya indirimi; kampanyalı satırlar liste (eski) tutarıyla gelir,
+    // fark HH'den ayrılıp "Kampanya indirimi" satırında görünür (web capraz_minor).
+    final satirInd = kalemler.where((k) => !k.ikram && k.liste != null).fold<int>(0, (t, k) => t + (k.liste! - k.tutar));
+    final hh = math.max(0, satirInd - capraz);
+    final toplam = ara - satirInd - indirim;
     _son = {
       'durum': kalemler.isEmpty && durum == 'siparis' ? 'bos' : durum,
       'baslik': baslik,
@@ -326,6 +330,7 @@ class MusteriEkrani {
       'ara_toplam_minor': ara,
       'indirim_minor': indirim,
       'hh_minor': hh,
+      'capraz_minor': capraz,
       'toplam_minor': toplam,
       'odenen_minor': odenen,
       'kalan_minor': toplam - odenen,

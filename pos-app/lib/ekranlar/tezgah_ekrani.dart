@@ -1315,16 +1315,18 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           final sh = _satirHesap(i);
           final birim = (sh?['birim_minor'] as num?)?.toInt() ?? x.birim;
           final hh = sh?['hh'] != null && sh?['ikram'] != true;
+          final cp = _satirCapraz(i);
+          final kmp = cp != null && cp['islem'] == 'indirim' && sh?['ikram'] != true;
           return MusteriEkranKalem(
               ad: x.ad,
               varyant: x.detay.isEmpty ? null : x.detay,
               adet: x.adet,
               birim: birim,
-              tutar: birim * x.adet,
+              tutar: kmp ? _satirTutari(i, x) : birim * x.adet,
               ikram: sh?['ikram'] == true,
               not: x.not.isEmpty ? null : x.not,
-              liste: hh ? ((sh?['liste_birim_minor'] as num?)?.toInt() ?? birim) * x.adet : null,
-              etiket: hh ? 'Happy Hour' : null);
+              liste: hh ? ((sh?['liste_birim_minor'] as num?)?.toInt() ?? birim) * x.adet : (kmp ? birim * x.adet : null),
+              etiket: hh ? 'Happy Hour' : (cp != null ? (sh?['ikram'] == true ? 'İkram · kampanya' : 'Kampanya') : null));
         }(),
     ];
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
@@ -1336,6 +1338,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       sadakatQr: s.uye == null ? _sqr.kod.value?.yayin() : null,
       oneri: pen != null ? null : _musteriOneri(),
       oneriPencere: pen,
+      capraz: _kampanyaIndirim,
     );
   }
 
@@ -1730,7 +1733,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     return {
       'tetik': {'ad': p.tetik.ad, 'gorsel': g(p.tetik), 'fiyat_minor': caprazFiyat(p.tetik)},
       'oneriler': [
-        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id)},
+        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id), 'teklif': caprazTeklif(p.tetik, o)?.me()},
       ],
     };
   }
@@ -1769,6 +1772,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
                 urun: c.oneriler[i],
                 ilk: i == 0 && me,
                 adres: _adres,
+                teklif: caprazTeklif(c.tetik, c.oneriler[i]),
                 bas: () {
                   _caprazEkle(c.oneriler[i], c.tetik);
                   yenile?.call();
@@ -1789,7 +1793,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final o = c.oneriler.first;
     if (_musteri.acik.value) _caprazOlay(c.tetik, [o], 'gosterildi', 'musteri_ekrani');
     final g = o.gorsel;
-    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': caprazFiyat(o), 'urun_id': o.id};
+    final t = caprazTeklif(c.tetik, o);
+    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': t?.yeni ?? caprazFiyat(o), 'urun_id': o.id, 'eski_fiyat_minor': t?.eski, 'teklif_metin': t == null ? null : (t.metin ?? t.rozet)};
   }
 
   // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine
@@ -3587,6 +3592,36 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     );
   }
 
+  static const _kampanyaRenk = Color(0xFFF97316);
+
+  /// Satırın çapraz kampanyası (hesapla kalemler[i].capraz, sunucu 0.38.85); yoksa null.
+  Map<String, dynamic>? _satirCapraz(int i) {
+    final c = _satirHesap(i)?['capraz'];
+    return c is Map ? c.cast<String, dynamic>() : null;
+  }
+
+  /// Satır tutarı (kampanya indirimi düşülmüş; ikram 0).
+  int _satirTutari(int i, _Satir x) {
+    final h = _satirHesap(i);
+    if (h?['ikram'] == true) return 0;
+    final birim = (h?['birim_minor'] as num?)?.toInt() ?? x.birim;
+    final c = _satirCapraz(i);
+    final ind = c != null && c['islem'] == 'indirim' ? ((c['indirim_minor'] as num?)?.toInt() ?? 0) : 0;
+    return math.max(0, birim * x.adet - ind);
+  }
+
+  /// Kampanya indirimi (ikram hariç; ikram satırı kendi etiketiyle).
+  int get _kampanyaIndirim {
+    final l = _hesapGecerli?['kalemler'];
+    if (l is! List) return 0;
+    var t = 0;
+    for (final k in l) {
+      final c = k is Map ? k['capraz'] : null;
+      if (c is Map && c['islem'] == 'indirim' && k['ikram'] != true) t += (c['indirim_minor'] as num?)?.toInt() ?? 0;
+    }
+    return t;
+  }
+
   /// Sepet satırı tutarı: sunucu hesabı varsa HH (üstü çizili liste + HH) ya da ödül (ikram).
   Widget _satirFiyati(int i, _Satir x) {
     final h = _satirHesap(i);
@@ -3594,6 +3629,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final liste = (h?['liste_birim_minor'] as num?)?.toInt() ?? birim;
     final ikram = h?['ikram'] == true;
     final hh = h?['hh'] as String?;
+    final cp = _satirCapraz(i);
     Widget rozet(String t, Color c) => Container(
           margin: const EdgeInsets.only(top: 2),
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
@@ -3602,7 +3638,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         );
     final ustCizili = TextStyle(fontSize: 11, color: Renk.soluk, decoration: TextDecoration.lineThrough);
     return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-      if (ikram) ...[
+      if (ikram && cp != null) ...[
+        Text(para(birim * x.adet), style: ustCizili),
+        Tooltip(message: '${cp['metin'] ?? ''}', child: rozet('İkram · kampanya', _kampanyaRenk)),
+      ] else if (cp != null) ...[
+        Text(para(birim * x.adet), style: ustCizili),
+        Text(para(_satirTutari(i, x)), textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)),
+        Tooltip(message: '${cp['metin'] ?? ''}', child: rozet('Kampanya', _kampanyaRenk)),
+      ] else if (ikram) ...[
         Text(para(birim * x.adet), style: ustCizili),
         x.ikram != null ? Tooltip(message: x.ikram!, child: rozet('İkram', Renk.marka)) : rozet('Ödül', Renk.basari),
       ] else ...[
@@ -3806,6 +3849,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final odul = (h?['odul'] as Map?)?.cast<String, dynamic>();
     return [
       if (m('hh_minor') > 0) satir('Happy Hour', m('hh_minor')),
+      if (_kampanyaIndirim > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(children: [
+            Expanded(child: Text('Kampanya indirimi', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: Renk.soluk))),
+            Text('−${para(_kampanyaIndirim)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFEA580C))),
+          ]),
+        ),
       if (m('ikram_minor') > 0) satir('${odul?['gerekce'] ?? 'Ödül ürünü'}', m('ikram_minor')),
       if (m('indirim_minor') > 0) satir('${h?['indirim_ad'] ?? 'İndirim'}', m('indirim_minor')),
       if (m('iskonto_minor') > 0) satir('${h?['iskonto_ad'] ?? 'İskonto'}', m('iskonto_minor')),

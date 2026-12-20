@@ -455,6 +455,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                     key: ValueKey('tz-capraz-${o.id}'),
                     urun: o,
                     secili: sec.contains(o.id),
+                    teklif: caprazTeklif(u, o),
                     ek: sec.contains(o.id) && !(widget.caprazHizli?.call(o) ?? true) ? 'seçenek sonra' : null,
                     adres: widget.adres,
                     bas: () {
