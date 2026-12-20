@@ -8,6 +8,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
+import 'ust_bildirim.dart';
 
 typedef TzSadakatSecim = ({Map<String, dynamic>? uye, int? odulId, int puan});
 
@@ -167,6 +168,8 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
     });
     try {
       final r = (await widget.api.post('/api/v1/sadakat/uye', {'ad': _ad.text.trim(), 'telefon': _tel.text.trim()}) as Map).cast<String, dynamic>();
+      // 2026-12-19: kayıtlı telefon → mevcut üye (kart kodu olmadan) döner, yenisi açılmaz.
+      if (r['mevcut'] == true) UstBildirim.goster('Bu telefon zaten kayıtlı', metin: 'Mevcut üyelik kullanıldı.', sure: const Duration(milliseconds: 2400));
       setState(() {
         _uye = (r['uye'] as Map?)?.cast<String, dynamic>();
         _odul = null;

@@ -7,6 +7,7 @@ import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'kasa_pencereleri.dart' show paraCoz;
 import 'ekran_klavyesi.dart';
+import 'hazir_not_cipleri.dart';
 import 'ortak.dart';
 
 /// Adisyon ekranının pencereleri (web Detail.vue §4). Belge:
@@ -48,6 +49,7 @@ Future<({int? kisi, String? not})?> bilgiPenceresi(BuildContext context, Adisyon
                 ipucu: 'Adisyonun tamamı için (ör. “doğum günü, pasta sonda gelsin”)',
                 child: TextField(controller: not, maxLength: 500, decoration: const InputDecoration(hintText: 'İsteğe bağlı')),
               ),
+              HazirNotCipleri(controller: not, kapsam: 'adisyon', enCok: 500, ust: 0),
             ]),
           ),
         ),
@@ -1021,6 +1023,7 @@ Future<({String? not})?> kalemNotuPenceresi(BuildContext context, Kalem k, int b
                 ),
                 onChanged: (_) => yenile(() {}),
               ),
+              HazirNotCipleri(controller: c, kapsam: 'urun', enCok: 200, degisti: () => yenile(() {})),
             ]),
           ),
           actions: [

@@ -423,6 +423,8 @@ class Secenek {
   String get ad => _metin(ham['name']) ?? '';
   int get fiyat => tamSayi(ham['price_minor']);
   bool get varsayilan => ham['is_default'] == true;
+  /// Servis tipi simgesi (2026-12-19, web 0.38.0): 'burada' / 'paket'; eski katalogda yok.
+  String? get ikon => _metin(ham['ikon']);
 }
 
 class SecenekGrubu {
@@ -458,6 +460,9 @@ class Urun {
   late final List<SecenekGrubu> gruplar = _liste(ham['option_groups']).map(SecenekGrubu.new).toList();
 
   bool get secimGerekir => varyantlar.length > 1 || gruplar.any((g) => g.secenekler.isNotEmpty);
+
+  /// Kombo / menü slotu ürünü (2026-12-20, konsol Menü slotları). Eski sunucuda alan yok → false.
+  bool get kombo => ham['is_combo'] == true;
   int get minAdet => tamSayi(ham['min_order_qty'], 1).clamp(1, 100);
   int get maxAdet => ham['max_order_qty'] == null ? 99 : tamSayi(ham['max_order_qty'], 99);
 

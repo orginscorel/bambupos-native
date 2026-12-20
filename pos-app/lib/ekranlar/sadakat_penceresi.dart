@@ -93,7 +93,9 @@ class _SadakatState extends State<_Sadakat> {
     try {
       return await f();
     } on ApiHata catch (e) {
-      if (mounted) context.bildir2(e.yetkiYok ? 'İzin verilmedi' : hata, e.mesaj, hata: true);
+      // 2026-12-19: tek üye kuralı — adisyonda başka üye varsa sunucu 409 uye_bagli der.
+      final bagli = e.kod == 409 && e.govde?['kod'] == 'uye_bagli';
+      if (mounted) context.bildir2(e.yetkiYok ? 'İzin verilmedi' : (bagli ? 'Adisyonda başka üye var' : hata), e.mesaj, hata: true);
       return null;
     } finally {
       if (mounted) setState(() => _mesgul = false);
@@ -139,7 +141,9 @@ class _SadakatState extends State<_Sadakat> {
     }
     final r = await _istek(() => context.api.post('$_kok/uye', {'ad': ad, 'telefon': tel}), hata: 'Üye oluşturulamadı');
     if (!mounted || r == null) return;
-    final id = tamSayi(_harita((r as Map)['uye'])?['id']);
+    // 2026-12-19: bu telefonla kayıtlı üye varsa sunucu yenisini açmaz, mevcut üyeyi (kart kodu olmadan) döner.
+    if ((r as Map)['mevcut'] == true) context.bildir2('Bu telefon zaten kayıtlı', 'Mevcut üyelik kullanıldı.');
+    final id = tamSayi(_harita(r['uye'])?['id']);
     if (id > 0) await _bagla(id);
   }
 

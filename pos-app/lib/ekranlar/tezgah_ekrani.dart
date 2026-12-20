@@ -18,6 +18,7 @@ import 'tezgah_pencereleri.dart';
 import 'tezgah_secim.dart';
 import 'tezgah_indirim.dart';
 import '../core/musteri_ekrani.dart';
+import '../core/sadakat_qr.dart';
 import '../core/bicim.dart';
 import '../core/ses.dart';
 import '../core/durum.dart';
@@ -27,6 +28,7 @@ import '../core/modeller.dart';
 import 'fire_ekrani.dart' show fireGirisiAc;
 import 'mali_bekleme.dart';
 import 'ortak.dart';
+import 'ust_bildirim.dart';
 
 /// KAFE TEZGÂHI (web Panel/Tezgah/Index.vue) — yalnız işletme türü
 /// self servis kafe olan işletmede (oturum isletme_turu.tezgah == true).
@@ -210,7 +212,7 @@ String _kisaBoy(String ad) {
   return ad.length > 4 ? ad.substring(0, 4) : ad;
 }
 
-class _TezgahEkraniState extends State<TezgahEkrani> {
+class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver {
   late final UygulamaDurumu _d = context.durum;
   Api get _api => _d.api;
 
@@ -520,14 +522,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
   @override
   void initState() {
     super.initState();
+    _sqr = SadakatQrDenetci(_api, bagli: _sqrBagli);
+    _sqr.kod.addListener(_musteriYayinla);
+    _musteri.acik.addListener(_musteriYayinla);
     _geriYukle();
     _yukle();
     _yoklama = Timer.periodic(const Duration(seconds: 8), (_) {
       _siparisYukle();
-      // Konsolda ürün/boy/ek ürün değişince açık tezgâh da görsün: ~30 sn'de bir
-      // katalog sorulur; değişmediyse sunucu 304 döner (gövde yok).
-      if (++_tik % 4 == 0) unawaited(_katalogYokla());
+      // Konsolda ürün/boy/ek ürün/servis ayarı değişince açık tezgâh da görsün: ~16 sn'de bir
+      // katalog sürümü sorulur (ETag); değişmediyse sunucu 304 döner, gövde inmez.
+      // (2026-12-19: web 20 sn + ekrana dönüş; sunucu sürümü her ayar kaydında değişir.)
+      if (++_tik % 2 == 0) unawaited(_katalogYokla());
     });
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_stokYukle());
     unawaited(_yaziciYukle());
     WidgetsBinding.instance.addPostFrameCallback((_) => _musteriBaslat());
@@ -535,8 +542,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   @override
   void dispose() {
+    _musteri.acik.removeListener(_musteriYayinla);
+    _sqr.kapat();
     _musteri.bosalt();
     _siparisSurum.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _yoklama?.cancel();
     _sonZaman?.cancel();
     _hesapZaman?.cancel();
@@ -590,6 +600,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Tezgâh ayarları alınamadı', e.mesaj, hata: true);
     }
+  }
+
+  /// Uygulama öne gelince (başka pencereden dönüş) katalog sürümü hemen sorulur.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) unawaited(_katalogYokla());
   }
 
   Future<void> _katalogYokla() async {
@@ -661,13 +677,94 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
 
   final _musteri = MusteriEkrani.ornek;
 
+  /* SADAKAT QR (2026-12-19, web Tezgah sqrKosul birebir): sepet doluyken ve üye
+     yokken müşteri ekranında QR çıkar. Müşteri bağlanınca üye KODUN ÜRETİLDİĞİ
+     sepete yazılır; kasiyere "Kaldır" eylemli bildirim düşer. İşletmede kapalıysa
+     sunucu 404 der, oturum boyunca bir daha denenmez. */
+  late final SadakatQrDenetci _sqr;
+
+  /// Ödeme sonrası teşekkür sahnesi (yalnız üyeli satış) ekranda kalsın; boş sepet yayını onu silmesin.
+  DateTime? _tesekkurBitis;
+
+  void _sqrGuncelle(_Sepet? s) {
+    final kosul = s != null && _sadakatVar && _musteri.acik.value && s.satirlar.isNotEmpty && s.uye == null && s.odenen.isEmpty;
+    _sqr.guncelle(
+      kosul: kosul,
+      anahtar: 'sepet:${s?.id}',
+      sepet: s == null
+          ? null
+          : {
+              'kalemler': [
+                for (var i = 0; i < s.satirlar.length; i++)
+                  if (_satirHesap(i)?['ikram'] != true) {'product_id': s.satirlar[i].urunId, 'qty': s.satirlar[i].adet},
+              ],
+              'toplam_minor': (_hesapGecerli?['toplam_minor'] as num?)?.toInt() ?? s.satirlar.fold<int>(0, (t, x) => t + x.birim * x.adet),
+            },
+    );
+  }
+
+  void _sqrBagli(SadakatQrBag b) {
+    if (!mounted) return;
+    final s = _sepetler.where((x) => 'sepet:${x.id}' == b.anahtar).firstOrNull;
+    if (s == null || s.uye != null) return;
+    // Sepet adı doldurulmaz: müşteri ekranında maskesiz ad çıkmasın.
+    _degis(() {
+      s.uye = b.uye;
+      s.odulId = null;
+      s.puan = 0;
+    });
+    UstBildirim.goster(
+      b.yeniUye ? 'Yeni sadakat üyesi bağlandı' : 'Sadakat üyesi bağlandı',
+      metin: '${b.maske}${b.telSon.isEmpty ? '' : ' · ${b.telSon}'} · QR ile. Puan bu hesaba işlenecek.',
+      sure: const Duration(seconds: 12),
+      eylem: (
+        ad: 'Kaldır',
+        calis: () {
+          if (!mounted || s.uye?['id'] != b.uye['id']) return;
+          _degis(() {
+            s.uye = null;
+            s.odulId = null;
+            s.puan = 0;
+          });
+        },
+      ),
+    );
+  }
+
+  /// Müşteri ekranına giden sadakat özeti (web musteriSadakat): damga kartları mini ızgara + bu alışverişin artışı.
+  Map<String, dynamic> _musteriSadakat(Map<String, dynamic> u, List<Map> onizleme, {bool islendi = false}) {
+    int artis(Map k) =>
+        ((onizleme.where((o) => o['kart_id'] != null ? o['kart_id'] == k['id'] : o['kart'] == k['ad']).firstOrNull?['damga'] as num?) ?? 0).toInt();
+    final kartlar = ((u['kartlar'] as List?) ?? const []).whereType<Map>().toList();
+    final puanKarti = kartlar.where((k) => k['tur'] == 'puan').firstOrNull;
+    return {
+      'uye_adi': '${u['ad'] ?? ''}',
+      'kazanim': [
+        for (final k in onizleme)
+          if (((k['damga'] as num?) ?? 0) > 0) {'kart': '${k['kart']}', 'metin': '+${k['damga']} damga'},
+      ],
+      'bakiye_metni': null,
+      'kartlar': [
+        for (final k in kartlar)
+          if (k['tur'] != 'puan' && ((k['hedef'] as num?) ?? 0) > 0) {'ad': '${k['ad']}', 'damga': (k['damga'] as num?)?.toInt() ?? 0, 'hedef': (k['hedef'] as num).toInt(), 'artis': artis(k)},
+      ],
+      'puan': puanKarti == null ? null : {'ad': '${puanKarti['ad']}', 'bakiye_minor': (u['puan_minor'] as num?)?.toInt() ?? 0, 'artis_minor': 0},
+      'islendi': islendi,
+    };
+  }
+
   /// Aktif sepet ikinci ekrana yansır (sepet aşamasında indirim/sadakat yok).
   void _musteriYayinla() {
+    if (!mounted) return;
     final s = _sepetler.where((x) => x.id == _aktifId).firstOrNull;
+    _sqrGuncelle(s);
     if (s == null || s.satirlar.isEmpty) {
+      final t = _tesekkurBitis;
+      if (t != null && DateTime.now().isBefore(t)) return;
       _musteri.bosalt();
       return;
     }
+    _tesekkurBitis = null;
     final h = _hesapGecerli;
     final kalemler = [
       for (var i = 0; i < s.satirlar.length; i++)
@@ -693,16 +790,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       baslik: s.musteri.trim().isEmpty ? null : s.musteri.trim(),
       kalemler: kalemler,
       indirim: h == null ? 0 : math.max(0, ara - ((h['toplam_minor'] as num?)?.toInt() ?? ara)),
-      sadakat: s.uye == null
-          ? null
-          : {
-              'uye_adi': '${s.uye!['ad'] ?? ''}',
-              'kazanim': [
-                for (final k in ((h?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>())
-                  if (((k['damga'] as num?) ?? 0) > 0) {'kart': '${k['kart']}', 'metin': '+${k['damga']} damga'},
-              ],
-              'bakiye_metni': null,
-            },
+      sadakat: s.uye == null ? null : _musteriSadakat(s.uye!, ((h?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>().toList()),
+      sadakatQr: s.uye == null ? _sqr.kod.value?.yayin() : null,
     );
   }
 
@@ -1063,6 +1152,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
     }
     final anahtar = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
     final odenenToplam = toplam + s.alinan;
+    final asilUye = s.uye;
+    final onceOnizleme = ((_hesapGecerli?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>().toList();
     final g = s.govde();
     setState(() => _gonderiliyor = true);
     try {
@@ -1079,6 +1170,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
       // MALİ CİHAZ (İnPOS GMP3): ödeme cihaza gittiyse sonucu bekle; red → sipariş iptal, sepet kalır.
       final bekleyen = [for (final x in (v['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
       if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen)) return;
+      final sadYanit = (v['sadakat'] as Map?)?.cast<String, dynamic>();
+      // Üyeli satış: teşekkür sahnesi (güncel damga ızgarası) ~8 sn ekranda kalsın.
+      final tesekkurSad = asilUye != null && ((sadYanit?['kartlar'] as List?) ?? const []).isNotEmpty
+          ? _musteriSadakat({...asilUye, 'kartlar': sadYanit!['kartlar'], 'puan_minor': sadYanit['puan_minor'] ?? asilUye['puan_minor']}, onceOnizleme, islendi: true)
+          : null;
+      if (tesekkurSad != null) _tesekkurBitis = DateTime.now().add(const Duration(seconds: 8));
       if (_sepetler.length > 1) {
         await _sepetiKapat(s, sor: false);
       } else {
@@ -1096,7 +1193,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> {
           if (((k['hedef'] as num?) ?? 0) > 0) '${k['ad']} ${k['damga']}/${k['hedef']}',
       ].join(' · ');
       final ustu = (v['para_ustu_minor'] as num?)?.toInt() ?? 0;
-      _musteri.odendi(odenenToplam);
+      _musteri.odendi(odenenToplam, sadakat: tesekkurSad);
       if (mounted) setState(() => _sonSiparis = (id: (v['id'] as num?)?.toInt() ?? 0, baslik: '${v['baslik'] ?? 'Sipariş'}', ustu: ustu));
       if (_stokAcik) unawaited(_stokYukle());
       if (mounted) context.bildir2('${v['baslik']} barista ekranına gönderildi', [if (ustu > 0) 'Para üstü ${para(ustu)}', if (kartMetni.isNotEmpty) 'Sadakat: $kartMetni'].join(' · '));
