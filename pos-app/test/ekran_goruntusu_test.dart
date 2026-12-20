@@ -1317,6 +1317,7 @@ void main() {
           'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
           'sadakat': true, 'indirim_yetkisi': true, 'manuel_indirim': true, 'onay_esigi': 10,
           'indirimler': [{'id': 1, 'ad': 'Öğrenci', 'etiket': '%10', 'onay': false, 'tur': 'percent', 'tutar_minor': 0}],
+          'ikram': true, 'ikram_yetkisi': false, 'ikram_sebepleri': ['Müdavim', 'Gecikme özrü', 'Personel'],
         }),
         // Sunucu hesabı (happy hour + indirim) — ekran bunu gösterir.
         '/api/v1/tezgah/hesapla': jsonEncode({
