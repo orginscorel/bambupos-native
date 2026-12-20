@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -41,6 +42,11 @@ class SadakatQrDenetci {
 
   final Api _api;
   final void Function(SadakatQrBag b) bagli;
+
+  /// İstemci kimliği (2026-12-20): sunucu yalnız AYNI istemcinin bekleyen eski kodunu iptal eder.
+  /// Aynı kullanıcı web + uygulamada açıkken kodlar birbirini iptal edip müşteri ekranları
+  /// 2 sn'de bir yeniden yayınlanıyordu (QR ping-pong).
+  static final String _istemci = 'pos-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 30).toRadixString(36)}';
 
   /// Geçerli kod (null = ekranda QR yok). Değişince müşteri ekranı yeniden yayınlanır.
   final kod = ValueNotifier<SadakatQrKod?>(null);
@@ -99,7 +105,7 @@ class SadakatQrDenetci {
     try {
       final o = _orderId;
       final sp = o == null ? _sepet : null;
-      final r = (await _api.post('/api/v1/sadakat/qr', o != null ? {'order_id': o} : (sp != null ? {'sepet': sp['kalemler'], 'toplam_minor': sp['toplam_minor']} : const {})) as Map)
+      final r = (await _api.post('/api/v1/sadakat/qr', {...(o != null ? {'order_id': o} : (sp != null ? {'sepet': sp['kalemler'], 'toplam_minor': sp['toplam_minor']} : const <String, dynamic>{})), 'istemci': _istemci}) as Map)
           .cast<String, dynamic>();
       if (_bitti) return;
       _kodAnahtar = _anahtar;
