@@ -1404,6 +1404,64 @@ void main() {
   }
 
   // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.
+  // ALT KATEGORİ (web 0.38.77 tasarım C): ana kategori solda, alt kategoriler çip şeridi + başlıklı bölümler.
+  // ALTKAT_KATALOG verilirse gerçek katalog (yerel karşılaştırma), yoksa sentetik iki seviyeli menü.
+  for (final (ad, boyut) in [('masaustu', const Size(1440, 900)), ('tablet', const Size(1024, 768))]) {
+    testWidgets('tezgah-altkat $ad', (t) async {
+      await _boyut(t, boyut);
+      final dosya = Platform.environment['ALTKAT_KATALOG'];
+      final katalog = dosya != null ? File(dosya).readAsStringSync() : jsonEncode(() {
+        final kat = [
+          {'id': 1, 'name': 'Sıcaklar', 'parent_id': null}, {'id': 2, 'name': 'Soğuklar', 'parent_id': null}, {'id': 3, 'name': 'Gıda', 'parent_id': null},
+          {'id': 11, 'name': 'Sıcak Kahveler', 'parent_id': 1}, {'id': 21, 'name': 'Soğuk Kahveler', 'parent_id': 2},
+          {'id': 22, 'name': 'Soğuk İçecekler', 'parent_id': 2}, {'id': 23, 'name': 'Frozenler', 'parent_id': 2}, {'id': 31, 'name': 'Tatlılar', 'parent_id': 3},
+        ];
+        var id = 100;
+        final ur = <Map<String, dynamic>>[];
+        for (final (k, n, onek) in [(11, 6, 'Latte'), (21, 9, 'Ice Latte'), (22, 7, 'Limonata'), (23, 5, 'Frozen'), (3, 4, 'Tost'), (31, 5, 'Cheesecake')]) {
+          for (var i = 1; i <= n; i++) {
+            ur.add({'id': id++, 'name': '$onek $i', 'category_id': k, 'price_minor': 15000 + i * 1000, 'is_available': true, 'variants': [], 'option_groups': [], 'eklenme_adedi': 0});
+          }
+        }
+        return {'categories': kat, 'products': ur};
+      }());
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/orders/catalog': katalog,
+        '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+        '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+        '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      await t.tap(find.text('Soğuklar').first);
+      await _bekle(t);
+      expect(find.text('Tümü'), findsWidgets);
+      expect(find.text('Soğuk Kahveler'), findsWidgets);
+      await _yaz(t, '14-tezgah-altkat-soguklar-$ad');
+      await t.tap(find.text('Frozenler').first);
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-altkat-frozen-$ad');
+      // Elle kaydırma: görünen bölümün çipi seçili olur, başlık yapışık kalır.
+      await t.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-altkat-kaydir-$ad');
+      // Arama tüm menüde: şerit gizlenir.
+      await t.enterText(find.byType(TextField).first, 'lim');
+      await _bekle(t);
+      await _yaz(t, '14-tezgah-altkat-ara-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
   for (final (fad, fboyut) in [('genis', const Size(1440, 900)), ('telefon', const Size(400, 860))]) {
   testWidgets('tezgah-fire $fad', (t) async {
     await _boyut(t, fboyut);

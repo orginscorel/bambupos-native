@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 
 import '../app/hareket.dart';
@@ -267,6 +268,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   bool _yukleniyor = true;
   Object _kat = 'sik';
   final _ara = TextEditingController();
+  /// Alt kategori (web secAlt, tasarım C): seçili bölüm çipi; null = Tümü.
+  int? _secAlt;
+  final _izKay = ScrollController();
+  final Map<int, GlobalKey> _bolumAnahtari = {};
+  DateTime _altKaydirma = DateTime(2000);
+  static const double _altSeritY = 46; // web .tz-altkat (38 + 6 alt boşluk + 2)
 
   List<({String k, String ad})> _yontemler = const [];
   bool _odemeYetkisi = false;
@@ -713,6 +720,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _secZaman?.cancel();
     _hesapBildirim.dispose();
     _ara.dispose();
+    _izKay.dispose();
     super.dispose();
   }
 
@@ -724,7 +732,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final once = _katalog;
       _katalog = k ?? once;
       _yukleniyor = false;
-      if (once == null && k != null && k.sikKullanilan.isEmpty && _gorunurKategoriler(k).isNotEmpty) _kat = _gorunurKategoriler(k).first.id;
+      if (once == null && k != null && k.sikKullanilan.isEmpty && _anaKategoriler(k).isNotEmpty) _kat = _anaKategoriler(k).first.id;
+      // Menü tazelenince (web watch): alt kategori id'si ana yerine kaldıysa köküne çıkar; geçersiz alt seçimi düşer.
+      if (k != null) {
+        if (!_altVar(k)) {
+          _secAlt = null;
+        } else {
+          if (_kat is int && _kokOf(k, _kat as int) != _kat) _kat = _kokOf(k, _kat as int);
+          if (_secAlt != null && !_seciliAltlar(k).any((c) => c.id == _secAlt)) _secAlt = null;
+        }
+      }
     });
   }
 
@@ -1389,7 +1406,130 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final q = aramaAnahtari(_ara.text.trim());
     if (q.isNotEmpty) return _posUrunleri(k.urunler).where((u) => u.arama.contains(q)).toList();
     if (_kat == 'sik') return _posUrunleri(k.sikKullanilan).take(24).toList();
+    if (_altVar(k)) return [for (final b in _bolumler(k, _kat as int)) ...b.urunler];
     return _posUrunleri(k.kategoriUrunleri(_kat as int));
+  }
+
+  /* ───────── ALT KATEGORİLER (web 0.38.77 tasarım C, birebir) ─────────
+     categories.parent_id ile iki seviye: solda ANA kategoriler; seçili ananın alt kategorileri
+     ürünlerin üstünde çip şeridi. Ürünler başlıklı bölümlerle (yapışkan başlık) gelir, ananın kendi
+     ürünleri en üstte; çip ilgili bölüme kaydırır, kaydırdıkça görünen bölümün çipi seçilir.
+     Hiçbir kategorisi üst kategoriye bağlı OLMAYAN işletmede eski düz görünüm AYNEN sürer.
+     Arama her zaman tüm menüde arar. */
+  Katalog? _yolKatalog;
+  Map<int, ({int kok, int? alt})> _yol = const {};
+  List<Urun> _posTum = const [];
+
+  /// Web katYol: her kategorinin kökü (ana) ve ananın altındaki 1. seviye atası. Pasif/eksik üst = kök.
+  Map<int, ({int kok, int? alt})> _katYol(Katalog k) {
+    if (identical(_yolKatalog, k)) return _yol;
+    final byId = {for (final c in k.kategoriler) c.id: c};
+    final yol = <int, ({int kok, int? alt})>{};
+    for (final c in k.kategoriler) {
+      final p = <int>[c.id];
+      var x = c;
+      while (x.ustId != null && byId.containsKey(x.ustId) && p.length < 8 && !p.contains(x.ustId)) {
+        x = byId[x.ustId]!;
+        p.insert(0, x.id);
+      }
+      yol[c.id] = (kok: p[0], alt: p.length > 1 ? p[1] : null);
+    }
+    _yolKatalog = k;
+    _yol = yol;
+    _posTum = _posUrunleri(k.urunler);
+    return yol;
+  }
+
+  int _kokOf(Katalog k, int id) => _katYol(k)[id]?.kok ?? id;
+  int? _altOf(Katalog k, int? id) => id == null ? null : _katYol(k)[id]?.alt;
+  List<Urun> _posTumu(Katalog k) {
+    _katYol(k);
+    return _posTum;
+  }
+
+  bool _altVar(Katalog k) => _posTumu(k).any((u) => u.kategoriId != null && _altOf(k, u.kategoriId) != null);
+
+  /// Soldaki ana kategoriler; alt kategorisiz işletmede eski liste aynen.
+  List<Kategori> _anaKategoriler(Katalog k) {
+    if (!_altVar(k)) return _gorunurKategoriler(k);
+    final dolu = {for (final u in _posTumu(k)) if (u.kategoriId != null) _kokOf(k, u.kategoriId!)};
+    return k.kategoriler.where((c) => _kokOf(k, c.id) == c.id && dolu.contains(c.id)).toList();
+  }
+
+  List<Kategori> _seciliAltlar(Katalog k) {
+    if (!_altVar(k) || _kat is! int) return const [];
+    final kok = _kat as int;
+    final dolu = {for (final u in _posTumu(k)) if (u.kategoriId != null && _kokOf(k, u.kategoriId!) == kok) _altOf(k, u.kategoriId)};
+    return k.kategoriler.where((c) => c.id != kok && dolu.contains(c.id)).toList();
+  }
+
+  int _anaAdet(Katalog k, int id) => _altVar(k)
+      ? _posTumu(k).where((u) => u.kategoriId != null && _kokOf(k, u.kategoriId!) == id).length
+      : _posUrunleri(k.kategoriUrunleri(id)).length;
+
+  /// Web anaSimge: ananın simgesi genelse ("diger") ilk özel simgeli dolu alt kategorininki.
+  String _anaSimge(Katalog k, Kategori c) {
+    if (_altVar(k) && c.simge == 'diger') {
+      for (final x in k.kategoriler) {
+        if (x.id != c.id && _kokOf(k, x.id) == c.id && x.simge != 'diger' && _posTumu(k).any((u) => _altOf(k, u.kategoriId) == _altOf(k, x.id))) return x.simge;
+      }
+    }
+    return c.simge;
+  }
+
+  /// Web izgaraBolumleri: ananın kendi ürünleri (başlık = ana adı) sonra alt kategoriler kendi sırasıyla.
+  List<({int id, String ad, List<Urun> urunler})> _bolumler(Katalog k, int kok) {
+    final ur = _posTumu(k).where((u) => u.kategoriId != null && _kokOf(k, u.kategoriId!) == kok).toList();
+    final b = <({int id, String ad, List<Urun> urunler})>[];
+    final kendi = ur.where((u) => _altOf(k, u.kategoriId) == null).toList();
+    if (kendi.isNotEmpty) b.add((id: kok, ad: k.kategoriler.where((c) => c.id == kok).firstOrNull?.ad ?? '', urunler: kendi));
+    for (final a in _seciliAltlar(k)) {
+      final l = ur.where((u) => _altOf(k, u.kategoriId) == a.id).toList();
+      if (l.isNotEmpty) b.add((id: a.id, ad: a.ad, urunler: l));
+    }
+    return b;
+  }
+
+  double? _bolumOfseti(int id) {
+    // Bölüm işaretinin kaydırma ofseti = önündeki tüm sliver'ların kapladığı uzunluk (şerit dahil).
+    // getOffsetToReveal sürüme göre yapışkan başlığı düşüp düşmediği için kullanılmaz.
+    final ro = _bolumAnahtari[id]?.currentContext?.findRenderObject();
+    final sl = ro?.parent;
+    if (ro == null || !ro.attached || sl is! RenderSliver) return null;
+    return sl.constraints.precedingScrollExtent;
+  }
+
+  void _altSec(int? id) {
+    setState(() {
+      _secAlt = id;
+      _ara.clear();
+    });
+    if (!_izKay.hasClients) return;
+    _altKaydirma = DateTime.now();
+    final p = _izKay.position;
+    if (id == null) {
+      _izKay.animateTo(0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+      return;
+    }
+    final o = _bolumOfseti(id);
+    if (o == null) return;
+    _izKay.animateTo((o - _altSeritY).clamp(0.0, p.maxScrollExtent), duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
+
+  /// Web izgaraKaydi: kaydırdıkça görünen bölümün çipi seçili olur.
+  bool _izgaraKaydi(ScrollNotification n) {
+    if (n.depth != 0 || n is! ScrollUpdateNotification || DateTime.now().difference(_altKaydirma).inMilliseconds < 600) return false;
+    final k = _katalog;
+    if (k == null || _kat is! int) return false;
+    final y = n.metrics.pixels;
+    int? akt;
+    for (final b in _bolumler(k, _kat as int)) {
+      final o = _bolumOfseti(b.id);
+      if (o != null && o - _altSeritY - 8 <= y) akt = b.id;
+    }
+    if (y < 4 || akt == _kat) akt = null;
+    if (akt != _secAlt) setState(() => _secAlt = akt);
+    return false;
   }
 
   List<int> _varsayilanlar(Urun u) => [for (final g in u.gruplar) ...g.secenekler.where((s) => s.varsayilan).map((s) => s.id)];
@@ -1813,6 +1953,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
 
   void _katSec(Object id) => setState(() {
         _kat = id;
+        _secAlt = null;
         _ara.clear();
       });
 
@@ -1830,7 +1971,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (k == null) return const [];
     return [
       (ad: 'Sık satılan', id: 'sik', ikon: Icons.trending_up_rounded, adet: null),
-      for (final c in _gorunurKategoriler(k)) (ad: c.ad, id: c.id, ikon: c.simge, adet: _posUrunleri(k.kategoriUrunleri(c.id)).length),
+      for (final c in _anaKategoriler(k)) (ad: c.ad, id: c.id, ikon: _anaSimge(k, c), adet: _anaAdet(k, c.id)),
     ];
   }
 
@@ -2219,6 +2360,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final satirlar = [for (var i = 0; i < l.length; i += n) l.sublist(i, math.min(i + n, l.length))];
       final hhA = _katalog?.hhAktif ?? const [];
       final ust = <Widget>[if (_duzenleModu) _duzenBandi(), if (hhA.isNotEmpty) _hhBandi(hhA)];
+      final kt = _katalog;
+      if (kt != null && _kat is int && _ara.text.trim().isEmpty && _altVar(kt)) {
+        final altlar = _seciliAltlar(kt);
+        if (altlar.isNotEmpty) return _izgaraBolumlu(kt, altlar, [hhA.isNotEmpty ? _hhBandi(hhA) : null, _duzenleModu ? _duzenBandi() : null].whereType<Widget>().toList(), n, bosluk, alcak);
+      }
       return ListView.builder(
         padding: const EdgeInsets.only(bottom: 12),
         itemCount: ust.length + (l.isEmpty ? 1 : satirlar.length),
@@ -2243,6 +2389,103 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       );
     });
   }
+
+  /// Web tasarım C: yapışkan alt kategori çip şeridi + başlıklı bölümler (yapışkan başlıklar).
+  Widget _izgaraBolumlu(Katalog k, List<Kategori> altlar, List<Widget> ust, int n, double bosluk, bool alcak) {
+    final bolumler = _bolumler(k, _kat as int);
+    Widget satir(List<Urun> s) => Padding(
+          padding: EdgeInsets.only(bottom: bosluk),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = 0; j < n; j++) ...[
+                if (j > 0) SizedBox(width: bosluk),
+                Expanded(child: j < s.length ? _urunKarti(s[j], alcak) : const SizedBox.shrink()),
+              ],
+            ]),
+          ),
+        );
+    return NotificationListener<ScrollNotification>(
+      onNotification: _izgaraKaydi,
+      child: CustomScrollView(
+        key: ValueKey('altc-$_kat'),
+        controller: _izKay,
+        slivers: [
+          SliverPersistentHeader(pinned: true, delegate: _SabitBaslik(_altSeritY, _altSerit(k, altlar))),
+          for (final w in ust) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(bottom: bosluk), child: w)),
+          for (final b in bolumler) ...[
+            SliverToBoxAdapter(child: SizedBox(key: _bolumAnahtari.putIfAbsent(b.id, GlobalKey.new), height: 0)),
+            SliverMainAxisGroup(slivers: [
+              SliverPersistentHeader(pinned: true, delegate: _SabitBaslik(38, _bolumBasligi(b.ad, b.urunler.length))),
+              SliverToBoxAdapter(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var i = 0; i < b.urunler.length; i += n) satir(b.urunler.sublist(i, math.min(i + n, b.urunler.length))),
+                ]),
+              ),
+            ]),
+          ],
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        ],
+      ),
+    );
+  }
+
+  /// Web .tz-altkat.t-C: Tümü + alt kategoriler; seçili = koyu dolgu.
+  Widget _altSerit(Katalog k, List<Kategori> altlar) {
+    final l = <({int? id, String ad})>[(id: null, ad: 'Tümü'), for (final a in altlar) (id: a.id, ad: a.ad)];
+    return ColoredBox(
+      color: Renk.ic,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: l.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 6),
+          itemBuilder: (_, i) {
+            final o = l[i];
+            final on = _secAlt == o.id;
+            final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+            return Semantics(
+              button: true,
+              selected: on,
+              child: Material(
+                color: on ? Renk.yazi : Colors.transparent,
+                shape: sekil,
+                child: InkWell(
+                  customBorder: sekil,
+                  onTap: () => _altSec(o.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(o.ad, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Renk.yuzey : Renk.soluk)),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Web .tz-bolum: ad + "N ürün" + ince çizgi.
+  Widget _bolumBasligi(String ad, int adet) => ColoredBox(
+        color: Renk.ic,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 7),
+          child: LayoutBuilder(builder: (_, k) => Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: k.maxWidth * .7),
+              child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: -.15, color: Renk.yazi)),
+            ),
+            const SizedBox(width: 8),
+            Text('$adet ürün', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.soluk)),
+            const SizedBox(width: 12),
+            Expanded(child: Container(height: 1, color: Renk.cizgi)),
+          ])),
+        ),
+      );
 
   /// Web .tz-hh: geçerli Happy Hour kuralları (sunucu katalog katmanı).
   Widget _hhBandi(List<Map<String, dynamic>> l) => Container(
@@ -4391,4 +4634,20 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
       ]),
     );
   }
+}
+
+
+/// Sabit yükseklikli yapışkan başlık (web position: sticky).
+class _SabitBaslik extends SliverPersistentHeaderDelegate {
+  _SabitBaslik(this.boy, this.cocuk);
+  final double boy;
+  final Widget cocuk;
+  @override
+  double get minExtent => boy;
+  @override
+  double get maxExtent => boy;
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => SizedBox.expand(child: cocuk);
+  @override
+  bool shouldRebuild(_SabitBaslik eski) => true;
 }
