@@ -104,6 +104,8 @@ class DemoSunucu implements HttpClientAdapter {
       {'id': 1, 'shift': {...sw}, 'requested_by': _kisi(6), 'target_user': _kisi(2), 'reason': 'Sınavım var, Mert devralabilir', 'status': 'pending', 'created_at': _utc(at(0, 8, 5))},
     ];
     _bildirimler = [
+      {'id': 34, 'type': 'iptal_yuksek', 'title': 'Bugün iptal/iade yüksek: 1.240 ₺', 'body': '18 kalem, 1.240 ₺ · cironun %9’u · 14 günlük ortalama 410 ₺. Kim, neyi, neden iptal etti: Raporlar › İptal.', 'read': false, 'created_at': _utc(at(0, 10, 30))},
+      {'id': 33, 'type': 'gunluk_ozet', 'title': 'Dünün özeti: 21.480 ₺ ciro', 'body': '168 adisyon, ortalama 127,86 ₺ · geçen haftanın aynı gününe göre +%12 · iptal/iade 310 ₺ (4), ikram 185 ₺ · çapraz satış: öneri 96 kez gösterildi, 23 eklendi (%24); kampanyalı 14 satış, 420 ₺ indirim', 'read': false, 'created_at': _utc(at(0, 9, 30))},
       {'id': 32, 'type': 'purchase_invoice', 'title': 'Yeni alış faturası: Ege Süt Ürünleri', 'body': '₺2.962,38 · vade 15 gün', 'read': false, 'created_at': _utc(at(0, 9, 40)), 'data': {'url': '/tedarik/fatura/501', 'purchase_order_id': 501}},
       {'id': 31, 'title': 'Yeni izin talebi', 'body': 'Elif Demir · Yıllık izin · 3 gün', 'read': false, 'created_at': _utc(at(0, 9, 12))},
       {'id': 30, 'title': 'Stok kritik', 'body': 'Yulaf sütü 2 litrenin altına düştü', 'read': false, 'created_at': _utc(at(0, 8, 47))},
@@ -735,6 +737,9 @@ class DemoSunucu implements HttpClientAdapter {
           t('low_stock', 'Düşük stok uyarısı', 'Bir stok kalemi kritik eşiğin altına indiğinde.', 'stock', 'Stok', true),
           t('leave_requested', 'İzin talebi', 'Bir personel izin/rapor talebinde bulunduğunda.', 'staff', 'Personel', true),
           t('staff_break', 'Personel molası', 'Bir personel molaya/tuvalete çıktığında veya döndüğünde.', 'staff', 'Personel', true),
+          t('iptal_yuksek', 'Yüksek iptal / iade', 'Gün içindeki iptal/iade tutarı olağan düzeyi aştığında (günde en çok bir kez).', 'isletme', 'İşletme & Raporlar', true),
+          t('acik_adisyon', 'Kapanmamış eski adisyon', 'Önceki günlerden kapanmamış adisyon kaldığında (her sabah tek özet).', 'isletme', 'İşletme & Raporlar', true),
+          t('gunluk_ozet', 'Günlük özet', 'Her sabah dünün cirosu, iptal/ikram/indirim ve kampanya sonuçları.', 'isletme', 'İşletme & Raporlar', true),
           t('debt_transferred', 'Borca taşındı', 'Bir adisyon ödenmeden borca (şahıs) taşındığında.', 'orders', 'Siparişler', true),
           t('order_placed', 'Yeni sipariş', 'Şubene yeni bir sipariş düştüğünde (mutfak/barista).', 'orders', 'Siparişler', false),
           t('item_ready', 'Sipariş hazır (teslim bekliyor)', 'Bir ürün hazırlanıp teslim beklerken (komi).', 'kitchen', 'Mutfak & Teslim', false),
@@ -757,7 +762,15 @@ class DemoSunucu implements HttpClientAdapter {
         a = _gun(q['from']) ?? ig;
         z = _gun(q['to']) ?? a;
       }
-      return (200, {'data': _ozet(a, z)});
+      // Demo işletmede çapraz satış eklentisi açık (raporlar listelensin).
+      return (200, {
+        'data': {
+          ..._ozet(a, z),
+          'isletme': {
+            'eklentiler': {'capraz_satis': true},
+          },
+        },
+      });
     }
     if (p == '/api/v1/boss/analiz') return (200, _analiz(q));
     if (p == '/api/v1/reports/ops-delayed') {

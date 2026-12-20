@@ -32,7 +32,10 @@ enum GrafikTur { yok, cizgi, sutun, siraliSutun }
 
 class RaporTanim {
   const RaporTanim(this.anahtar, this.baslik, this.grup, this.satirlar, this.sutunlar,
-      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak, this.yalnizTezgah = false, this.yalnizMasa = false});
+      {this.aciklama, this.grafik = GrafikTur.siraliSutun, this.grafikEtiket, this.grafikDeger, this.kaynak, this.yalnizTezgah = false, this.yalnizMasa = false, this.eklenti});
+
+  /// Yalnız bu eklenti açıksa listelenir (overview `isletme.eklentiler`, 2026-12-20).
+  final String? eklenti;
 
   /// Yalnız masalı işletmede listelenir (market/pastane/self kafede yok, 2026-12-19).
   final bool yalnizMasa;
@@ -68,6 +71,10 @@ final isletmeTezgah = ValueNotifier<bool>(false);
 final isletmeYetenek = ValueNotifier<Map<String, dynamic>>(const {});
 final isletmeKapali = ValueNotifier<Set<String>>(const {});
 
+/// AÇIK EKLENTİLER (2026-12-20): overview `isletme.eklentiler` (capraz_satis …).
+/// Alan gelmezse (eski sunucu) eklentiye bağlı raporlar gizli kalır.
+final isletmeEklenti = ValueNotifier<Set<String>>(const {});
+
 /// Masa / adisyon ekranları bu işletmede anlamlı mı? (market, pastane, self kafe: hayır)
 bool get isletmeMasa => isletmeYetenek.value['masa'] != false;
 
@@ -82,6 +89,8 @@ void isletmeOgren(Map<String, dynamic>? ozet) {
     isletmeYetenek.value = y is Map ? Map<String, dynamic>.from(y) : const {};
     final k = i['kapali'];
     isletmeKapali.value = k is List ? k.map((e) => '$e').toSet() : const {};
+    final e = i['eklentiler'];
+    isletmeEklenti.value = e is Map ? {for (final x in e.entries) if (x.value == true) '${x.key}'} : const {};
   }
 }
 
@@ -90,6 +99,7 @@ List<RaporTanim> get gorunenRaporlar => raporlar
     .where((t) => !t.yalnizTezgah || isletmeTezgah.value)
     .where((t) => !t.yalnizMasa || isletmeMasa)
     .where((t) => t.grup != RaporGrup.borc || isletmeVeresiye)
+    .where((t) => t.eklenti == null || isletmeEklenti.value.contains(t.eklenti))
     .toList();
 
 const raporlar = <RaporTanim>[
@@ -109,6 +119,13 @@ const raporlar = <RaporTanim>[
     'time': 'Saat', 'order_id': 'Adisyon', 'table': 'Masa', 'name': 'Ürün', 'qty': 'Adet', 'amount_minor': 'Tutar',
     'cancelled_by': 'İptal eden', 'reason': 'Sebep', 'after_served': 'Servis sonrası',
   }, aciklama: 'Kim, neyi, neden iptal etti', grafikEtiket: 'name', grafikDeger: 'amount_minor'),
+  // Çapraz satış + kampanya (2026-12-20): öneri dönüşümü ve kampanyalı satışlar (eklenti açıksa).
+  RaporTanim('capraz-oneriler', 'Çapraz satış önerileri', RaporGrup.satis, 'rows',
+      {'trigger': 'Ürün', 'name': 'Önerilen', 'gosterildi': 'Gösterildi', 'eklendi': 'Eklendi', 'rate': 'Dönüşüm'},
+      aciklama: 'Öneri kaç kez gösterildi, kaçı sepete eklendi', grafikEtiket: 'name', grafikDeger: 'eklendi', eklenti: 'capraz_satis'),
+  RaporTanim('capraz-kampanyalar', 'Kampanya sonuçları', RaporGrup.satis, 'rows',
+      {'label': 'Kampanya', 'qty': 'Adet', 'comp_count': 'İkram', 'discount_minor': 'Verilen indirim', 'revenue_minor': 'Tahsil edilen'},
+      aciklama: 'Kampanyalı satış adedi ve verilen indirim', grafikEtiket: 'label', grafikDeger: 'qty', eklenti: 'capraz_satis'),
   RaporTanim('sales-open-items', 'Açık masalarda bekleyenler', RaporGrup.satis, 'rows',
       {'kategori': 'Kategori', 'name': 'Ürün', 'qty': 'Adet', 'orders': 'Adisyon', 'revenue_minor': 'Tutar'},
       aciklama: 'Hesabı kapanmamış masalardaki ürünler', grafikEtiket: 'name', yalnizMasa: true),
@@ -206,7 +223,7 @@ const raporlar = <RaporTanim>[
 
 enum SutunTur { metin, para, sayi, ortalama, yuzde, tarih, evetHayir }
 
-const _toplanan = {'qty', 'orders', 'count', 'items', 'comp_count', 'cancelled', 'total', 'open', 'turns', 'requests_handled'};
+const _toplanan = {'qty', 'orders', 'count', 'items', 'comp_count', 'cancelled', 'total', 'open', 'turns', 'requests_handled', 'gosterildi', 'eklendi'};
 const _yuzde = {'share', 'margin', 'cancel_rate', 'rate'};
 const _tarih = {'date', 'opened_at', 'closed_at', 'created_at', 'at', 'picked_up_at', 'served_at', 'time'};
 const _evetHayir = {'after_served', 'breached'};

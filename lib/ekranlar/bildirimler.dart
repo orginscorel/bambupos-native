@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../core/bicim.dart';
 import '../core/bildirim.dart';
+import '../core/raporlar.dart';
 import '../core/tema.dart';
+import '../ortak/donem.dart';
 import '../ortak/ortak.dart';
 import 'bildirim_tercih.dart';
 import 'borclar.dart';
 import 'kabuk.dart' show git;
 import 'mesai.dart';
+import 'rapor.dart';
 import 'tedarik/stok.dart';
 import 'tedarik/tedarik_ortak.dart' show tedarikBaglantisiAc;
 
@@ -35,8 +38,17 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
         'staff_break' => const MesaiEkrani(),
         'debt_transferred' => const BorclarEkrani(),
         'low_stock' => const StokEkrani(uyari: true),
+        // Patron bildirimleri (2026-12-20): ilgili rapora.
+        'iptal_yuksek' => _rapor(isletmeTezgah.value ? 'ops-tezgah-iptal' : 'sales-cancellations', DonemTur.bugun),
+        'acik_adisyon' => _rapor('finance-open-accounts', DonemTur.bugun),
+        'gunluk_ozet' => _rapor('sales-daily', DonemTur.hafta),
         _ => null,
       };
+
+  static Widget? _rapor(String anahtar, DonemTur d) {
+    final t = raporlar.where((e) => e.anahtar == anahtar).firstOrNull;
+    return t == null ? null : RaporEkrani(tanim: t, donem: Donem.hazir(d));
+  }
 
   static bool _acilir(Map<String, dynamic> n) => _baglanti(n) != null || _ekran(n) != null;
 
