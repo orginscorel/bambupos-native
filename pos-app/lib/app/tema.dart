@@ -93,7 +93,17 @@ final kartYuvarlak = BorderRadius.circular(kartKose);
 /// --shadow-card
 const kartGolge = [BoxShadow(color: Color(0x0D1C1917), blurRadius: 2, offset: Offset(0, 1))];
 
-const yaziTipi = 'Poppins';
+/// YAZI TİPİ v2 (web app.css 2026-12-19): gövde Inter, başlık (h1–h3)
+/// Plus Jakarta Sans. Poppins yalnız müşteri ekranında ve yedekte kalır
+/// (web --font-sans: 'Inter', 'Poppins', …). İşletmenin tema seçimindeki
+/// "poppins" anahtarı web'de de varsayılan (Inter) demek (TemaFontlari::ADLAR).
+const yaziTipi = 'Inter';
+const baslikYaziTipi = 'Plus Jakarta Sans';
+const _yedekYaziTipleri = ['Poppins'];
+
+/// Fiyat/tutar sütunları için eşit genişlikli rakam (web `tabular-nums`).
+/// Inter'de gerçekten eşit genişlikli rakam var; tutarlar alt alta hizalanır.
+const tabloRakam = [FontFeature.tabularFigures()];
 
 ThemeData temaKur({String? yaziTipiAdi}) {
   final ad = yaziTipiAdi ?? yaziTipi;
@@ -112,6 +122,7 @@ ThemeData temaKur({String? yaziTipiAdi}) {
     useMaterial3: true,
     brightness: _k ? Brightness.dark : Brightness.light,
     fontFamily: ad,
+    fontFamilyFallback: _yedekYaziTipleri,
     colorScheme: sema,
     scaffoldBackgroundColor: Renk.zemin,
     visualDensity: VisualDensity.standard,
@@ -121,14 +132,14 @@ ThemeData temaKur({String? yaziTipiAdi}) {
     splashFactory: NoSplash.splashFactory,
     // Sayfa geçişleri: app/hareket.dart (bütün platformlarda aynı dil).
     pageTransitionsTheme: posSayfaGecisleri(),
-    textTheme: (_k ? Typography.whiteMountainView : Typography.blackMountainView).apply(fontFamily: ad, bodyColor: Renk.yazi, displayColor: Renk.yazi),
+    textTheme: _yaziTemasi(ad),
     appBarTheme: AppBarTheme(
       backgroundColor: Renk.yuzey,
       foregroundColor: Renk.yazi,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: govde.copyWith(fontFamily: ad, fontSize: 17, fontWeight: FontWeight.w700),
+      titleTextStyle: govde.copyWith(fontFamily: ad == yaziTipi ? baslikYaziTipi : ad, fontSize: 17, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
       color: Renk.yuzey,
@@ -181,6 +192,24 @@ ThemeData temaKur({String? yaziTipiAdi}) {
     ),
     dividerTheme: DividerThemeData(color: Renk.cizgi, space: 1, thickness: 1),
     checkboxTheme: CheckboxThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+  );
+}
+
+/// Gövde Inter; başlık stilleri (display/headline/titleLarge ≈ web h1–h3)
+/// Plus Jakarta Sans.
+TextTheme _yaziTemasi(String ad) {
+  final t = (_k ? Typography.whiteMountainView : Typography.blackMountainView)
+      .apply(fontFamily: ad, fontFamilyFallback: _yedekYaziTipleri, bodyColor: Renk.yazi, displayColor: Renk.yazi);
+  if (ad != yaziTipi) return t;
+  TextStyle? b(TextStyle? x) => x?.copyWith(fontFamily: baslikYaziTipi);
+  return t.copyWith(
+    displayLarge: b(t.displayLarge),
+    displayMedium: b(t.displayMedium),
+    displaySmall: b(t.displaySmall),
+    headlineLarge: b(t.headlineLarge),
+    headlineMedium: b(t.headlineMedium),
+    headlineSmall: b(t.headlineSmall),
+    titleLarge: b(t.titleLarge),
   );
 }
 

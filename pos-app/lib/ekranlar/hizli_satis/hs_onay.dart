@@ -46,7 +46,7 @@ class _OnayState extends State<_Onay> {
       });
 
   Future<void> _onayla() async {
-    if (_c.text.length < 4 || _bekle) return;
+    if (_c.text.length < 2 || _bekle) return; // PIN en az 2 hane; uzunluğu sunucu denetler
     setState(() => _bekle = true);
     try {
       await widget.api.onay(_c.text, widget.islem);
@@ -111,7 +111,7 @@ class _OnayState extends State<_Onay> {
         ]),
         alt: [
           hsAltDugme('Vazgeç', () => Navigator.pop(context), birincil: false),
-          hsAltDugme(_bekle ? 'Doğrulanıyor…' : 'Onayla', _c.text.length >= 4 && !_bekle ? _onayla : null),
+          hsAltDugme(_bekle ? 'Doğrulanıyor…' : 'Onayla', _c.text.length >= 2 && !_bekle ? _onayla : null),
         ],
       );
 }

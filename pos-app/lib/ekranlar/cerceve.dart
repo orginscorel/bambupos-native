@@ -127,14 +127,11 @@ IconData webSimgeVeya(String? ad, IconData yedek) {
   return s == Icons.circle_outlined ? yedek : s;
 }
 
-/// Kısayol simge rengi (pos-kabuk.css `.k[data-renk]`).
-Color seritRengi(String? r) => switch (r) {
-  'brand' || 'bilgi2' => Kabuk.brand,
-  'info' => Kabuk.info,
-  'uyari' => Kabuk.warning,
-  'basari' => Kabuk.success,
-  _ => Kabuk.ink,
-};
+/// Kısayol simge rengi — TEK RENK (web pos-kabuk.css 2026-12-19, işletme:
+/// "ortadaki menülerin ikonları siyah olsun"): simge yazı rengiyle aynı
+/// (--ink: açıkta #0f172a, koyuda açık renk). Sunucunun gönderdiği `renk`
+/// (eski beş anlam rengi) web'de olduğu gibi yok sayılır.
+Color seritRengi(String? _) => Kabuk.ink;
 
 /// Logo + "BamBum" + mor "POS" (pos-kabuk.css .pg-mrk: 16 px / 800).
 class MarkaIsareti extends StatelessWidget {
@@ -1222,8 +1219,10 @@ class _TelefonSeridi extends StatelessWidget {
           Expanded(
             child: LayoutBuilder(builder: (context, k) {
               // Sığdıkça eşit sütun; sığmazsa 64 px'lik sekmeler kayar ve sağ uç solar.
-              final sigar = kisayollar.length * 64 <= k.maxWidth;
-              final gen = sigar && kisayollar.isNotEmpty ? (k.maxWidth / kisayollar.length).clamp(64.0, 104.0) : 64.0;
+              // İç boşluk (2×4 px) düşülür; yoksa sığan satır 8 px taşıyordu.
+              final ic = k.maxWidth - 8;
+              final sigar = kisayollar.length * 64 <= ic;
+              final gen = sigar && kisayollar.isNotEmpty ? (ic / kisayollar.length).clamp(64.0, 104.0) : 64.0;
               final satir = Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final x in kisayollar) _Sekme(ad: x.kisa, ikon: x.ikon, renk: seritRengi(x.renk), secili: x.secili, bas: x.bas, genislik: gen),
               ]);
@@ -1247,7 +1246,7 @@ class _TelefonSeridi extends StatelessWidget {
             Container(
               margin: const EdgeInsets.symmetric(vertical: 3),
               decoration: BoxDecoration(border: Border(left: BorderSide(color: Kabuk.line))),
-              child: _Sekme(ad: 'Tümü', ikon: Icons.more_vert_rounded, renk: Kabuk.soft, secili: false, bas: tumu!, genislik: 66),
+              child: _Sekme(ad: 'Tümü', ikon: Icons.more_vert_rounded, renk: Kabuk.ink, secili: false, bas: tumu!, genislik: 66),
             ),
         ]),
       ),
