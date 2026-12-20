@@ -12,6 +12,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import 'isletme_logosu.dart';
+import 'capraz_satis.dart';
 import 'cerceve.dart' show kabukTumuAc;
 import 'ekran_klavyesi.dart';
 import 'urun_gorseli.dart';
@@ -1288,7 +1289,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (!mounted) return;
     final s = _sepetler.where((x) => x.id == _aktifId).firstOrNull;
     _sqrGuncelle(s);
+    final pen = _musteriOneriPencere();
     if (s == null || s.satirlar.isEmpty) {
+      if (pen != null) {
+        // Sepet boşken de pencere önerileri ikinci ekranda (karşılama/reklam üstünde).
+        _tesekkurBitis = null;
+        _musteri.yayinla(kalemler: const [], oneriPencere: pen);
+        return;
+      }
       final t = _tesekkurBitis;
       if (t != null && DateTime.now().isBefore(t)) return;
       _musteri.bosalt();
@@ -1322,6 +1330,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       indirim: h == null ? 0 : math.max(0, ara - ((h['toplam_minor'] as num?)?.toInt() ?? ara)),
       sadakat: s.uye == null ? null : _musteriSadakat(s.uye!, ((h?['sadakat_onizleme'] as List?) ?? const []).whereType<Map>().toList()),
       sadakatQr: s.uye == null ? _sqr.kod.value?.yayin() : null,
+      oneri: pen != null ? null : _musteriOneri(),
+      oneriPencere: pen,
     );
   }
 
@@ -1600,6 +1610,182 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _sonZaman = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _sonEklenen = null);
     });
+    _caprazSonra(u);
+  }
+
+  /* ───────── ÇAPRAZ SATIŞ (2026-12-20, eklenti capraz_satis — web 0.38.81 birebir) ─────────
+     Katalog ürününde `capraz` (önerilen ürün id'leri) gelirse: seçenek penceresinde "Çapraz satış
+     önerileri"; ürün sepete düşünce sepetin altında öneri şeridi ve müşteri ekranında ilk öneri
+     ("Bu ürünün yanında bu da gider"). Önerilen ürün ya da başka ürün eklenince, sepet değişince
+     ya da 30 sn sonra kalkar. Eklenti kapalıysa alan gelmez → hiçbir şey görünmez.
+     Ölçüm: gösterildi / eklendi → POST /api/v1/capraz-satis/olay (arkadan, hata yutulur). */
+  static const _caprazSure = Duration(seconds: 30);
+  ({Urun tetik, List<Urun> oneriler, int sepetId})? _caprazSerit;
+  Timer? _caprazZaman;
+  bool _caprazIcten = false;
+  bool _caprazSeritYok = false;
+  ({Urun tetik, List<Urun> oneriler, ValueNotifier<Set<int>> secili})? _caprazPen;
+  int _caprazOturum = 0;
+  final Set<String> _caprazGosterilen = {};
+  final List<({Urun tetik, Urun oneri})> _caprazBekleyen = [];
+  ({Urun tetik, Urun oneri})? _caprazPencere;
+
+  List<Urun> _caprazListe(Urun u) {
+    final k = _katalog;
+    if (k == null || u.capraz.isEmpty) return const [];
+    final l = <Urun>[];
+    for (final id in u.capraz) {
+      final o = k.urun(id);
+      if (o != null && o.id != u.id && o.mevcut && _posUrunleri([o]).isNotEmpty && !l.contains(o)) l.add(o);
+      if (l.length >= 6) break;
+    }
+    return l;
+  }
+
+  bool _caprazHizli(Urun o) => o.varyantlar.length <= 1 && _hizliEklenir(o);
+
+  void _caprazOlay(Urun tetik, List<Urun> oneriler, String olay, String kanal) {
+    var l = oneriler;
+    if (olay == 'gosterildi') {
+      l = [
+        for (final o in oneriler)
+          if (_caprazGosterilen.add('$_caprazOturum:${tetik.id}:${o.id}:$kanal')) o,
+      ];
+    }
+    if (l.isEmpty) return;
+    final govde = <String, dynamic>{'tetikleyici_product_id': tetik.id, 'olay': olay, 'kanal': kanal};
+    if (l.length == 1) {
+      govde['onerilen_product_id'] = l.first.id;
+    } else {
+      govde['onerilen_product_ids'] = [for (final o in l.take(6)) o.id];
+    }
+    unawaited(_api.post('/api/v1/capraz-satis/olay', govde).then((_) {}, onError: (_) {}));
+  }
+
+  void _caprazKapat() {
+    _caprazZaman?.cancel();
+    _caprazZaman = null;
+    if (_caprazSerit == null) return;
+    if (mounted) setState(() => _caprazSerit = null);
+    _musteriYayinla();
+  }
+
+  void _caprazSonra(Urun u) {
+    final s = _caprazSerit;
+    if (s != null && s.sepetId == _aktifId && s.oneriler.any((o) => o.id == u.id)) {
+      // Önerilen ürün (şeritten, pencereden ya da ızgaradan) eklendi: öneri kalkar.
+      if (!_caprazIcten) _caprazOlay(s.tetik, [u], 'eklendi', 'tezgah');
+      _caprazKapat();
+      return;
+    }
+    if (_caprazIcten) return;
+    if (_caprazSeritYok) {
+      _caprazKapat();
+      return;
+    }
+    final aktif = _aktif;
+    final l = _caprazListe(u).where((o) => !aktif.satirlar.any((x) => x.urunId == o.id)).toList();
+    _caprazZaman?.cancel();
+    setState(() => _caprazSerit = l.isEmpty ? null : (tetik: u, oneriler: l, sepetId: _aktifId));
+    if (l.isNotEmpty) {
+      _caprazOturum++;
+      _caprazOlay(u, l, 'gosterildi', 'tezgah');
+      _caprazZaman = Timer(_caprazSure, _caprazKapat);
+    }
+    _musteriYayinla();
+  }
+
+  void _caprazHizliKoy(Urun o) {
+    _caprazIcten = true;
+    try {
+      final v = o.varyantlar.where((x) => x.varsayilan).firstOrNull ?? o.varyantlar.firstOrNull;
+      _koy(o, v?.id, _varsayilanlar(o), 1, '');
+    } finally {
+      _caprazIcten = false;
+    }
+  }
+
+  /// Şeritten: tek dokunuşla eklenebiliyorsa doğrudan, değilse kendi seçenek penceresi.
+  void _caprazEkle(Urun o, Urun tetik) {
+    _caprazKapat();
+    if (_caprazHizli(o)) {
+      _caprazOlay(tetik, [o], 'eklendi', 'tezgah');
+      _caprazHizliKoy(o);
+      return;
+    }
+    _caprazPencere = (tetik: tetik, oneri: o);
+    unawaited(_pencere(o));
+  }
+
+  /// Seçenek penceresi açıkken müşteri ekranına giden öneriler (seçilenler işaretli).
+  Map<String, dynamic>? _musteriOneriPencere() {
+    final p = _caprazPen;
+    if (p == null) return null;
+    if (_musteri.acik.value) _caprazOlay(p.tetik, p.oneriler, 'gosterildi', 'musteri_ekrani');
+    String? g(Urun x) => x.gorsel == null ? null : _adres(x.gorsel!);
+    return {
+      'tetik': {'ad': p.tetik.ad, 'gorsel': g(p.tetik), 'fiyat_minor': caprazFiyat(p.tetik)},
+      'oneriler': [
+        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id)},
+      ],
+    };
+  }
+
+  /// Web .tz-cs.cs-serit: sepet altında öneri şeridi; ilk öneri müşteri ekranında da görünür.
+  Widget _caprazSeridi(VoidCallback? yenile) {
+    final c = _caprazSerit!;
+    final me = _musteri.acik.value;
+    return Container(
+      key: ValueKey('tz-capraz-serit-${c.tetik.id}'),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: Renk.markaAcik,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Color.lerp(Renk.cizgi, Renk.marka, .28)!),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        CaprazBaslik(
+          vurgu: c.tetik.ad,
+          baslik: ' yanına önerin',
+          aciklamaIkon: me ? Icons.desktop_windows_outlined : null,
+          aciklama: me && MediaQuery.sizeOf(context).width >= 1100 ? 'müşteri ekranında' : null,
+          kapat: () {
+            _caprazKapat();
+            yenile?.call();
+          },
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (var i = 0; i < c.oneriler.length; i++) ...[
+              CaprazKarti(
+                key: ValueKey('tz-capraz-serit-k-${c.oneriler[i].id}'),
+                urun: c.oneriler[i],
+                ilk: i == 0 && me,
+                adres: _adres,
+                bas: () {
+                  _caprazEkle(c.oneriler[i], c.tetik);
+                  yenile?.call();
+                },
+              ),
+              const SizedBox(width: 8),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Müşteri ekranındaki öneri = şeridin ilk ürünü.
+  Map<String, dynamic>? _musteriOneri() {
+    final c = _caprazSerit;
+    if (c == null || c.sepetId != _aktifId || c.oneriler.isEmpty) return null;
+    final o = c.oneriler.first;
+    if (_musteri.acik.value) _caprazOlay(c.tetik, [o], 'gosterildi', 'musteri_ekrani');
+    final g = o.gorsel;
+    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': caprazFiyat(o), 'urun_id': o.id};
   }
 
   // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine
@@ -1679,6 +1865,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   Future<void> _pencere(Urun u, {_Satir? duzenle}) async {
     // Web tezgâh seçim penceresi (tzp) birebir: boy kartları, özel istek, iki sütunlu gruplar.
     final kat = _katalog?.kategoriler.where((c) => c.id == u.kategoriId).firstOrNull;
+    // Çapraz satış: pencere açıkken öneriler müşteri ekranında canlı (sepet boşken de).
+    final oneriler = duzenle != null ? const <Urun>[] : _caprazListe(u);
+    final secili = ValueNotifier<Set<int>>(<int>{});
+    if (oneriler.isNotEmpty) {
+      _caprazOturum++;
+      _caprazOlay(u, oneriler, 'gosterildi', 'tezgah');
+      _caprazPen = (tetik: u, oneriler: oneriler, secili: secili);
+      secili.addListener(_musteriYayinla);
+      _musteriYayinla();
+    }
     final s = await tezgahSecimiAc(
       context,
       u,
@@ -1689,10 +1885,45 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       not: duzenle?.not,
       kisi: duzenle?.kisi,
       duzenle: duzenle != null,
+      capraz: oneriler,
+      caprazSecili: secili,
+      caprazHizli: _caprazHizli,
+      caprazMusteri: _musteri.acik.value,
+      adres: _adres,
     );
-    if (s == null || !mounted) return;
-    if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
-    _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: s.kisi, kisiler: s.kisiler);
+    secili.removeListener(_musteriYayinla);
+    _caprazPen = null;
+    final cp = _caprazPencere != null && _caprazPencere!.oneri.id == u.id ? _caprazPencere : null;
+    _caprazPencere = null;
+    if (s != null && mounted) {
+      if (duzenle != null) _degis(() => _aktif.satirlar.remove(duzenle));
+      if (cp != null) _caprazOlay(cp.tetik, [u], 'eklendi', 'tezgah');
+      _caprazIcten = cp != null;
+      // Pencerede öneri gösterildiyse ürün eklenince şerit açılmaz (öneriler zaten soruldu).
+      _caprazSeritYok = oneriler.isNotEmpty;
+      try {
+        _koy(u, s.varyantId, s.secenekler, s.adet, (s.not ?? '').trim(), birim: s.birimFiyat, kisi: s.kisi, kisiler: s.kisiler);
+      } finally {
+        _caprazIcten = false;
+        _caprazSeritYok = false;
+      }
+      // Seçilen öneriler ana ürünün ardından (1'er adet); seçeneklinin penceresi sonra açılır.
+      for (final o in oneriler.where((o) => secili.value.contains(o.id))) {
+        if (_caprazHizli(o)) {
+          _caprazOlay(u, [o], 'eklendi', 'tezgah');
+          _caprazHizliKoy(o);
+        } else if (!_caprazBekleyen.any((x) => x.oneri.id == o.id)) {
+          _caprazBekleyen.add((tetik: u, oneri: o));
+        }
+      }
+    }
+    secili.dispose();
+    _musteriYayinla();
+    // Pencerede seçilen seçenekli öneriler: sırayla kendi pencereleri.
+    if (!mounted || _caprazBekleyen.isEmpty) return;
+    final sira = _caprazBekleyen.removeAt(0);
+    _caprazPencere = sira;
+    await _pencere(sira.oneri);
   }
 
   /* ───────── İPTAL PENCERESİ (2026-12-14): sepetten çıkarma sebebiyle ─────────
@@ -2725,6 +2956,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       _musteriAlani(s, tazele, alcak),
       if (_sadakatVar || _indirimVar) _eklerSatiri(s, tazele),
       Expanded(child: _sepetListesi(s, tazele)),
+      if (_caprazSerit != null && _caprazSerit!.sepetId == _aktifId && s.satirlar.isNotEmpty) _caprazSeridi(yenile),
       if (_sonSiparis != null) _sonSatiri(),
       if (_fisUyari) _fisUyariSatiri(),
       _altBolum(s, tazele, alcak),

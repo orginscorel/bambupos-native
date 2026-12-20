@@ -153,6 +153,11 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       if (m['kapat'] == true && widget.port != null) exit(0);
       _sonBag = DateTime.now();
       if (!mounted) return;
+      // Yeniden yayın (3 sn) aynı içerikse dokunma (teşekkür süresi sıfırlanmasın).
+      final ozet = jsonEncode({for (final e in m.entries) if (e.key != 'ts' && e.key != 'ek') '${e.key}': e.value});
+      final ekVar = m['ek'] is Map;
+      if (ozet == _sonOzet && !ekVar) return;
+      _sonOzet = ozet;
       if (m['durum'] == 'odendi' && _d['durum'] != 'odendi') _tesekkurA.forward(from: 0);
       final yeniSayi = (m['kalemler'] as List?)?.length ?? 0;
       if (yeniSayi > _kalemSayisi) {
@@ -179,6 +184,155 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   }
 
   static int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+  String _sonOzet = '';
+
+  /// Seçenek penceresi önerileri (tezgâhta ürün seçilirken canlı; web .pk birebir).
+  Map? get _penOneri {
+    final p = _d['oneri_pencere'];
+    return p is Map && (p['oneriler'] as List?)?.isNotEmpty == true ? p : null;
+  }
+
+  Widget _gorselKutu(String ad, String? url, double en, double boy, double r, double harfBoy) {
+    final g = (url != null && url.isNotEmpty) ? url : _urunGorseli(ad);
+    final harf = Container(
+      alignment: Alignment.center,
+      color: _renk(ad),
+      child: Text(ad.isEmpty ? '?' : ad.characters.first.toUpperCase(), style: TextStyle(fontSize: harfBoy, fontWeight: FontWeight.w800, color: Colors.white)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(r),
+      child: SizedBox(
+        width: en,
+        height: boy,
+        child: g == null ? harf : ColoredBox(color: _c('gorsel_zemin', 0xFFF1F0EC), child: UrunGorseli(g, yedek: harf, onbellekGenislik: 360)),
+      ),
+    );
+  }
+
+  static const _yildiz = Icons.auto_awesome_rounded;
+
+  /// "Bu ürünün yanında bu da gider" katmanı (karşılama/reklam/sipariş üstünde).
+  Widget _oneriKatmani(Map p, double em, Size alan) {
+    final tetik = (p['tetik'] as Map?) ?? const {};
+    final tad = '${tetik['ad'] ?? ''}';
+    final tf = _i(tetik['fiyat_minor']);
+    final l = (p['oneriler'] as List).whereType<Map>().toList();
+    final kartEn = 13.5 * em;
+    final kart = Container(
+      constraints: BoxConstraints(maxWidth: math.min(62 * em, alan.width - 4 * em)),
+      padding: EdgeInsets.fromLTRB(2.2 * em, 2 * em, 2.2 * em, 2.2 * em),
+      decoration: BoxDecoration(
+        color: _kart,
+        borderRadius: BorderRadius.circular(1.8 * em),
+        border: Border.all(color: _cizgi),
+        boxShadow: [BoxShadow(color: const Color(0x590F172A), blurRadius: 5 * em, spreadRadius: -1.5 * em, offset: Offset(0, 2.5 * em))],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          _gorselKutu(tad, tetik['gorsel'] as String?, 4.6 * em, 4.6 * em, 1.1 * em, 1.5 * em),
+          SizedBox(width: 1.1 * em),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Icon(_yildiz, size: 1.1 * em, color: _marka),
+                SizedBox(width: .4 * em),
+                Flexible(child: Text(tf > 0 ? '$tad · ${para(tf)}' : tad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, color: _marka))),
+              ]),
+              Text('Bu ürünün yanında bu da gider', style: TextStyle(fontSize: 2 * em, fontWeight: FontWeight.w800, letterSpacing: -.025 * 2 * em, height: 1.15)),
+              Text('Almak ister misiniz?', style: TextStyle(fontSize: 1.15 * em, fontWeight: FontWeight.w600, color: _ikinci)),
+            ]),
+          ),
+        ]),
+        SizedBox(height: 1.6 * em),
+        Wrap(alignment: WrapAlignment.center, spacing: em, runSpacing: em, children: [
+          for (final o in l)
+            () {
+              final ad = '${o['ad'] ?? ''}';
+              final on = o['secili'] == true;
+              return AnimatedContainer(
+                key: ValueKey('pk-${o['urun_id']}'),
+                duration: const Duration(milliseconds: 250),
+                width: kartEn,
+                transform: Matrix4.translationValues(0, on ? -.2 * em : 0, 0),
+                padding: EdgeInsets.fromLTRB(.7 * em, .7 * em, .7 * em, em),
+                decoration: BoxDecoration(
+                  color: on ? _markaAcik : _zemin,
+                  borderRadius: BorderRadius.circular(1.3 * em),
+                  border: Border.all(color: on ? _marka : _cizgi, width: on ? .18 * em : 1),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Stack(children: [
+                    _gorselKutu(ad, o['gorsel'] as String?, kartEn - 1.4 * em, (kartEn - 1.4 * em) * .75, .9 * em, 2.4 * em),
+                    if (on)
+                      Positioned(
+                        top: .5 * em,
+                        left: .5 * em,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .2 * em),
+                          decoration: BoxDecoration(color: _marka, borderRadius: BorderRadius.circular(999)),
+                          child: Text('Seçildi', style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ),
+                      ),
+                    if (on)
+                      Positioned(
+                        top: .5 * em,
+                        right: .5 * em,
+                        child: Container(
+                          width: 2.1 * em,
+                          height: 2.1 * em,
+                          decoration: BoxDecoration(color: _marka, shape: BoxShape.circle),
+                          child: Icon(Icons.check_rounded, size: 1.3 * em, color: Colors.white),
+                        ),
+                      ),
+                  ]),
+                  SizedBox(height: .5 * em),
+                  Padding(padding: EdgeInsets.symmetric(horizontal: .3 * em), child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.2 * em, fontWeight: FontWeight.w800))),
+                  Padding(padding: EdgeInsets.symmetric(horizontal: .3 * em), child: Text(para(_i(o['fiyat_minor'])), style: TextStyle(fontSize: 1.15 * em, fontWeight: FontWeight.w800, color: _marka))),
+                ]),
+              );
+            }(),
+        ]),
+      ]),
+    );
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          color: _zemin.withValues(alpha: .62),
+          alignment: Alignment.center,
+          padding: EdgeInsets.all(2 * em),
+          child: SingleChildScrollView(child: kart),
+        ),
+      ),
+    );
+  }
+
+  /// Sepet altı tek öneri (web .oneri): son eklenen ürünün yanına.
+  Widget _tekOneri(Map o, double em) {
+    final ad = '${o['ad'] ?? ''}';
+    return Container(
+      key: ValueKey('oneri-${o['urun_id'] ?? ad}'),
+      margin: EdgeInsets.fromLTRB(.8 * em, 0, .8 * em, .9 * em),
+      padding: EdgeInsets.fromLTRB(.8 * em, .8 * em, 1.1 * em, .8 * em),
+      decoration: BoxDecoration(color: _markaAcik, borderRadius: BorderRadius.circular(1.1 * em), border: Border.all(color: Color.lerp(_markaAcik, _marka, .3)!)),
+      child: Row(children: [
+        _gorselKutu(ad, o['gorsel'] as String?, 4.2 * em, 4.2 * em, .9 * em, 1.3 * em),
+        SizedBox(width: em),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Icon(_yildiz, size: 1.1 * .85 * em, color: _marka),
+              SizedBox(width: .4 * em),
+              Text('Bu ürünün yanında bu da gider', style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w700, color: _marka)),
+            ]),
+            Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.3 * em, fontWeight: FontWeight.w800)),
+            Text('Almak ister misiniz?', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w600, color: _ikinci)),
+          ]),
+        ),
+        Text(para(_i(o['fiyat_minor'])), style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, color: _marka)),
+      ]),
+    );
+  }
 
   Map get _reklam => (_ek['reklam'] as Map?) ?? const {};
 
@@ -198,6 +352,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   bool get _bosta {
     final kalemler = (_d['kalemler'] as List? ?? const []);
     final durum = '${_d['durum'] ?? 'bos'}';
+    if (_penOneri != null) return false; // pencere önerileri: reklamdan çık
     return durum == 'bos' || (durum == 'siparis' && kalemler.isEmpty);
   }
 
@@ -471,6 +626,15 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _reklamOgesi()), _reklamSeridi()])
                     : _reklamOgesi(),
               ),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: _penOneri == null,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: _penOneri == null ? const SizedBox.shrink() : KeyedSubtree(key: const ValueKey('pk'), child: _oneriKatmani(_penOneri!, em, k.biggest)),
+                ),
+              ),
+            ),
           ]),
         );
       }),
@@ -1110,6 +1274,10 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             itemCount: kalemler.length,
             itemBuilder: (_, i) => kalemSatir(i),
           ),
+        ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: _d['oneri'] is Map ? _tekOneri(_d['oneri'] as Map, em) : const SizedBox.shrink(),
         ),
       ]),
     );
