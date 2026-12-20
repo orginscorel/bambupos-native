@@ -12,6 +12,35 @@ import 'urun_gorseli.dart';
 /// En ucuz fiyat (boylu üründe en küçük boy).
 int caprazFiyat(Urun u) => u.varyantlar.isNotEmpty ? u.varyantlar.map((v) => v.fiyat).reduce((a, b) => a < b ? a : b) : u.fiyat;
 
+/// Öneri kartı teklifi (web caprazTeklif birebir): rozet, metin; [eski]/[yeni] yalnız
+/// öneriye uygulanan fiyat teklifinde. Tetik ikram/fiyatında rozet "Tetik adı + İKRAM".
+class CaprazTeklif {
+  const CaprazTeklif({required this.rozet, this.metin, this.eski, this.yeni, this.ikram = false});
+  final String rozet;
+  final String? metin;
+  final int? eski;
+  final int? yeni;
+  final bool ikram;
+
+  /// Müşteri ekranına giden biçim (web caprazTeklifMe).
+  Map<String, dynamic> me() => {'rozet': rozet, 'metin': metin, 'eski_fiyat_minor': eski, 'yeni_fiyat_minor': yeni, 'tur': ikram ? 'ikram' : 'indirim'};
+}
+
+CaprazTeklif? caprazTeklif(Urun? tetik, Urun o) {
+  final t = tetik?.caprazTeklif(o.id);
+  if (t == null || tetik == null) return null;
+  int? n(Object? x) => x is num ? x.toInt() : null;
+  final metin = (t['metin'] as String?)?.trim();
+  final tur = '${t['tur'] ?? ''}';
+  if (t['hedef'] == 'tetik' || tur == 'tetik_ikram' || tur == 'tetik_fiyat') {
+    final ikram = tur == 'tetik_ikram' || n(t['yeni_fiyat_minor']) == 0;
+    return CaprazTeklif(rozet: ikram ? '${tetik.ad} İKRAM' : '${tetik.ad} ${para(n(t['yeni_fiyat_minor']) ?? 0)}', metin: metin, ikram: ikram);
+  }
+  final eski = n(t['eski_fiyat_minor']) ?? caprazFiyat(o);
+  final yeni = n(t['yeni_fiyat_minor']) ?? eski;
+  return CaprazTeklif(rozet: yeni == 0 ? 'İKRAM' : 'FIRSAT', metin: metin, eski: eski > yeni ? eski : null, yeni: yeni, ikram: yeni == 0);
+}
+
 /// Başlık: marka kutulu simge + kalın başlık + soluk açıklama (+ isteğe bağlı kapat).
 class CaprazBaslik extends StatelessWidget {
   const CaprazBaslik({super.key, required this.baslik, this.vurgu, this.aciklama, this.aciklamaIkon, this.kapat});
@@ -70,7 +99,10 @@ class CaprazBaslik extends StatelessWidget {
 /// Küçük öneri kartı (web .cs-k): görsel 42, ad, fiyat, sağda + / ✓.
 /// [secili]: seç/bırak durumu (✓ yeşil); [ek]: fiyatın yanına soluk not (ör. "seçenek sonra").
 class CaprazKarti extends StatelessWidget {
-  const CaprazKarti({super.key, required this.urun, required this.bas, this.secili = false, this.ek, this.ilk = false, this.adres});
+  const CaprazKarti({super.key, required this.urun, required this.bas, this.secili = false, this.ek, this.ilk = false, this.adres, this.teklif});
+
+  /// Teklif (eski fiyat üstü çizili + yeni fiyat + turuncu rozet).
+  final CaprazTeklif? teklif;
 
   final Urun urun;
   final VoidCallback bas;
@@ -87,7 +119,8 @@ class CaprazKarti extends StatelessWidget {
   Widget build(BuildContext context) {
     final ek = secili;
     final basari = Renk.basari;
-    final kenar = ek ? basari : (ilk ? Renk.marka : Renk.cizgi);
+    final tk = teklif;
+    final kenar = ek ? basari : (ilk ? Renk.marka : (tk != null ? Color.lerp(Renk.cizgi, const Color(0xFFF97316), .45)! : Renk.cizgi));
     final g = urun.gorsel;
     final yedek = Center(child: Icon(Icons.local_cafe_outlined, size: 18, color: Renk.soluk));
     final Color arZemin = ek ? basari : (ilk ? Renk.marka : Renk.markaAcik);
@@ -125,13 +158,28 @@ class CaprazKarti extends StatelessWidget {
                     Text(urun.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
                     Text.rich(
                       TextSpan(children: [
-                        TextSpan(text: '${para(caprazFiyat(urun))}${urun.varyantlar.length > 1 ? '’den' : ''}'),
+                        if (tk?.eski != null) ...[
+                          TextSpan(text: para(tk!.eski!), style: TextStyle(fontWeight: FontWeight.w600, color: Renk.soluk, decoration: TextDecoration.lineThrough)),
+                          const TextSpan(text: ' '),
+                        ],
+                        TextSpan(text: tk?.yeni != null ? (tk!.ikram ? 'İkram' : para(tk.yeni!)) : '${para(caprazFiyat(urun))}${urun.varyantlar.length > 1 && tk == null ? '’den' : ''}'),
                         if (this.ek != null) TextSpan(text: ' · ${this.ek}', style: TextStyle(fontWeight: FontWeight.w600, color: Renk.soluk)),
                       ]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.marka),
                     ),
+                    if (tk != null)
+                      Tooltip(
+                        message: tk.metin ?? '',
+                        child: Container(
+                          margin: const EdgeInsets.only(top: 3),
+                          constraints: const BoxConstraints(maxWidth: 170),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(color: const Color(0xFFF97316), borderRadius: BorderRadius.circular(6)),
+                          child: Text(tk.rozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: .3, color: Colors.white)),
+                        ),
+                      ),
                   ]),
                 ),
                 const SizedBox(width: 9),

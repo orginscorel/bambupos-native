@@ -1490,6 +1490,64 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // ÇAPRAZ TEKLİF (web 0.38.86): Cofil Latte → Tiramisu ₺230 yerine ₺200. TEKLIF_KATALOG = canlı katalog dökümü.
+  testWidgets('tezgah-capraz-teklif', (t) async {
+    final dosya = Platform.environment['TEKLIF_KATALOG'];
+    if (dosya == null) return;
+    await _boyut(t, const Size(1440, 900));
+    final hesap = {
+      'kalemler': [
+        {'i': 0, 'birim_minor': 17000, 'liste_birim_minor': 17000, 'toplam_minor': 17000, 'ikram': false, 'hh': null, 'capraz': null},
+        {'i': 1, 'birim_minor': 27500, 'liste_birim_minor': 27500, 'toplam_minor': 24500, 'ikram': false, 'hh': null,
+          'capraz': {'kural_id': 3, 'tur': 'oneri_fiyat', 'islem': 'indirim', 'metin': 'Latte yanında Tiramisu ₺230 yerine ₺200', 'indirim_minor': 3000, 'tetik_product_id': 2868, 'onerilen_product_id': 2923}},
+      ],
+      'ara_minor': 44500, 'hh_minor': 0, 'capraz_minor': 3000, 'capraz_eslesmeler': [], 'indirim_minor': 0, 'indirim_ad': null, 'iskonto_minor': 0, 'iskonto_ad': null,
+      'ikram_minor': 0, 'ikram_satir_minor': 0, 'odul': null, 'puan_minor': 0, 'toplam_minor': 41500, 'sadakat_onizleme': [],
+    };
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+    }, ek: {
+      '/api/v1/orders/catalog': File(dosya).readAsStringSync(),
+      '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+      '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+      '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+      '/api/v1/tezgah/hesapla': jsonEncode(hesap),
+      '/api/v1/capraz-satis/olay': jsonEncode({'ok': true}),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    const sekme = 'Sıcak Kahveler';
+    if (find.text(sekme).evaluate().isEmpty) {
+      await t.dragUntilVisible(find.text(sekme), find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal).first, const Offset(-200, 0));
+    }
+    await t.tap(find.text(sekme).first);
+    await _bekle(t);
+    await t.tap(find.text('Latte').first);
+    await _bekle(t);
+    expect(find.text('FIRSAT'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-capraz')), matching: find.text('Tiramisu')));
+    await t.tap(find.text('SÜT').first);
+    await _bekle(t);
+    await _yaz(t, '14-tezgah-capraz-teklif-pencere');
+    await t.tap(find.text('Sepete ekle').first);
+    await _bekle(t);
+    // Tiramisu'nun zorunlu seçimi: ayrı pencere.
+    await t.tap(find.text('EKSTRA SHOT').first);
+    await _bekle(t);
+    await t.tap(find.text('Sepete ekle').first);
+    await _bekle(t);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await _bekle(t);
+    expect(find.text('Kampanya'), findsOneWidget);
+    expect(find.text('Kampanya indirimi'), findsOneWidget);
+    await _yaz(t, '14-tezgah-capraz-teklif-sepet');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
+
   // ALT KATEGORİ (web 0.38.77 tasarım C): ana kategori solda, alt kategoriler çip şeridi + başlıklı bölümler.
   // ALTKAT_KATALOG verilirse gerçek katalog (yerel karşılaştırma), yoksa sentetik iki seviyeli menü.
   for (final (ad, boyut) in [('masaustu', const Size(1440, 900)), ('tablet', const Size(1024, 768))]) {
@@ -1842,6 +1900,16 @@ void main() {
       'ara_toplam_minor': 3000, 'indirim_minor': 0, 'toplam_minor': 3000, 'odenen_minor': 0, 'kalan_minor': 3000,
       'oneri': {'ad': 'Sade Cookie', 'fiyat_minor': 10000, 'urun_id': 2},
     }),
+    // Çapraz kampanya (web 0.38.86): kampanyalı satır + "Kampanya indirimi" + teklifli tek öneri.
+    ('capraz-kampanya', {
+      'durum': 'siparis', 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},
+      'kalemler': [
+        {'ad': 'Latte', 'varyant': 'SÜT', 'adet': 1, 'birim_fiyat_minor': 17000, 'tutar_minor': 17000},
+        {'ad': 'Tiramisu', 'varyant': 'EKSTRA SHOT', 'adet': 1, 'birim_fiyat_minor': 27500, 'tutar_minor': 24500, 'liste_tutar_minor': 27500, 'etiket': 'Kampanya'},
+      ],
+      'ara_toplam_minor': 44500, 'indirim_minor': 0, 'hh_minor': 0, 'capraz_minor': 3000, 'toplam_minor': 41500, 'odenen_minor': 0, 'kalan_minor': 41500,
+      'oneri': {'ad': 'Brownie', 'fiyat_minor': 20000, 'eski_fiyat_minor': 23000, 'teklif_metin': 'Latte yanında Brownie ₺200', 'urun_id': 5},
+    }),
   ]) {
     testWidgets('musteri-ekrani $ad', (t) async {
       await _boyut(t, meBoyut);
@@ -1870,9 +1938,9 @@ void main() {
           'tetik': {'ad': 'Çay', 'fiyat_minor': 7000},
           'oneriler': [
             {'urun_id': 1, 'ad': teklif ? 'Sandviç' : 'Sweet cookie', 'fiyat_minor': teklif ? 25000 : 8000, 'secili': true,
-              if (teklif) 'teklif': {'tur': 'indirim', 'metin': 'Çayın yanında 200 ₺', 'eski_fiyat_minor': 25000, 'yeni_fiyat_minor': 20000}},
+              if (teklif) 'teklif': {'tur': 'indirim', 'rozet': 'FIRSAT', 'metin': 'Çayın yanında 200 ₺', 'eski_fiyat_minor': 25000, 'yeni_fiyat_minor': 20000}},
             {'urun_id': 2, 'ad': 'Sade Cookie', 'fiyat_minor': 10000, 'secili': false,
-              if (teklif) 'teklif': {'tur': 'ikram', 'metin': 'Bugüne özel ikram!', 'eski_fiyat_minor': 10000, 'yeni_fiyat_minor': 0}},
+              if (teklif) 'teklif': {'tur': 'ikram', 'rozet': 'İKRAM', 'metin': 'Bugüne özel ikram!', 'eski_fiyat_minor': 10000, 'yeni_fiyat_minor': 0}},
             {'urun_id': 3, 'ad': 'Çikolatalı Cookie', 'fiyat_minor': 10000, 'secili': true},
           ],
         },
