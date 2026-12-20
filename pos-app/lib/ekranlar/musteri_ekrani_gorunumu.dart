@@ -56,6 +56,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   /* KARŞILAMA v5 "sahne" (2026-12-16, web birebir): parçacıklar + sinyal dalgaları +
      yörüngeler tek CustomPainter'da, süre kronometreden (döngü sınırında sıçrama yok). */
   late final AnimationController _sahne = AnimationController(vsync: this, duration: const Duration(seconds: 1));
+  // ÇAPRAZ SATIŞ v2 öneri sahnesi (web .pk): giriş (kademeli), kart parıltısı, logo nefesi.
+  late final AnimationController _pkGiris = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
+  late final AnimationController _pkParilti = AnimationController(vsync: this, duration: const Duration(milliseconds: 4600));
+  late final AnimationController _pkNefes = AnimationController(vsync: this, duration: const Duration(milliseconds: 2100));
+  late final _pkOrtam = [OrtamDongusu(_pkParilti), OrtamDongusu(_pkNefes, gidisDonus: true)];
+  String? _pkAnahtar;
   final Stopwatch _sahneSaat = Stopwatch()..start();
   Timer? _karsilamaZaman;
   int _karsilamaTik = 0;
@@ -84,6 +90,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     for (final o in _ortam) {
       o.baslat();
     }
+    _pkDenetle(_d);
     _saat = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
@@ -120,6 +127,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     for (final o in _ortam) {
       o.durdur();
     }
+    for (final o in _pkOrtam) {
+      o.durdur();
+    }
+    _pkGiris.dispose();
+    _pkParilti.dispose();
+    _pkNefes.dispose();
     _sahne.dispose();
     _sahneSaat.stop();
     _bulut.dispose();
@@ -166,6 +179,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         });
       }
       _kalemSayisi = yeniSayi;
+      _pkDenetle(m);
       setState(() {
         _d = m.cast<String, dynamic>();
         final ek = m['ek'];
@@ -181,6 +195,24 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       }
       _reklamDenetle();
     } catch (_) {}
+  }
+
+  /// Öneri sahnesi: yeni ürün için girişi baştan oynat; kalkınca süs döngüleri durur.
+  void _pkDenetle(Map m) {
+    final pen = m['oneri_pencere'];
+    final pk = pen is Map && (pen['oneriler'] as List?)?.isNotEmpty == true ? '${(pen['tetik'] as Map?)?['ad'] ?? ''}' : null;
+    if (pk == _pkAnahtar) return;
+    _pkAnahtar = pk;
+    if (pk != null) {
+      _pkGiris.forward(from: 0);
+      for (final o in _pkOrtam) {
+        o.baslat();
+      }
+    } else {
+      for (final o in _pkOrtam) {
+        o.durdur();
+      }
+    }
   }
 
   static int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
@@ -211,97 +243,343 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
   static const _yildiz = Icons.auto_awesome_rounded;
 
-  /// "Bu ürünün yanında bu da gider" katmanı (karşılama/reklam/sipariş üstünde).
-  Widget _oneriKatmani(Map p, double em, Size alan) {
+  Color get _vurgu => _c('vurgu', 0xFFF97316);
+
+  /// Teklif ikram mı (tür ikram ya da yeni fiyat 0)?
+  static bool _ikram(Map t) => t['tur'] == 'ikram' || (t['yeni_fiyat_minor'] is num && (t['yeni_fiyat_minor'] as num) == 0);
+
+  /// Kademeli giriş: [bas]..[bas+sure] (sn) aralığında 0→1 (web pkGel / pkKart).
+  Widget _pkBelir(double bas, double sure, double em, Widget c, {double kayma = 1.6, double olcek = .97, Curve egri = Curves.easeOutCubic}) {
+    final a = CurvedAnimation(parent: _pkGiris, curve: Interval((bas / 1.2).clamp(0, 1), ((bas + sure) / 1.2).clamp(0, 1), curve: egri));
+    return AnimatedBuilder(
+      animation: a,
+      builder: (_, ch) {
+        final v = a.value;
+        return Opacity(
+          opacity: v.clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset(0, (1 - v) * kayma * em), child: Transform.scale(scale: olcek + (1 - olcek) * v, child: ch)),
+        );
+      },
+      child: c,
+    );
+  }
+
+  Widget _pkHarf(String ad, double yazi) => DecoratedBox(
+        decoration: BoxDecoration(gradient: LinearGradient(colors: [Color.lerp(_renk(ad), Colors.white, .18)!, _renk(ad)], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+        child: Center(child: Text(ad.isEmpty ? '?' : ad.characters.first.toUpperCase(), style: TextStyle(fontSize: yazi, fontWeight: FontWeight.w800, color: Colors.white.withValues(alpha: .95)))),
+      );
+
+  Widget _pkGorsel(String ad, String? url, double yazi) {
+    final g = (url != null && url.isNotEmpty) ? url : _urunGorseli(ad);
+    final harf = _pkHarf(ad, yazi);
+    return g == null ? harf : ColoredBox(color: _c('gorsel_zemin', 0xFFF1F0EC), child: UrunGorseli(g, yedek: harf, onbellekGenislik: 520));
+  }
+
+  List<BoxShadow> _pkGolge(double em, {double a = .28}) => [BoxShadow(color: Color.fromRGBO(15, 23, 42, a), blurRadius: 2.4 * em, spreadRadius: -1.4 * em, offset: Offset(0, 1.2 * em))];
+
+  /// ÇAPRAZ SATIŞ v2 (web .pk birebir): tam ekran öneri sahnesi — üstte işletme logosu (nefes),
+  /// seçilen ürün büyük, öneriler sırayla belirir + parıltı; seçilen kart tik + vurgu.
+  /// Yalnız dönüşüm/saydamlık animasyonu; bulanıklık yok. Hareket azaltılmışsa süsler kapalı.
+  Widget _oneriKatmani(Map p, double em0, Size alan) {
+    final azHareket = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (azHareket && _pkGiris.value < 1) _pkGiris.value = 1;
+    final dikey = alan.width <= alan.height;
+    final em = dikey ? (math.min(alan.width * .0205, alan.height * .012)).clamp(14.0, 30.0) * _olcek : em0;
     final tetik = (p['tetik'] as Map?) ?? const {};
     final tad = '${tetik['ad'] ?? ''}';
     final tf = _i(tetik['fiyat_minor']);
     final l = (p['oneriler'] as List).whereType<Map>().toList();
-    final kartEn = 13.5 * em;
-    final kart = Container(
-      constraints: BoxConstraints(maxWidth: math.min(62 * em, alan.width - 4 * em)),
-      padding: EdgeInsets.fromLTRB(2.2 * em, 2 * em, 2.2 * em, 2.2 * em),
-      decoration: BoxDecoration(
-        color: _kart,
-        borderRadius: BorderRadius.circular(1.8 * em),
-        border: Border.all(color: _cizgi),
-        boxShadow: [BoxShadow(color: const Color(0x590F172A), blurRadius: 5 * em, spreadRadius: -1.5 * em, offset: Offset(0, 2.5 * em))],
+    final n = l.length;
+    final marka = '${_d['marka'] ?? ''}'.trim();
+    final logoVar = '${_d['logo'] ?? ''}'.isNotEmpty;
+
+    // Üst: logo (nefes) + işletme adı
+    final logoKutu = Container(
+      height: 4.4 * em,
+      constraints: BoxConstraints(minWidth: 4.4 * em),
+      padding: EdgeInsets.all(.5 * em),
+      decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(1.2 * em), border: Border.all(color: _cizgi), boxShadow: _pkGolge(em, a: .18)),
+      child: logoVar
+          ? _logo(3.4 * em, .8 * em, 1.4 * em, beyazZemin: false)
+          : Padding(padding: EdgeInsets.symmetric(horizontal: .6 * em), child: Center(widthFactor: 1, child: Text(marka.isEmpty ? 'BamBumPOS' : marka, style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w800, letterSpacing: -.02 * 1.5 * em, color: _ink)))),
+    );
+    final ust = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      azHareket
+          ? logoKutu
+          : AnimatedBuilder(animation: _pkNefes, builder: (_, c) => Transform.scale(scale: 1 + .045 * Curves.easeInOut.transform(_pkNefes.value), child: c), child: logoKutu),
+      if (logoVar && marka.isNotEmpty) ...[SizedBox(width: .9 * em), Text(marka, style: TextStyle(fontSize: 1.2 * em, fontWeight: FontWeight.w700, color: _ikinci))],
+    ]);
+
+    // Seçilen ürün
+    Widget anaMetin(double adBoy) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('SEÇİMİNİZ', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, letterSpacing: .08 * em, color: _soluk)),
+          Text(tad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: adBoy * em, fontWeight: FontWeight.w800, letterSpacing: -.025 * adBoy * em, height: 1.1)),
+          if (tf > 0) Text(para(tf), style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w800, color: _marka)),
+        ]);
+    Widget anaKart(double genislik) {
+      final g = ClipRRect(borderRadius: BorderRadius.circular(1.4 * em), child: SizedBox.square(dimension: dikey ? 13 * em : genislik - 2.4 * em, child: _pkGorsel(tad, tetik['gorsel'] as String?, 4 * em)));
+      return Container(
+        width: genislik,
+        padding: EdgeInsets.all(1.2 * em),
+        decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(2 * em), border: Border.all(color: _cizgi), boxShadow: _pkGolge(em, a: .3)),
+        child: dikey
+            ? Row(children: [g, SizedBox(width: 1.6 * em), Expanded(child: anaMetin(2.6))])
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [g, SizedBox(height: 1.2 * em), Padding(padding: EdgeInsets.symmetric(horizontal: .4 * em), child: anaMetin(2.1))]),
+      );
+    }
+
+    // Başlık
+    final bas = Column(crossAxisAlignment: dikey ? CrossAxisAlignment.center : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        padding: EdgeInsets.fromLTRB(.75 * em, .35 * em, .95 * em, .35 * em),
+        decoration: BoxDecoration(color: _vurgu, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: _vurgu.withValues(alpha: .45), blurRadius: 1.2 * em, spreadRadius: -.4 * em, offset: Offset(0, .5 * em))]),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          azHareket
+              ? Icon(Icons.auto_awesome_rounded, size: 1.15 * em, color: Colors.white)
+              : AnimatedBuilder(
+                  animation: _pkNefes,
+                  builder: (_, c) => Transform.rotate(angle: .31 * _pkNefes.value, child: Transform.scale(scale: 1 + .18 * _pkNefes.value, child: c)),
+                  child: Icon(Icons.auto_awesome_rounded, size: 1.15 * em, color: Colors.white),
+                ),
+          SizedBox(width: .45 * em),
+          Text('Önerimiz', style: TextStyle(fontSize: em, fontWeight: FontWeight.w800, letterSpacing: .02 * em, color: Colors.white)),
+        ]),
       ),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          _gorselKutu(tad, tetik['gorsel'] as String?, 4.6 * em, 4.6 * em, 1.1 * em, 1.5 * em),
-          SizedBox(width: 1.1 * em),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                Icon(_yildiz, size: 1.1 * em, color: _marka),
-                SizedBox(width: .4 * em),
-                Flexible(child: Text(tf > 0 ? '$tad · ${para(tf)}' : tad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, color: _marka))),
+      SizedBox(height: .5 * em),
+      Text.rich(
+        TextSpan(children: [const TextSpan(text: 'Bu ürünün yanında '), TextSpan(text: 'bu da gider', style: TextStyle(color: _marka))]),
+        textAlign: dikey ? TextAlign.center : TextAlign.start,
+        style: TextStyle(fontSize: (dikey ? 3.3 : 3.4) * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.4 * em, height: 1.04, color: _ink),
+      ),
+      SizedBox(height: .3 * em),
+      Text('Almak ister misiniz?', style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w600, color: _ikinci)),
+    ]);
+
+    // Öneri kartı
+    Widget kart(Map o, int i, double w) {
+      final ad = '${o['ad'] ?? ''}';
+      final on = o['secili'] == true;
+      final t = o['teklif'] is Map ? o['teklif'] as Map : null;
+      final ikram = t != null && _ikram(t);
+      final fiyat = _i(o['fiyat_minor']);
+      final eski = t == null ? 0 : (t['eski_fiyat_minor'] is num ? _i(t['eski_fiyat_minor']) : fiyat);
+      final yeni = t == null ? fiyat : (t['yeni_fiyat_minor'] is num ? _i(t['yeni_fiyat_minor']) : fiyat);
+      final oran = n > 3 ? 9 / 16 : ((dikey && n == 3) ? 1.0 : .75);
+      final gw = w - 1.6 * em;
+      Widget gorsel = ClipRRect(
+        borderRadius: BorderRadius.circular(1.1 * em),
+        child: SizedBox(
+          width: gw,
+          height: gw * oran,
+          child: Stack(fit: StackFit.expand, children: [
+            _pkGorsel(ad, o['gorsel'] as String?, 3 * em),
+            if (!azHareket && !on)
+              AnimatedBuilder(
+                animation: _pkParilti,
+                builder: (_, c) {
+                  // 4.6 sn döngü, karta göre kaydırılmış; %62–86 arası soldan sağa geçiş (web pkParilti).
+                  final v = (_pkParilti.value - i * .076) % 1;
+                  final x = v < .62 ? -1.6 : (v > .86 ? 3.3 : -1.6 + (v - .62) / .24 * 4.9);
+                  return Transform.translate(offset: Offset(x * gw * .45, 0), child: c);
+                },
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform(
+                    transform: Matrix4.skewX(-.21),
+                    child: Container(
+                      width: gw * .45,
+                      decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x8CFFFFFF), Color(0x00FFFFFF)])),
+                    ),
+                  ),
+                ),
+              ),
+            if (t != null)
+              Positioned(
+                left: .7 * em,
+                right: .7 * em,
+                bottom: .7 * em,
+                child: Container(
+                  padding: EdgeInsets.all(.5 * em),
+                  decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(.9 * em), boxShadow: _pkGolge(em, a: .35)),
+                  child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .6 * em, runSpacing: .3 * em, children: [
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .25 * em),
+                      decoration: BoxDecoration(color: _vurgu, borderRadius: BorderRadius.circular(.6 * em)),
+                      child: Text(ikram ? 'İKRAM' : 'FIRSAT', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .06 * em, color: Colors.white)),
+                    ),
+                    if ('${t['metin'] ?? ''}'.trim().isNotEmpty) Text('${t['metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, height: 1.2)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      );
+      final govde = Container(
+        width: w,
+        padding: EdgeInsets.fromLTRB(.8 * em, .8 * em, .8 * em, 1.1 * em),
+        decoration: BoxDecoration(
+          color: _kart,
+          borderRadius: BorderRadius.circular(1.6 * em),
+          border: Border.all(color: on ? _marka : _cizgi, width: on ? .22 * em : 1),
+          boxShadow: on ? [BoxShadow(color: _marka.withValues(alpha: .4), blurRadius: 3 * em, spreadRadius: -1.4 * em, offset: Offset(0, 1.6 * em))] : _pkGolge(em),
+        ),
+        child: Stack(clipBehavior: Clip.none, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            gorsel,
+            SizedBox(height: .85 * em),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: .35 * em),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, letterSpacing: -.015 * 1.35 * em, height: 1.15)),
+                SizedBox(height: .25 * em),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: .55 * em, children: [
+                  if (t != null && eski > yeni) Text(para(eski), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough)),
+                  Text(ikram ? 'İkram' : para(yeni), style: TextStyle(fontSize: 1.3 * em, fontWeight: FontWeight.w800, color: ikram ? _vurgu : _marka)),
+                ]),
               ]),
-              Text('Bu ürünün yanında bu da gider', style: TextStyle(fontSize: 2 * em, fontWeight: FontWeight.w800, letterSpacing: -.025 * 2 * em, height: 1.15)),
-              Text('Almak ister misiniz?', style: TextStyle(fontSize: 1.15 * em, fontWeight: FontWeight.w600, color: _ikinci)),
-            ]),
+            ),
+          ]),
+          // Seçildi: etiket + tik (yaylı ölçek) + yayılan halka
+          Positioned(
+            top: .7 * em,
+            left: .7 * em,
+            child: AnimatedOpacity(
+              duration: Duration(milliseconds: azHareket ? 0 : 200),
+              opacity: on ? 1 : 0,
+              child: AnimatedSlide(
+                duration: Duration(milliseconds: azHareket ? 0 : 250),
+                offset: on ? Offset.zero : const Offset(0, -.4),
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: .85 * em, vertical: .3 * em),
+                  decoration: BoxDecoration(color: _marka, borderRadius: BorderRadius.circular(999)),
+                  child: Text('Seçildi', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .02 * em, color: Colors.white)),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: .5 * em,
+            right: .5 * em,
+            child: SizedBox.square(
+              dimension: 2.6 * em,
+              child: Stack(clipBehavior: Clip.none, children: [
+                if (on && !azHareket)
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey('halka-${o['urun_id']}'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeOut,
+                    builder: (_, v, _) => Opacity(
+                      opacity: (.8 * (1 - v)).clamp(0.0, 1.0),
+                      child: Transform.scale(scale: 1 + 1.1 * v, child: Container(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _marka, width: .18 * em)))),
+                    ),
+                  ),
+                AnimatedOpacity(
+                  duration: Duration(milliseconds: azHareket ? 0 : 180),
+                  opacity: on ? 1 : 0,
+                  child: AnimatedScale(
+                    duration: Duration(milliseconds: azHareket ? 0 : 380),
+                    curve: Curves.elasticOut,
+                    scale: on ? 1 : .3,
+                    child: AnimatedRotation(
+                      duration: Duration(milliseconds: azHareket ? 0 : 380),
+                      curve: Curves.easeOutBack,
+                      turns: on ? 0 : -.11,
+                      child: Container(
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: _marka, boxShadow: [BoxShadow(color: _marka.withValues(alpha: .5), blurRadius: em, spreadRadius: -.3 * em, offset: Offset(0, .5 * em))]),
+                        child: Center(child: Icon(Icons.check_rounded, size: 1.6 * em, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
           ),
         ]),
-        SizedBox(height: 1.6 * em),
-        Wrap(alignment: WrapAlignment.center, spacing: em, runSpacing: em, children: [
-          for (final o in l)
-            () {
-              final ad = '${o['ad'] ?? ''}';
-              final on = o['secili'] == true;
-              return AnimatedContainer(
-                key: ValueKey('pk-${o['urun_id']}'),
-                duration: const Duration(milliseconds: 250),
-                width: kartEn,
-                transform: Matrix4.translationValues(0, on ? -.2 * em : 0, 0),
-                padding: EdgeInsets.fromLTRB(.7 * em, .7 * em, .7 * em, em),
-                decoration: BoxDecoration(
-                  color: on ? _markaAcik : _zemin,
-                  borderRadius: BorderRadius.circular(1.3 * em),
-                  border: Border.all(color: on ? _marka : _cizgi, width: on ? .18 * em : 1),
+      );
+      return _pkBelir(
+        .14 + i * .09,
+        .55,
+        em,
+        AnimatedSlide(duration: Duration(milliseconds: azHareket ? 0 : 300), curve: Curves.easeOutBack, offset: Offset(0, on ? -.5 * em / (w * 1.2) : 0), child: govde),
+        kayma: 2,
+        olcek: .94,
+        egri: Curves.easeOutBack,
+      );
+    }
+
+    Widget kartlar(double genislik) {
+      final sutun = dikey ? (n == 3 ? 3 : (n == 1 ? 1 : 2)) : math.min(n, 3);
+      final ara = 1.3 * em;
+      final w = math.min((genislik - ara * (sutun - 1)) / sutun, dikey ? 26 * em : 30 * em);
+      return Wrap(
+        alignment: dikey ? WrapAlignment.center : WrapAlignment.start,
+        spacing: ara,
+        runSpacing: ara,
+        children: [for (var i = 0; i < n; i++) kart(l[i], i, w)],
+      );
+    }
+
+    final icerik = Padding(
+      padding: dikey ? EdgeInsets.fromLTRB(2 * em, 2.4 * em, 2 * em, 2.4 * em) : EdgeInsets.fromLTRB(3 * em, 2 * em, 3 * em, 2.6 * em),
+      child: LayoutBuilder(builder: (_, k) {
+        final govde = dikey
+            ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _pkBelir(0, .5, em, anaKart(k.maxWidth)),
+                SizedBox(height: 2.2 * em),
+                _pkBelir(.06, .5, em, bas),
+                SizedBox(height: 2.2 * em),
+                kartlar(k.maxWidth),
+              ])
+            : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                _pkBelir(0, .5, em, anaKart(math.max(16 * em, k.maxWidth * .3))),
+                SizedBox(width: 3 * em),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (_, k2) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _pkBelir(.06, .5, em, bas),
+                      SizedBox(height: 2 * em),
+                      kartlar(k2.maxWidth),
+                    ]),
+                  ),
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Stack(children: [
-                    _gorselKutu(ad, o['gorsel'] as String?, kartEn - 1.4 * em, (kartEn - 1.4 * em) * .75, .9 * em, 2.4 * em),
-                    if (on)
-                      Positioned(
-                        top: .5 * em,
-                        left: .5 * em,
-                        child: Container(
-                          padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .2 * em),
-                          decoration: BoxDecoration(color: _marka, borderRadius: BorderRadius.circular(999)),
-                          child: Text('Seçildi', style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w800, color: Colors.white)),
-                        ),
-                      ),
-                    if (on)
-                      Positioned(
-                        top: .5 * em,
-                        right: .5 * em,
-                        child: Container(
-                          width: 2.1 * em,
-                          height: 2.1 * em,
-                          decoration: BoxDecoration(color: _marka, shape: BoxShape.circle),
-                          child: Icon(Icons.check_rounded, size: 1.3 * em, color: Colors.white),
-                        ),
-                      ),
-                  ]),
-                  SizedBox(height: .5 * em),
-                  Padding(padding: EdgeInsets.symmetric(horizontal: .3 * em), child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.2 * em, fontWeight: FontWeight.w800))),
-                  Padding(padding: EdgeInsets.symmetric(horizontal: .3 * em), child: Text(para(_i(o['fiyat_minor'])), style: TextStyle(fontSize: 1.15 * em, fontWeight: FontWeight.w800, color: _marka))),
-                ]),
-              );
-            }(),
-        ]),
-      ]),
+              ]);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ust,
+          SizedBox(height: 2 * em),
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.center, child: SizedBox(width: k.maxWidth, child: govde))),
+        ]);
+      }),
     );
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          color: _zemin.withValues(alpha: .62),
-          alignment: Alignment.center,
-          padding: EdgeInsets.all(2 * em),
-          child: SingleChildScrollView(child: kart),
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _pkGiris,
+        builder: (_, c) {
+          final v = Curves.easeOutCubic.transform((_pkGiris.value / .37).clamp(0.0, 1.0));
+          return Opacity(opacity: v, child: Transform.scale(scale: 1.03 - .03 * v, child: c));
+        },
+        child: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: em, color: _ink),
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(color: _zemin),
+            // Sabit yumuşak vurgu lekeleri (web .pk::before/::after; animasyonsuz).
+            Positioned(
+              right: -alan.width * .1,
+              top: -alan.height * .2,
+              width: alan.width * .7,
+              height: alan.height * .9,
+              child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [_marka.withValues(alpha: .16), _marka.withValues(alpha: 0)]))),
+            ),
+            Positioned(
+              left: -alan.width * .15,
+              bottom: -alan.height * .3,
+              width: alan.width * .6,
+              height: alan.height * .8,
+              child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [_vurgu.withValues(alpha: .12), _vurgu.withValues(alpha: 0)]))),
+            ),
+            icerik,
+          ]),
         ),
       ),
     );

@@ -1854,6 +1854,38 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // ÇAPRAZ SATIŞ v2 öneri sahnesi (web 0.38.84): yatay/dikey ekran + teklif.
+  for (final (ad, boyut, teklif) in [
+    ('1920', const Size(1920, 1080), false),
+    ('1366', const Size(1366, 768), false),
+    ('dikey', const Size(1080, 1920), false),
+    ('teklif-1920', const Size(1920, 1080), true),
+    ('teklif-dikey', const Size(1080, 1920), true),
+  ]) {
+    testWidgets('musteri-ekrani-capraz-v2 $ad', (t) async {
+      await _boyut(t, boyut);
+      final veri = {
+        'durum': 'bos', 'kalemler': <Object>[], 'marka': 'Cofil Coffee', 'ayar': {'karsilama': 'Hoş geldiniz'},
+        'oneri_pencere': {
+          'tetik': {'ad': 'Çay', 'fiyat_minor': 7000},
+          'oneriler': [
+            {'urun_id': 1, 'ad': teklif ? 'Sandviç' : 'Sweet cookie', 'fiyat_minor': teklif ? 25000 : 8000, 'secili': true,
+              if (teklif) 'teklif': {'tur': 'indirim', 'metin': 'Çayın yanında 200 ₺', 'eski_fiyat_minor': 25000, 'yeni_fiyat_minor': 20000}},
+            {'urun_id': 2, 'ad': 'Sade Cookie', 'fiyat_minor': 10000, 'secili': false,
+              if (teklif) 'teklif': {'tur': 'ikram', 'metin': 'Bugüne özel ikram!', 'eski_fiyat_minor': 10000, 'yeni_fiyat_minor': 0}},
+            {'urun_id': 3, 'ad': 'Çikolatalı Cookie', 'fiyat_minor': 10000, 'secili': true},
+          ],
+        },
+      };
+      await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
+      await _yaz(t, '16-musteri-ekrani-capraz-v2-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
   // HIZLI SATIŞ (web Panel/HizliSatis birebir): demo bakkal / kuruyemişçi gerçek
   // yanıtlarıyla (test/veri/hs_*), görseller dosyadan (hs_gorsel_yardim.dart).
   for (final (ad, boyut, tur) in [
