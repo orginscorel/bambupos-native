@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GOOGLE PLAY DERLEMESİ (.aab) ek manifesti — YALNIZ `-Pmagaza=play` ile
+     derlenince "release" kaynak kümesine bağlanır (app/build.gradle.kts).
+     Siteden kurulan APK bu dosyayı GÖRMEZ.
+     Play'de güncellemeyi Play yapar: uygulama içi APK indirme/kurma (ota_update)
+     kapalıdır (lib/core/guncelleme.dart, MAGAZA=play), bu yüzden kurulum izni
+     ve ota_update bileşenleri birleşik manifestten çıkarılır. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <!-- ota_update kütüphanesinin kendi manifesti de ister (sistem izni, verilmez). -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:node="remove" />
+    <application>
+        <provider android:name="sk.fourq.otaupdate.OtaUpdateFileProvider" tools:node="remove" />
+        <receiver android:name="sk.fourq.otaupdate.InstallResultReceiver" tools:node="remove" />
+    </application>
+</manifest>

@@ -30,6 +30,13 @@ class GuncellemeBilgi {
 }
 
 class Guncelleme {
+  /// GOOGLE PLAY DERLEMESİ (`--dart-define=MAGAZA=play`, .aab): güncellemeyi Play yapar.
+  /// surum.json'a bakılmaz, kart çıkmaz, APK indirme YOK (Play "Device and Network
+  /// Abuse"); "Uygulama güncellemesi" satırı Play sayfasını açar. Siteden kurulan APK
+  /// bu bayrak olmadan derlenir, davranışı değişmez.
+  static const bool playMagaza = String.fromEnvironment('MAGAZA') == 'play';
+  static const playAdres = 'https://play.google.com/store/apps/details?id=com.bambumpos.patron';
+
   static const _adres = 'https://bambumpos.com/indir/patron/surum.json';
   static final bulunan = ValueNotifier<GuncellemeBilgi?>(null);
   static final ilerleme = ValueNotifier<double?>(null);
@@ -100,6 +107,7 @@ class Guncelleme {
   /// Yeni sürüm varsa true. [zorla] = 5 dk sınırını yok say (Daha fazla'daki düğme).
   static Future<bool> bak({bool zorla = false}) async {
     if (kIsWeb || demoKipi) return false;
+    if (playMagaza) return false;
     if (!zorla && magazaKurulumu && _sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) {
       return bulunan.value != null;
     }
@@ -136,6 +144,7 @@ class Guncelleme {
   }
 
   static Future<void> baslat() async {
+    if (playMagaza) return;
     final b = bulunan.value;
     if (b == null || ilerleme.value != null) return;
     if (magazadan.value) {
@@ -318,6 +327,10 @@ class GuncellemeSatiriDurum extends StatelessWidget {
 }
 
 Future<void> guncellemeDenetle() async {
+  if (Guncelleme.playMagaza) {
+    await launchUrl(Uri.parse(Guncelleme.playAdres), mode: LaunchMode.externalApplication);
+    return;
+  }
   if (Guncelleme.bulunan.value != null) {
     Guncelleme.kartGizli.value = false;
     return Guncelleme.baslat();

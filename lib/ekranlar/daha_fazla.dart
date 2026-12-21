@@ -219,7 +219,7 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
             if (!kIsWeb)
               Satir(
                 baslik: 'Uygulama güncellemesi',
-                alt: Guncelleme.magazaKurulumu ? 'Sürüm $_surum · App Store' : 'Sürüm $_surum',
+                alt: Guncelleme.magazaKurulumu ? 'Sürüm $_surum · App Store' : Guncelleme.playMagaza ? 'Sürüm $_surum · Google Play' : 'Sürüm $_surum',
                 ikon: Icons.system_update_rounded,
                 onTap: guncellemeDenetle,
                 sag: const GuncellemeSatiriDurum(),
