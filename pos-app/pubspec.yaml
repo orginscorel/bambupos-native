@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.175+178
+version: 1.2.176+179
 
 environment:
   sdk: ^3.13.7
@@ -58,6 +58,8 @@ dependencies:
   crypto: ^3.0.6
   video_player: ^2.14.1
   video_player_win: ^3.3.2
+  # Google Play derlemesinde Play uygulama içi güncellemesi (yalnız Android; 5.x builtInKotlin ister).
+  in_app_update: ^4.2.5
 
 dev_dependencies:
   flutter_test:

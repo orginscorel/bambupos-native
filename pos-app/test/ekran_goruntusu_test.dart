@@ -18,6 +18,7 @@ import 'package:bambumpos_pos/ekranlar/adisyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/guncelleme.dart';
 import 'package:bambumpos_pos/ekranlar/giderler_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
@@ -1014,6 +1015,33 @@ void main() {
       await _bekle(t);
       await _yaz(t, '1-aktivasyon-$ad');
       await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+
+    // Yeni sürüm penceresi: PIN ekranı açıldıktan sonra ortada (bir kez).
+    testWidgets('guncelleme-modal $ad', (t) async {
+      await _boyut(t, boyut);
+      GuncellemeSeridi.testSifirla();
+      addTearDown(GuncellemeSeridi.testSifirla);
+      final d = await _durum(ek: {
+        '/indir/pos/surum.json': jsonEncode({
+          'surum': '1.2.176',
+          'notlar': 'Yeni sürüm uyarısı: güncelleme olduğunda açılışta pencere çıkar. Tezgâh ve hızlı satışta akıcılık iyileştirmeleri.',
+          'indir': {'android': 'https://bambumpos.com/indir/pos/BamBumPOS-1.2.176.apk'},
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const PinEkrani()));
+      await _bekle(t);
+      await t.pump(const Duration(seconds: 1));
+      await _bekle(t);
+      expect(find.text('Yeni sürüm hazır'), findsOneWidget);
+      expect(find.text('Şimdi güncelle'), findsOneWidget);
+      await _yaz(t, '2-guncelleme-modal-$ad');
+      await t.tap(find.text('Sonra'));
+      await _bekle(t);
+      expect(find.text('Yeni sürüm hazır'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 21));
     }, skip: _dizin == null);
 
     testWidgets('pin $ad', (t) async {
