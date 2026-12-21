@@ -35,6 +35,7 @@ Future<void> main([List<String> args = const []]) async {
   // MÜŞTERİ EKRANI (Windows): ana uygulama kendini `--musteri-ekrani --port=N` ile
   // ikinci kez açar; çalıştırıcı bu pencereyi ikinci monitöre tam ekran koyar.
   if (args.contains('--musteri-ekrani')) {
+    OrtamDongusu.musteriEkrani = true;
     final port = int.tryParse(args.firstWhere((a) => a.startsWith('--port='), orElse: () => '').replaceFirst('--port=', ''));
     runApp(MusteriEkraniUygulamasi(port: port));
     return;
@@ -134,10 +135,19 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
 
   Widget _kok(Widget? child) => Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => widget.durum.etkinlik(),
-        onPointerMove: (_) => widget.durum.etkinlik(),
+        onPointerDown: (_) {
+          widget.durum.etkinlik();
+          OrtamDongusu.etkilesim();
+        },
+        onPointerMove: (_) {
+          widget.durum.etkinlik();
+          OrtamDongusu.etkilesim();
+        },
         onPointerHover: (_) => widget.durum.etkinlik(),
-        onPointerSignal: (_) => widget.durum.etkinlik(),
+        onPointerSignal: (_) {
+          widget.durum.etkinlik();
+          OrtamDongusu.etkilesim();
+        },
         child: Stack(children: [
           ?child,
           BildirimBaloncuklari(merkez: widget.durum.bildirim),

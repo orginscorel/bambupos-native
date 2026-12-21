@@ -194,6 +194,10 @@ class MusteriEkrani {
   Future<bool> Function()? sahteAc;
   @visibleForTesting
   Future<bool> Function()? sahteAcikMi;
+
+  /// Testler: ekrana giden paketi yakala (Windows soketi / Android kanalı yerine).
+  @visibleForTesting
+  void Function(String paket)? sahteGonder;
   @visibleForTesting
   void testSifirla() {
     izlemeyiBirak();
@@ -203,6 +207,7 @@ class MusteriEkrani {
     _ayar = const {};
     _ayarGeldi = false;
     sahteEkranVar = sahteAc = sahteAcikMi = null;
+    sahteGonder = null;
     sahteDestekli = null;
   }
 
@@ -364,12 +369,16 @@ class MusteriEkrani {
   /// içeriği yok sayar (teşekkür süresi vb. sıfırlanmaz).
   Timer? _nabiz;
 
+  /// Açık ekrana son hali (reklam/görsel ekleriyle) baştan gönderir — operatör değişimi vb.
+  void yenidenGonder() => _gonder(ekli: true);
+
   void _gonder({bool ekli = false}) {
     _nabiz ??= Timer.periodic(const Duration(seconds: 3), (_) {
       if (acik.value) _gonder();
     });
     if (!acik.value) return;
     final p = _paket(ekli: ekli);
+    sahteGonder?.call(p);
     for (final s in _soketler.toList()) {
       try {
         s.add(p);

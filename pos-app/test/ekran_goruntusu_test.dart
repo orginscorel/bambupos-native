@@ -9,6 +9,7 @@ import 'package:bambumpos_pos/ekranlar/ekran_klavyesi.dart' show EkranKlavyesi;
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
+import 'package:bambumpos_pos/core/musteri_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
 import 'package:bambumpos_pos/core/modeller.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_secim.dart';
@@ -28,6 +29,7 @@ import 'package:bambumpos_pos/ekranlar/ortak.dart';
 import 'package:bambumpos_pos/ekranlar/pin_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/muhasebe_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
+import 'package:bambumpos_pos/app/hareket.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -1488,6 +1490,148 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
+  }
+
+  // AKICILIK ÖLÇÜMÜ (2026-12-21): süs döngüsü kare isteği ve tezgâh ürün kartı kurulum sayısı.
+  // OLCUM=1 ile çalışır; sonuçları yazdırır.
+  testWidgets('akicilik-olcum ortam', (t) async {
+    if (Platform.environment['OLCUM'] == null) return;
+    CanliLogoKarti.testteCanli = true;
+    addTearDown(() {
+      CanliLogoKarti.testteCanli = false;
+      OrtamDongusu.testWindows = null;
+    });
+    Future<int> kareSay({required bool windows, bool dokunuyor = false}) async {
+      OrtamDongusu.testWindows = windows;
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: CanliLogoKarti(isim: 'Cofil', kare: 120, logo: const SizedBox())))));
+      await t.pump(const Duration(milliseconds: 100));
+      var n = 0;
+      for (var i = 0; i < 180; i++) { // 3 sn, 60 Hz
+        if (dokunuyor && i % 6 == 0) OrtamDongusu.etkilesim();
+        await t.binding.delayed(const Duration(microseconds: 16667));
+        if (t.binding.hasScheduledFrame) n++;
+        await t.pump();
+      }
+      await t.pumpWidget(const SizedBox());
+      return n ~/ 3;
+    }
+    final once = await kareSay(windows: false);
+    final sonra = await kareSay(windows: true);
+    final dokunurken = await kareSay(windows: true, dokunuyor: true);
+    // ignore: avoid_print
+    print('OLCUM ortam kare/sn: eski(.repeat)=$once yeni(Windows)=$sonra dokunurken=$dokunurken');
+  });
+
+  testWidgets('akicilik-olcum tezgah', (t) async {
+    final dosya = Platform.environment['TEKLIF_KATALOG'];
+    if (Platform.environment['OLCUM'] == null || dosya == null) return;
+    await _boyut(t, const Size(1366, 768));
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+    }, ek: {
+      '/api/v1/orders/catalog': File(dosya).readAsStringSync(),
+      '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+      '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+      '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+      '/api/v1/tezgah/hesapla': jsonEncode({'kalemler': [], 'toplam_minor': 0}),
+      '/api/v1/capraz-satis/olay': jsonEncode({'ok': true}),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    await t.tap(find.text('Sıcak Kahveler').first);
+    await _bekle(t);
+    TezgahEkrani.kartKurulum = 0;
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    final bosta = TezgahEkrani.kartKurulum;
+    TezgahEkrani.kartKurulum = 0;
+    final sw = Stopwatch()..start();
+    if (Platform.environment['OLCUM_IZ'] != null) debugPrintScheduleBuildForStacks = true;
+    await t.tap(find.text('Latte').first);
+    await t.pump();
+
+    final ilkKare = sw.elapsedMilliseconds;
+    await _bekle(t);
+    debugPrintScheduleBuildForStacks = false;
+    final pencere = TezgahEkrani.kartKurulum;
+    TezgahEkrani.kartKurulum = 0;
+    await t.tap(find.text('SÜT').first);
+    await t.pump(const Duration(milliseconds: 50));
+    final secenek = TezgahEkrani.kartKurulum;
+    // ignore: avoid_print
+    print('OLCUM tezgah: 30 sn boşta kart kurulumu=$bosta, pencere açılışı kart kurulumu=$pencere ilk kare=${ilkKare}ms, seçenek dokunuşu kart kurulumu=$secenek');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  // MÜŞTERİ EKRANI UÇTAN UCA (2026-12-21, Cofil): personel (kasiyer yetkili) PIN'iyle girişte
+  // ekran cihaz düzeyinde açılır; Çay / Latte penceresinde öneri sahnesi ikinci ekrana gider.
+  for (final (ad, urun, sekme) in [('cay', 'Çay', 'Sıcak İçecekler'), ('latte', 'Latte', 'Sıcak Kahveler')]) {
+    testWidgets('musteri-ekrani-uctan-uca $ad', (t) async {
+      final dosya = Platform.environment['TEKLIF_KATALOG'];
+      if (dosya == null) return;
+      final me = MusteriEkrani.ornek;
+      me.testSifirla();
+      final paketler = <String>[];
+      me
+        ..sahteDestekli = true
+        ..sahteEkranVar = (() async => true)
+        ..sahteAc = (() async => true)
+        ..sahteAcikMi = (() async => true)
+        ..sahteGonder = paketler.add;
+      addTearDown(me.testSifirla);
+      await _boyut(t, const Size(1366, 768));
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+        // Personel: yalnız kasiyer/barista yetkileri (ayar/cihaz yönetimi yok).
+        'operator': {'id': 275, 'name': 'Test Barista', 'rol': 'Barista'},
+        'yetkiler': ['cash.view', 'catalog.view', 'customers.view', 'kds.deliver', 'kds.view', 'orders.create', 'orders.update', 'orders.view', 'payments.take', 'stock.waste'],
+      }, ek: {
+        '/api/v1/orders/catalog': File(dosya).readAsStringSync(),
+        '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+        '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+        '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+        '/api/v1/capraz-satis/olay': jsonEncode({'ok': true}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(me.acik.value, isTrue, reason: 'oturum gelince (tezgâh açılmadan) cihaz düzeyinde açılmalı');
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      if (find.text(sekme).evaluate().isEmpty) {
+        await t.dragUntilVisible(find.text(sekme), find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal).first, const Offset(-200, 0));
+      }
+      await t.tap(find.text(sekme).first);
+      await _bekle(t);
+      paketler.clear();
+      await t.tap(find.text(urun).first);
+      await _bekle(t);
+      final son = (jsonDecode(paketler.last) as Map).cast<String, dynamic>();
+      final pen = son['oneri_pencere'] as Map?;
+      expect(pen, isNotNull, reason: 'pencere açıkken öneri ikinci ekrana gitmeli');
+      // ignore: avoid_print
+      print('UCTAN-UCA $ad: tetik=${(pen!['tetik'] as Map)['ad']} oneriler=${[for (final o in pen['oneriler'] as List) '${o['ad']}${o['teklif'] != null ? ' (${o['teklif']['rozet']})' : ''}']}');
+      await t.tap(find.text('Vazgeç').evaluate().isNotEmpty ? find.text('Vazgeç').first : find.byIcon(Icons.close_rounded).first);
+      await _bekle(t);
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 30));
+      // İkinci ekran süreci bu paketi alınca sahne çizilir (Windows'ta aynı JSON soketten gelir).
+      await _boyut(t, const Size(1920, 1080));
+      await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: son)));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 1500));
+      expect(find.textContaining('bu da gider', findRichText: true), findsWidgets);
+      if (_dizin != null) await _yaz(t, '16-musteri-ekrani-uctan-uca-$ad');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
   }
 
   // ÇAPRAZ TEKLİF (web 0.38.86): Cofil Latte → Tiramisu ₺230 yerine ₺200. TEKLIF_KATALOG = canlı katalog dökümü.

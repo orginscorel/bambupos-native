@@ -45,6 +45,10 @@ import 'ust_bildirim.dart';
 class TezgahEkrani extends StatefulWidget {
   const TezgahEkrani({super.key});
 
+  /// Ölçüm (akıcılık testi): ürün kartı kaç kez kuruldu.
+  @visibleForTesting
+  static int kartKurulum = 0;
+
   @override
   State<TezgahEkrani> createState() => _TezgahEkraniState();
 }
@@ -2859,6 +2863,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   EkranTuru? get _ekranTuru => _d.oturum?.ekranTuru(MediaQuery.sizeOf(context).width);
 
   Widget _urunKarti(Urun u, bool alcak) {
+    assert(() {
+      TezgahEkrani.kartKurulum++;
+      return true;
+    }());
     final tur = _ekranTuru;
     final boyut = tur?.boyut ?? 'oto';
     final gorselsiz = tur?.gorsel == 'gizle';
