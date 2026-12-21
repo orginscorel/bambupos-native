@@ -658,6 +658,17 @@ void main() {
       bottomNavigationBar: PaAltCubuk(secili: 0, onSec: (_) {}, onQr: () {}),
     );
   };
+  // 2026-12-21: açılışta "Yeni sürüm hazır" penceresi (kabuk + eşleme ekranı üstünde).
+  Widget pencereli(Widget alt, GuncellemeBilgi b, {bool magaza = false}) {
+    Guncelleme.magazadan.value = magaza;
+    Guncelleme.bulunan.value = b;
+    return _PencereGosterici(alt: alt, b: b);
+  }
+  ekranlar['60-guncelleme-modal'] = () => pencereli(menulu(const AnaSayfa(), 0),
+      const GuncellemeBilgi('1.0.23', 'https://x', 'Açılışta yeni sürüm penceresi. Google Play ve App Store güncellemeleri uygulama içinden.'));
+  ekranlar['60-guncelleme-modal-appstore'] = () => pencereli(menulu(const AnaSayfa(), 0), const GuncellemeBilgi('1.0.23', 'https://x', null), magaza: true);
+  ekranlar['60-guncelleme-modal-play'] = () => pencereli(menulu(const AnaSayfa(), 0), const GuncellemeBilgi('', '28', null));
+  ekranlar['60-guncelleme-modal-eslesme'] = () => pencereli(const EslesmeEkrani(), const GuncellemeBilgi('1.0.23', 'https://x', null));
   // KONUM KAPISI: konsolda konum kuralı açık, izin yok → tüm sayfaların üstünde.
   Widget kapili(KonumDurum d) {
     Uyg.hesap.value = {...?Uyg.hesap.value, 'mesai_konum': {'zorunlu': true, 'yaricap_m': 150}};
@@ -714,7 +725,7 @@ void main() {
       testWidgets('${e.key} ${b.key}', (t) async {
         t.view.physicalSize = b.value;
         t.view.devicePixelRatio = 1;
-        if (e.key.startsWith('00-menu')) {
+        if (e.key.startsWith('00-menu') || e.key.startsWith('60-')) {
           t.view.padding = const FakeViewPadding(bottom: 34);
           t.view.viewPadding = const FakeViewPadding(bottom: 34);
         }
@@ -771,6 +782,26 @@ void main() {
       }, skip: _dizin == null);
     }
   }
+}
+
+/// Güncelleme penceresini ekran görüntüsü için açar.
+class _PencereGosterici extends StatefulWidget {
+  const _PencereGosterici({required this.alt, required this.b});
+  final Widget alt;
+  final GuncellemeBilgi b;
+  @override
+  State<_PencereGosterici> createState() => _PencereGostericiState();
+}
+
+class _PencereGostericiState extends State<_PencereGosterici> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => guncellemePenceresi(context, widget.b));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.alt;
 }
 
 enum _PanoTur { konum, uzak, qrKapisi, faturaKaynak }

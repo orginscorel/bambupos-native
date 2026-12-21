@@ -122,6 +122,7 @@ class Uyg {
     }
     await api.cerezleriSil();
     await Onbellek.temizle();
+    await tercih.remove('demo_oturum');
     hesap.value = null;
   }
 }

@@ -141,9 +141,11 @@ class _KabukState extends State<Kabuk> with WidgetsBindingObserver {
     KonumIzleyici.tazele();
     KonumIzleyici.takipBaslat();
     _hesapSaatiKur();
+    // Açılış geçişi bitince yeni sürüme bakılır; varsa ortada "Yeni sürüm hazır"
+    // penceresi (oturumda sürüm başına bir kez) + alt menü üstündeki kart.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(seconds: 3), () {
-        if (mounted) Guncelleme.bak();
+      Future<void>.delayed(const Duration(milliseconds: 700), () {
+        if (mounted) Guncelleme.acilistaDenetle();
       });
     });
   }

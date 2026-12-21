@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/api.dart';
 import '../core/durum.dart';
+import '../core/guncelleme.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
 import 'kabuk.dart';
@@ -40,6 +41,12 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
   @override
   void initState() {
     super.initState();
+    // Eşlenmemiş telefonda da yeni sürüm penceresi (açılış geçişinden sonra).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 700), () {
+        if (mounted) Guncelleme.acilistaDenetle();
+      });
+    });
     final p = Uyg.tercih;
     final k = p.getString('eslesme_kod');
     final g = p.getString('eslesme_gizli');
@@ -414,6 +421,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
         return;
       }
       if (await Uyg.hesapYukle()) {
+        await Uyg.tercih.setBool('demo_oturum', true); // inceleme oturumu: güncelleme penceresi yok
         if (!mounted) return;
         kabugaGec(context);
       } else {
