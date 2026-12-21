@@ -12,6 +12,12 @@ plugins {
 val imzaDosyasi = rootProject.file("key.properties")
 val imza = Properties().apply { if (imzaDosyasi.exists()) load(FileInputStream(imzaDosyasi)) }
 
+// GOOGLE PLAY DERLEMESİ: `flutter build appbundle --dart-define=MAGAZA=play
+// --android-project-arg=magaza=play` → src/play/AndroidManifest.xml "release"
+// kaynak kümesine bağlanır (uygulama içi APK güncellemesi izinleri/bileşenleri
+// çıkar). Siteden kurulan APK bu özellik olmadan derlenir; manifesti değişmez.
+val playMagaza = (findProperty("magaza") as String?) == "play"
+
 android {
     namespace = "com.bambumpos.pos"
     compileSdk = flutter.compileSdkVersion
@@ -48,6 +54,10 @@ android {
                 storeType = imza.getProperty("storeType") ?: "pkcs12"
             }
         }
+    }
+
+    if (playMagaza) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     buildTypes {

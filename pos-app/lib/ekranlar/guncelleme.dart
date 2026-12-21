@@ -31,6 +31,11 @@ import 'ortak.dart';
 /// satıştaysa "App Store'da yeni sürüm var" şeridi çıkar, Güncelle mağaza
 /// sayfasını açar (2026-12-14: kullanıcılar mağaza güncellemesini fark etmiyordu).
 /// TestFlight kurulumunda şerit çıkmaz (TestFlight kendisi bildirir).
+///
+/// GOOGLE PLAY DERLEMESİ (`--dart-define=MAGAZA=play`, .aab): güncellemeyi Play
+/// yapar; surum.json'a bakılmaz, şerit ÇIKMAZ, APK indirme YOK (Play "Device and
+/// Network Abuse": uygulama kendini Play dışında güncelleyemez). Siteden kurulan
+/// APK bu bayrak olmadan derlenir, davranışı değişmez.
 class GuncellemeSeridi extends StatefulWidget {
   const GuncellemeSeridi({super.key});
 
@@ -39,6 +44,9 @@ class GuncellemeSeridi extends StatefulWidget {
 }
 
 class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBindingObserver {
+  /// Google Play derlemesi mi (derleme anı bayrağı)?
+  static const bool playMagaza = String.fromEnvironment('MAGAZA') == 'play';
+
   static ({String surum, String adres, String? notlar})? _bulunan;
   static DateTime? _sonBakis;
   bool _gizli = false;
@@ -50,6 +58,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   @override
   void initState() {
     super.initState();
+    if (playMagaza) return;
     WidgetsBinding.instance.addObserver(this);
     _saat = Timer.periodic(const Duration(minutes: 20), (_) => _bak());
     _bak();
@@ -128,6 +137,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   }
 
   Future<void> _bak() async {
+    if (playMagaza) return;
     if (_sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) return;
     if (magazaKurulumu) {
       _sonBakis = DateTime.now();
@@ -331,7 +341,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     final b = _bulunan;
-    if (b == null || _gizli || (magazaKurulumu && !_magaza)) return const SizedBox.shrink();
+    if (playMagaza || b == null || _gizli || (magazaKurulumu && !_magaza)) return const SizedBox.shrink();
     return Material(
       color: Renk.markaAcik,
       child: Container(

@@ -1,0 +1,19 @@
+# Google Play API erişim testi — elle tetiklenir. Her paket için
+# edits.insert → tracks.list → edits.delete (HİÇBİR ŞEY kaydedilmez).
+# Gizli: PLAY_SERVICE_ACCOUNT_JSON (play-yukleme@bambumpos-play hizmet hesabı).
+name: Play erişim testi
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  erisim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: edits.insert → tracks.list → edits.delete
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m pip install -q google-auth requests
+          python3 pos-app/tool/play-yukle.py test com.bambumpos.pos com.bambumpos.patron com.bambumpos.personel
