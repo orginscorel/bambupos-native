@@ -1425,7 +1425,8 @@ class _SecenekIkon extends StatelessWidget {
     final a = ad.toLowerCase();
     final List<Rect> kupler;
     var cizgi = false;
-    if (a.contains('buzsuz') || a.contains('buz yok')) {
+    // Buz grubunda "Standart" = buzsuz servis (web birebir, 2026-12-21).
+    if (a.contains('buzsuz') || a.contains('buz yok') || (grup.toLowerCase().contains('buz') && a.contains('standart'))) {
       kupler = const [Rect.fromLTWH(6, 6, 12, 12)];
       cizgi = true;
     } else if (a.contains('buz') && (a.contains('ekstra') || a.contains('bol') || a.contains('çok'))) {
