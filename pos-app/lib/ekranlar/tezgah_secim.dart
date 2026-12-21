@@ -752,7 +752,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   }
 
   /// Uzun basınca açıklama (web title).
-  static String _svBaslik(Secenek o) => o.ikon == 'kurye'
+  static String _svBaslik(Secenek o) => o.dusum != null
+      ? (o.dusum!.isEmpty ? '${o.ad}: stoktan ambalaj düşmez, yalnız reçete' : '${o.ad}: ${o.dusum!.join(' + ')} stoktan düşer')
+      : o.ikon == 'kurye'
       ? 'Paket servis: Take Away malzemesi + paket ambalajı düşer'
       : o.ikon == 'paket'
           ? 'Take Away: bardak + kapak stoktan düşer'
