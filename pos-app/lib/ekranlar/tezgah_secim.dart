@@ -340,7 +340,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// Sol sütuna giden kısa gruplar: buz, sıcaklık (2026-12-17, web ile birebir).
   static bool _solGrup(SecenekGrubu g) {
     final a = g.ad.toLowerCase();
-    return a.contains('buz') || a.contains('sıcak') || a.contains('ısı') || a.contains('ılık') || a.contains('derece');
+    // 2026-12-21 (web birebir): seçeneklerinde buz geçen grup (Standart bardak / Buzlu bardak) da solda.
+    return a.contains('buz') || a.contains('sıcak') || a.contains('ısı') || a.contains('ılık') || a.contains('derece') ||
+        g.secenekler.any((s) => s.ad.toLowerCase().contains('buz'));
   }
 
   List<SecenekGrubu> get _solGruplar => [
@@ -1426,7 +1428,7 @@ class _SecenekIkon extends StatelessWidget {
     final List<Rect> kupler;
     var cizgi = false;
     // Buz grubunda "Standart" = buzsuz servis (web birebir, 2026-12-21).
-    if (a.contains('buzsuz') || a.contains('buz yok') || (grup.toLowerCase().contains('buz') && a.contains('standart'))) {
+    if (a.contains('buzsuz') || a.contains('buz yok') || ((grup.toLowerCase().contains('buz') || grup.toLowerCase().contains('bardak')) && a.contains('standart'))) {
       kupler = const [Rect.fromLTWH(6, 6, 12, 12)];
       cizgi = true;
     } else if (a.contains('buz') && (a.contains('ekstra') || a.contains('bol') || a.contains('çok'))) {
