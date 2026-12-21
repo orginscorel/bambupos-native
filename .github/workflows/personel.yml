@@ -47,6 +47,7 @@ jobs:
       # manifesti kurulum iznini çıkarır. Siteden kurulan APK yukarıda bayraksız derlendi.
       # AAB düşerse (ya da denetimden geçmezse) APK yayını yine sürer; denetlenmemiş AAB yüklenmez.
       - name: Google Play paketi (AAB)
+        id: aab
         continue-on-error: true
         run: |
           V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
@@ -54,6 +55,18 @@ jobs:
           mkdir -p play && cp build/app/outputs/bundle/release/app-release.aab "play/BamBumPOS-Personel-$V-Play.aab"
           bash tool/play-denetle.sh "play/BamBumPOS-Personel-$V-Play.aab"
           mv play/*.aab out/
+      # Play iç test kanalına TASLAK sürüm (uygulama henüz yayınlanmadı → yalnız draft).
+      # Production'a ASLA yüklenmez (tool/play-yukle.py kanalı reddeder). Gizli yoksa atlanır;
+      # hata derlemeyi kırmaz, ::warning:: olarak görünür.
+      - name: Google Play iç test (taslak)
+        if: steps.aab.outcome == 'success'
+        continue-on-error: true
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "PLAY_SERVICE_ACCOUNT_JSON yok — atlandı"; exit 0; }
+          python3 -m pip install -q google-auth requests
+          python3 tool/play-yukle.py yukle com.bambumpos.personel out/*-Play.aab internal "Personel ${{ github.run_number }}"
       - name: Anahtarı sil
         if: always()
         run: rm -f android/app/imza.p12 android/key.properties
