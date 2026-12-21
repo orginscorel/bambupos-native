@@ -425,6 +425,8 @@ class Secenek {
   bool get varsayilan => ham['is_default'] == true;
   /// Servis tipi simgesi (2026-12-19, web 0.38.0): 'burada' / 'paket'; eski katalogda yok.
   String? get ikon => _metin(ham['ikon']);
+  /// Bu üründe seçilince stoktan düşen kalemler (2026-12-21, web birebir); eski katalogda null.
+  List<String>? get dusum => ham['dusum'] is List ? [for (final x in ham['dusum'] as List) '$x'] : null;
 }
 
 class SecenekGrubu {
