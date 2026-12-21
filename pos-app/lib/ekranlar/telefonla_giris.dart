@@ -111,7 +111,9 @@ class _TelefonlaGirisState extends State<TelefonlaGiris> {
 
   @override
   Widget build(BuildContext context) {
-    final kod = context.durum.oturum?.isletmeKod ?? '';
+    // PIN ekranında yeni cihaz bağlama kodu gösterilmez (2026-12-21); yerine bu cihazın adı + işletme/şube.
+    final cihaz = context.durum.oturum;
+    final altSatir = [cihaz?.isletme ?? '', cihaz?.sube ?? ''].where((e) => e.trim().isNotEmpty).toSet().join(' · ');
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Container(
@@ -170,19 +172,27 @@ class _TelefonlaGirisState extends State<TelefonlaGiris> {
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 12, color: Renk.ikinci, height: 1.45),
       ),
-      if (kod.isNotEmpty) ...[
+      if (cihaz != null) ...[
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(10)),
           child: Column(children: [
-            Text('YENİ CİHAZ BAĞLAMAK İÇİN',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Renk.soluk, letterSpacing: .8)),
+            Text('BU CİHAZ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Renk.soluk, letterSpacing: .8)),
             const SizedBox(height: 4),
-            Text(kod, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: 4)),
-            const SizedBox(height: 2),
-            Text('${context.api.taban.host}/baglan adresine gidip bu kodu yazın.',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+            Text(cihaz.cihazAd,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            if (altSatir.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(altSatir,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
+            ],
           ]),
         ),
       ],
