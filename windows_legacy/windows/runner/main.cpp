@@ -23,6 +23,27 @@ static BOOL CALLBACK MusteriMonitorBul(HMONITOR monitor, HDC, LPRECT, LPARAM ver
   return TRUE;
 }
 
+// TEK KOPYA (2026-12-21): kasada uygulama iki kez açılınca (çift tık, kurulum sonrası
+// kendiliğinden açılış + kullanıcı) iki POS birden çalışıyor, ikisi de müşteri ekranı
+// açıyor, yazdırma ajanı ve yoklamalar ikiye katlanıyordu (Cofil 2026-12-21 kayıtları).
+// İkinci kopya: eski kopya kapanıyorsa (güncelleme) 6 sn bekler; kapanmazsa açık
+// pencereyi öne getirip çıkar. Müşteri ekranı kopyası (`--musteri-ekrani`) muaf.
+static HANDLE g_tek_kopya = nullptr;
+
+static bool TekKopyaAl() {
+  g_tek_kopya = ::CreateMutexW(nullptr, FALSE, L"Local\\BamBumPOS-POS-TekKopya");
+  if (g_tek_kopya == nullptr) return true;  // mutex kurulamadı: engelleme
+  const DWORD sonuc = ::WaitForSingleObject(g_tek_kopya, 6000);
+  return sonuc == WAIT_OBJECT_0 || sonuc == WAIT_ABANDONED;
+}
+
+static void AcikKopyayiOneGetir() {
+  HWND w = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"BamBumPOS");
+  if (w == nullptr) return;
+  if (::IsIconic(w)) ::ShowWindow(w, SW_RESTORE);
+  ::SetForegroundWindow(w);
+}
+
 static bool MusteriEkraniMi(const std::vector<std::string>& args) {
   for (const auto& a : args) {
     if (a == "--musteri-ekrani") return true;
@@ -69,13 +90,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       GetCommandLineArguments();
 
   const bool musteri_ekrani = MusteriEkraniMi(command_line_arguments);
+  if (!musteri_ekrani && !TekKopyaAl()) {
+    AcikKopyayiOneGetir();
+    return EXIT_SUCCESS;
+  }
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1366, 820);
   BaslangicLog(L"Pencere ve Flutter motoru oluşturuluyor");
-  if (!window.Create(L"BamBumPOS", origin, size)) {
+  // Müşteri ekranı ayrı başlık taşır: tek kopya araması ana pencereyi bulsun.
+  if (!window.Create(musteri_ekrani ? L"BamBumPOS Musteri Ekrani" : L"BamBumPOS", origin, size)) {
     HataKutusu(L"BamBumPOS penceresi / Flutter motoru oluşturulamadı.\n"
                L"Ekran kartı sürücüsü ve Windows 7 Platform Update (KB2670838) "
                L"kurulu olmalı.");
@@ -97,6 +123,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  if (g_tek_kopya != nullptr) {
+    ::ReleaseMutex(g_tek_kopya);
+    ::CloseHandle(g_tek_kopya);
+  }
   BaslangicLog(L"Uygulama kapandı (normal çıkış)");
   return EXIT_SUCCESS;
 }
