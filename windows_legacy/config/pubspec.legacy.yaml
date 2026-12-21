@@ -34,6 +34,9 @@ dependencies:
   qr_flutter: 4.1.0
   ffi: 2.1.3
   crypto: 3.0.3
+  # Google Play uygulama içi güncellemesi: yalnız Android eklentisi, Windows'ta
+  # derlemeye girmez; Dart kodu (guncelleme.dart) çözülsün diye. 4.2.5: sdk >=2.17.
+  in_app_update: 4.2.5
   # Windows 7'de karşılığı olmayan eklentiler: aynı API'li yerel yedekler.
   share_plus:
     path: ../paketler/share_plus
