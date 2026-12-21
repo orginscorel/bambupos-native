@@ -1,0 +1,29 @@
+# Google Play mağaza girişi (metin + görsel + iletişim) — elle tetiklenir.
+# Görsel paketi sunucudan zip olarak indirilir (girdi: zip adresi). Sürüm/kanal değiştirmez.
+name: Play mağaza girişi
+on:
+  workflow_dispatch:
+    inputs:
+      zip:
+        description: Mağaza paketi zip adresi (magaza.json + uygulama klasörleri)
+        required: true
+      paketler:
+        description: Boşsa hepsi (boşlukla ayrılmış paket adları)
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  magaza:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mağaza girişini yükle
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          ZIP: ${{ inputs.zip }}
+          PAKETLER: ${{ inputs.paketler }}
+        run: |
+          python3 -m pip install -q google-auth requests
+          mkdir -p /tmp/magaza && curl -fsSL "$ZIP" -o /tmp/m.zip && unzip -q /tmp/m.zip -d /tmp/magaza
+          python3 pos-app/tool/play-magaza.py /tmp/magaza $PAKETLER
