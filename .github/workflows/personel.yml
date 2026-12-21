@@ -42,14 +42,28 @@ jobs:
         run: |
           V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           mkdir -p out && cp build/app/outputs/flutter-apk/app-release.apk "out/BamBumPOS-Personel-$V-Android.apk"
-          rm -f android/app/imza.p12 android/key.properties
+      # GOOGLE PLAY (.aab): aynı kalıcı anahtar (Play uygulama imzalama anahtarı olur).
+      # MAGAZA=play: uygulama içi APK güncellemesi kapalı; -Pmagaza=play: src/play
+      # manifesti kurulum iznini çıkarır. Siteden kurulan APK yukarıda bayraksız derlendi.
+      # AAB düşerse (ya da denetimden geçmezse) APK yayını yine sürer; denetlenmemiş AAB yüklenmez.
+      - name: Google Play paketi (AAB)
+        continue-on-error: true
+        run: |
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          flutter build appbundle --release --build-number ${{ github.run_number }} --dart-define=MAGAZA=play -Pmagaza=play
+          mkdir -p play && cp build/app/outputs/bundle/release/app-release.aab "play/BamBumPOS-Personel-$V-Play.aab"
+          bash tool/play-denetle.sh "play/BamBumPOS-Personel-$V-Play.aab"
+          mv play/*.aab out/
+      - name: Anahtarı sil
+        if: always()
+        run: rm -f android/app/imza.p12 android/key.properties
       - name: Sürüme yükle (android)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           T="personel-${{ github.run_number }}"; R="${{ github.repository }}"
           gh release view "$T" --repo "$R" >/dev/null 2>&1 || gh release create "$T" --repo "$R" --target "${{ github.sha }}" \
-            --title "Personel ${{ github.run_number }}" --notes "Android (imzalı) + iPhone (imzasız)" --prerelease || sleep 5
+            --title "Personel ${{ github.run_number }}" --notes "Android (imzalı APK + Google Play AAB) + iPhone (imzasız)" --prerelease || sleep 5
           gh release upload "$T" out/* --repo "$R" --clobber
   ios:
     runs-on: macos-15-intel
@@ -81,7 +95,7 @@ jobs:
         run: |
           T="personel-${{ github.run_number }}"; R="${{ github.repository }}"
           gh release view "$T" --repo "$R" >/dev/null 2>&1 || gh release create "$T" --repo "$R" --target "${{ github.sha }}" \
-            --title "Personel ${{ github.run_number }}" --notes "Android (imzalı) + iPhone (imzasız)" --prerelease || sleep 5
+            --title "Personel ${{ github.run_number }}" --notes "Android (imzalı APK + Google Play AAB) + iPhone (imzasız)" --prerelease || sleep 5
           gh release upload "$T" out/* --repo "$R" --clobber
   # Artifact deposu kotası dolunca derleme düşüyordu: dosyalar artık doğrudan sürüme yükleniyor.
   yayinla:

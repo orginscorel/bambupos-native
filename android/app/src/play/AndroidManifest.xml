@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GOOGLE PLAY DERLEMESİ (.aab) ek manifesti — YALNIZ `-Pmagaza=play` ile
+     derlenince "release" kaynak kümesine bağlanır (app/build.gradle.kts).
+     Siteden kurulan APK bu dosyayı GÖRMEZ. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Play'de güncellemeyi Play yapar: uygulama içi APK indirme/kurma (ota_update)
+         kapalı (lib/core/guncelleme.dart, MAGAZA=play) → kurulum izni + ota_update
+         bileşenleri çıkar. INSTALL_PACKAGES ota_update kütüphanesinin kendi manifestinden gelir. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:node="remove" />
+    <!-- Tam zamanlı alarm Play'de istenmez: mesai hatırlatmaları (lib/core/hatirlatma.dart)
+         izin yoksa zaten inexactAllowWhileIdle ile kurulur (birkaç dakika sapabilir).
+         USE_EXACT_ALARM'a uygun değiliz (çalar saat/takvim uygulaması değil). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+    <!-- workmanager eklentisi ön plan hizmeti izinleri ekler; uygulama ön plan işçisi
+         KULLANMAZ (bildirim yoklaması sıradan 15 dk'lık periyodik iş) → Play'deki
+         "ön plan hizmeti" beyanı gerekmesin diye çıkarılır. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove" />
+    <application>
+        <provider android:name="sk.fourq.otaupdate.OtaUpdateFileProvider" tools:node="remove" />
+        <receiver android:name="sk.fourq.otaupdate.InstallResultReceiver" tools:node="remove" />
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:remove="android:foregroundServiceType" />
+    </application>
+</manifest>
