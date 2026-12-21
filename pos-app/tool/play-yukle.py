@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Google Play Developer API — AAB yükleme / erişim testi (CI'da çalışır).
+
+Kimlik: PLAY_SERVICE_ACCOUNT_JSON ortam değişkeni (hizmet hesabı JSON'u). Loglara
+basılmaz. Gerekenler: pip install google-auth requests
+
+  python3 play-yukle.py yukle <paket> <dosya.aab> [kanal=internal] [not]
+      edits.insert → bundles.upload → tracks.update (status=draft) → edits.commit
+      Yalnız iç test / kapalı test kanalları kabul edilir; production ASLA.
+  python3 play-yukle.py test <paket> [<paket> ...]
+      edits.insert → tracks.list → edits.delete (hiçbir şey kaydedilmez).
+
+Çıkış: 0 başarı, 1 hata (CI adımı continue-on-error ile çalışır).
+"""
+import json
+import os
+import sys
+
+import requests
+from google.auth.transport.requests import Request
+from google.oauth2 import service_account
+
+KOK = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications"
+YUKLE = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications"
+IZINLI_KANAL = {"internal", "alpha", "beta"}  # production yok
+
+
+def oturum():
+    ham = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON", "").strip()
+    if not ham:
+        print("::warning::PLAY_SERVICE_ACCOUNT_JSON yok — Play adımı atlandı")
+        sys.exit(0)
+    k = service_account.Credentials.from_service_account_info(
+        json.loads(ham), scopes=["https://www.googleapis.com/auth/androidpublisher"])
+    k.refresh(Request())
+    s = requests.Session()
+    s.headers["Authorization"] = f"Bearer {k.token}"
+    return s
+
+
+def iste(s, yontem, url, **kw):
+    r = s.request(yontem, url, timeout=kw.pop("timeout", 120), **kw)
+    if r.status_code >= 300:
+        try:
+            m = r.json().get("error", {}).get("message", r.text[:400])
+        except ValueError:
+            m = r.text[:400]
+        raise RuntimeError(f"{yontem} {url.split('/applications/')[-1]} → HTTP {r.status_code}: {m}")
+    return r.json() if r.content else {}
+
+
+def test(s, paketler):
+    hata = 0
+    for p in paketler:
+        try:
+            e = iste(s, "POST", f"{KOK}/{p}/edits", json={})["id"]
+            t = iste(s, "GET", f"{KOK}/{p}/edits/{e}/tracks").get("tracks", [])
+            ozet = ", ".join(
+                f"{x['track']}:" + "/".join(
+                    f"{r.get('status')}{r.get('versionCodes', [])}" for r in x.get("releases", [])) for x in t) or "kanal yok"
+            iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+            print(f"TAMAM {p}: erişim var — {ozet}")
+        except Exception as ex:  # noqa: BLE001
+            hata = 1
+            print(f"::warning::{p}: {ex}")
+    return hata
+
+
+def yukle(s, paket, aab, kanal="internal", notu=""):
+    if kanal not in IZINLI_KANAL:
+        raise SystemExit(f"kanal reddedildi: {kanal} (production'a yükleme yapılmaz)")
+    e = iste(s, "POST", f"{KOK}/{paket}/edits", json={})["id"]
+    try:
+        with open(aab, "rb") as f:
+            b = iste(s, "POST", f"{YUKLE}/{paket}/edits/{e}/bundles?uploadType=media",
+                     data=f, headers={"Content-Type": "application/octet-stream"}, timeout=900)
+        vc = int(b["versionCode"])
+        print(f"yüklendi: {paket} versionCode={vc} sha256={b.get('sha256', '')[:16]}…")
+        surum = {"versionCodes": [str(vc)], "status": "draft", "name": os.path.basename(aab)[:50]}
+        if notu:
+            surum["releaseNotes"] = [{"language": "tr-TR", "text": notu[:500]}]
+        iste(s, "PUT", f"{KOK}/{paket}/edits/{e}/tracks/{kanal}", json={"track": kanal, "releases": [surum]})
+        iste(s, "POST", f"{KOK}/{paket}/edits/{e}:commit")
+        print(f"TAMAM {paket}: {kanal} kanalında taslak sürüm (versionCode {vc})")
+    except Exception:
+        try:
+            iste(s, "DELETE", f"{KOK}/{paket}/edits/{e}")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test"):
+        raise SystemExit(__doc__)
+    s = oturum()
+    if sys.argv[1] == "test":
+        return test(s, sys.argv[2:])
+    try:
+        yukle(s, sys.argv[2], sys.argv[3], *(sys.argv[4:6]))
+        return 0
+    except Exception as ex:  # noqa: BLE001
+        print(f"::warning::Play yüklemesi başarısız: {ex}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
