@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
@@ -438,11 +439,41 @@ class _BasilirState extends State<Basilir> {
 /// döngüler aynı hız ve görünümle saniyede [zayifKare] kareyle ilerler (yavaş
 /// hareket olduğundan göze fark etmez); diğer cihazlarda AnimationController
 /// .repeat() ile aynen 60 kare. Animasyon kaldırılmaz.
+///
+/// 2026-12-21 (Cofil: kaydırma/dokunma/pencere açılışında takılma): Windows'ta süs
+/// döngüleri her cihazda sınırlı karede ([windowsKare]; zayıfta [zayifKare]) ilerler ve
+/// kullanıcı dokunur/kaydırırken ([etkilesim]) kısa süre DURAKLAR — kare bütçesi
+/// kaydırmaya ve pencere açılışına kalır, dokunuş bitince kaldığı yerden sürer.
 class OrtamDongusu {
   OrtamDongusu(this.c, {this.gidisDonus = false});
   final AnimationController c;
   final bool gidisDonus;
   static const zayifKare = 20;
+  static const windowsKare = 30;
+
+  /// Müşteri ekranı süreci (ayrı pencere, etkileşimsiz): daha düşük kare.
+  static bool musteriEkrani = false;
+
+  /// Testler: platformu Windows say.
+  @visibleForTesting
+  static bool? testWindows;
+
+  static bool get _windows => testWindows ?? Platform.isWindows;
+
+  /// Kare sınırı: null = sınırsız (.repeat, 60 kare).
+  static int? get kare {
+    if (CizimModu.zayif) return zayifKare;
+    if (_windows) return musteriEkrani ? zayifKare : windowsKare;
+    return null;
+  }
+
+  static DateTime _sonEtkilesim = DateTime.fromMillisecondsSinceEpoch(0);
+  static const etkilesimPayi = Duration(milliseconds: 700);
+
+  /// Kök dinleyici (dokunma/sürükleme/tekerlek) çağırır: süsler kısa süre bekler.
+  static void etkilesim() => _sonEtkilesim = DateTime.now();
+
+  static bool get _mesgul => DateTime.now().difference(_sonEtkilesim) < etkilesimPayi;
 
   Timer? _t;
   final _sure = Stopwatch();
@@ -452,7 +483,8 @@ class OrtamDongusu {
 
   void baslat() {
     if (calisiyor) return;
-    if (!CizimModu.zayif) {
+    final k = kare;
+    if (k == null) {
       c.repeat(reverse: gidisDonus);
       return;
     }
@@ -460,10 +492,11 @@ class OrtamDongusu {
     _sure
       ..reset()
       ..start();
-    _t = Timer.periodic(const Duration(milliseconds: 1000 ~/ zayifKare), (_) => _ilerle());
+    _t = Timer.periodic(Duration(milliseconds: 1000 ~/ k), (_) => _ilerle());
   }
 
   void _ilerle() {
+    if (_mesgul && !musteriEkrani) return; // kullanıcı dokunuyor/kaydırıyor: kare isteme
     final p = c.duration?.inMicroseconds ?? 1;
     final x = _bas + _sure.elapsedMicroseconds / p;
     if (gidisDonus) {

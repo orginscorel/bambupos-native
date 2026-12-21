@@ -179,7 +179,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         });
       }
       _kalemSayisi = yeniSayi;
-      _pkDenetle(m);
+      // Sahne hazırlığı hata verse bile içerik güncellenir (ekran eski halde takılı kalmasın).
+      try {
+        _pkDenetle(m);
+      } catch (e) {
+        debugPrint('müşteri ekranı sahne: $e');
+      }
       setState(() {
         _d = m.cast<String, dynamic>();
         final ek = m['ek'];
@@ -194,7 +199,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         });
       }
       _reklamDenetle();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('müşteri ekranı veri: $e');
+    }
   }
 
   /// Öneri sahnesi: yeni ürün için girişi baştan oynat; kalkınca süs döngüleri durur.
