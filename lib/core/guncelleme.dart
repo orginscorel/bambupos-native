@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
 
 import 'package:flutter/material.dart';
+import 'package:in_app_update/in_app_update.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,11 +24,20 @@ import 'tema.dart';
 ///   • Android: APK uygulama içinde iner, aynı imzayla üstüne kurulur (eşleme korunur).
 ///   • iPhone (siteden kurulum): kurulum doğrudan başlar (itms-services).
 ///   • iPhone (TestFlight): TestFlight açılır.
+///   • App Store (iPhone): Apple'ın kendi sürüm sorgusu (itunes lookup), yedek magaza.json.
+///   • Mac App Store: magaza.json (macos).
+///   • Google Play: Play'in uygulama içi güncelleme API'si (in_app_update).
+/// İLK GİRİŞ PENCERESİ (2026-12-21): açılış bitip ilk gerçek ekran (kabuk ya da
+/// eşleme) gelince bakılır; yeni sürüm varsa ortada "Yeni sürüm hazır" penceresi
+/// çıkar — her oturumda her sürüm için bir kez. Kart da yerinde kalır.
 class GuncellemeBilgi {
   const GuncellemeBilgi(this.surum, this.adres, this.notlar);
   final String surum;
   final String adres;
   final String? notlar;
+
+  /// Sürüm adı biliniyor mu (Play'de ad gelmeyebilir → "Google Play").
+  bool get adli => RegExp(r'^\d').hasMatch(surum);
 }
 
 class Guncelleme {
@@ -36,6 +47,14 @@ class Guncelleme {
   /// bu bayrak olmadan derlenir, davranışı değişmez.
   static const bool playMagaza = String.fromEnvironment('MAGAZA') == 'play';
   static const playAdres = 'https://play.google.com/store/apps/details?id=com.bambumpos.patron';
+  static const _playMarket = 'market://details?id=com.bambumpos.patron';
+  static const _appStoreAdres = 'https://apps.apple.com/tr/app/id6827567967';
+
+  /// Play'in son yanıtı (güncelleme başlatırken hangi akış izinli, ona bakılır).
+  static AppUpdateInfo? _play;
+
+  /// Play sorgusu hata verdi (uygulama Play'den kurulmamış vb.) → satır Play sayfasını açar.
+  static bool _playHata = false;
 
   static const _adres = 'https://bambumpos.com/indir/patron/surum.json';
   static final bulunan = ValueNotifier<GuncellemeBilgi?>(null);
@@ -44,6 +63,33 @@ class Guncelleme {
   static final kartGizli = ValueNotifier<bool>(false);
   static DateTime? _sonBakis;
   static StreamSubscription<OtaEvent>? _ota;
+
+  /// Açılış bitti, ilk gerçek ekran (kabuk / eşleme) çizildi → pencere çıkabilir.
+  static bool _hazir = false;
+
+  /// Bu oturumda pencere gösterilen sürümler (her sürüm için bir kez).
+  static final _gosterilen = <String>{};
+
+  /// İlk gerçek ekran çizilince çağrılır: denetler, yeni sürüm varsa pencere açar.
+  /// Sonraki denetimlerde (uygulamaya dönüş, 20 dk döngü) yeni bir sürüm çıkarsa
+  /// pencere yine o sürüm için bir kez açılır.
+  static void ekranHazir() {
+    if (kIsWeb || demoKipi) return;
+    if (!_hazir) {
+      _hazir = true;
+      bulunan.addListener(_pencereBak);
+    }
+    bak().then((_) => _pencereBak());
+  }
+
+  static void _pencereBak() {
+    final b = bulunan.value;
+    if (!_hazir || b == null || _gosterilen.contains(b.surum)) return;
+    final ctx = Uyg.navigator.currentState?.overlay?.context;
+    if (ctx == null || !ctx.mounted) return;
+    _gosterilen.add(b.surum);
+    pencereAc<void>(context: ctx, builder: (_) => GuncellemePenceresi(b: b));
+  }
 
   static bool dahaYeni(String a, String b) {
     List<int> p(String s) => s.split(RegExp(r'[.+-]')).take(3).map((e) => int.tryParse(e) ?? 0).toList();
@@ -69,7 +115,10 @@ class Guncelleme {
   /// indirme YOK (Apple 2.4.5/2.5.2). Bunun yerine /indir/patron/magaza.json (sunucu, App Store
   /// Connect'te SATIŞTAKİ sürüm) okunur; yüklüden yenisi satıştaysa kart "App Store'da
   /// güncelle" der ve App Store sayfasını açar (2026-12-14). TestFlight'ta kart çıkmaz.
-  static final bool magazaKurulumu = !kIsWeb && Platform.isIOS && !_iosSitedenKurulu;
+  static final bool magazaKurulumu = !kIsWeb && ((Platform.isIOS && !_iosSitedenKurulu) || _macMagaza);
+
+  /// Mac yalnız Mac App Store'dan dağıtılır (sürüm magaza.json › macos).
+  static final bool _macMagaza = !kIsWeb && !kDebugMode && Platform.isMacOS;
 
   /// TestFlight kurulumu: makbuz adı sandboxReceipt.
   static bool get _testFlight {
@@ -83,31 +132,142 @@ class Guncelleme {
   /// Bulunan sürüm App Store'dan mı (kart mağaza sayfasını açar)?
   static final magazadan = ValueNotifier<bool>(false);
 
-  static Future<bool> _magazaBak() async {
-    if (_testFlight) return false;
+  /// Ham JSON (oturum çerezi/başlığı GİTMEZ: Apple'a yalnız adres gider).
+  static Future<dynamic> _jsonAl(String adres) async {
+    final h = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final r = await Uyg.api.get('https://bambumpos.com/indir/patron/magaza.json?t=${DateTime.now().millisecondsSinceEpoch ~/ 60000}');
-      if (r is! Map) return false;
-      final yeni = r['ios']?.toString() ?? '';
-      final adres = r['ios_adres']?.toString() ?? '';
-      final bu = (await PackageInfo.fromPlatform()).version;
-      if (yeni.isEmpty || adres.isEmpty || !dahaYeni(yeni, bu)) {
+      final q = await h.getUrl(Uri.parse(adres)).timeout(const Duration(seconds: 8));
+      final c = await q.close().timeout(const Duration(seconds: 10));
+      if (c.statusCode != 200) return null;
+      return jsonDecode(await c.transform(utf8.decoder).join());
+    } catch (_) {
+      return null;
+    } finally {
+      h.close(force: true);
+    }
+  }
+
+  static void _yaz(String yeni, String adres, String? notlar, {required bool magaza}) {
+    if (bulunan.value?.surum != yeni) kartGizli.value = false;
+    magazadan.value = magaza;
+    bulunan.value = GuncellemeBilgi(yeni, adres, notlar);
+  }
+
+  static Future<bool> _magazaBak() async {
+    if (!_macMagaza && _testFlight) return false;
+    final dk = DateTime.now().millisecondsSinceEpoch ~/ 60000;
+    final bu = (await PackageInfo.fromPlatform()).version;
+    String yeni = '', adres = '';
+    String? notlar;
+    // 1) iPhone: doğrudan Apple (satıştaki sürüm; cron'a bağlı değil).
+    if (!_macMagaza) {
+      final r = await _jsonAl('https://itunes.apple.com/lookup?bundleId=com.bambumpos.patron&country=tr&t=$dk');
+      final l = r is Map ? r['results'] : null;
+      if (l is List && l.isNotEmpty && l.first is Map) {
+        final x = l.first as Map;
+        yeni = x['version']?.toString() ?? '';
+        adres = x['trackViewUrl']?.toString() ?? _appStoreAdres;
+        final n = x['releaseNotes']?.toString().trim();
+        notlar = (n == null || n.isEmpty) ? null : n;
+      }
+    }
+    // 2) Yedek / Mac: sunucudaki magaza.json (App Store Connect'ten cron yazar).
+    if (yeni.isEmpty) {
+      final r = await _jsonAl('https://bambumpos.com/indir/patron/magaza.json?t=$dk');
+      if (r is! Map) return bulunan.value != null;
+      yeni = r[_macMagaza ? 'macos' : 'ios']?.toString() ?? '';
+      adres = r[_macMagaza ? 'macos_adres' : 'ios_adres']?.toString() ?? '';
+    }
+    if (yeni.isEmpty || adres.isEmpty || !dahaYeni(yeni, bu)) {
+      bulunan.value = null;
+      return false;
+    }
+    _yaz(yeni, adres, notlar, magaza: true);
+    return true;
+  }
+
+  /// Google Play: Play'in kendi güncelleme bilgisi. Sürüm adı Play'den gelmez;
+  /// sitedeki surum.json yüklüden yeniyse ad + not ondan alınır.
+  static Future<bool> _playBak() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final i = await InAppUpdate.checkForUpdate();
+      _play = i;
+      _playHata = false;
+      final var_ = i.updateAvailability == UpdateAvailability.updateAvailable ||
+          i.updateAvailability == UpdateAvailability.developerTriggeredUpdateInProgress ||
+          i.installStatus == InstallStatus.downloaded;
+      if (!var_) {
         bulunan.value = null;
         return false;
       }
-      if (bulunan.value?.surum != yeni) kartGizli.value = false;
-      magazadan.value = true;
-      bulunan.value = GuncellemeBilgi(yeni, adres, null);
+      final bu = (await PackageInfo.fromPlatform()).version;
+      var ad = '';
+      String? notlar;
+      final r = await _jsonAl('$_adres?t=${DateTime.now().millisecondsSinceEpoch ~/ 60000}');
+      if (r is Map) {
+        final s = r['surum']?.toString() ?? '';
+        if (s.isNotEmpty && dahaYeni(s, bu)) {
+          ad = s;
+          notlar = r['notlar']?.toString();
+        }
+      }
+      if (ad.isEmpty) ad = 'Google Play'; // sürüm adı bilinmiyor
+      _yaz(ad, playAdres, notlar, magaza: false);
       return true;
-    } on ApiHata {
+    } catch (_) {
+      _playHata = true; // Play'den kurulmamış / Play hizmetleri yok
       return bulunan.value != null;
     }
+  }
+
+  static Future<void> _playBaslat() async {
+    mesaj.value = null;
+    try {
+      final i = _play ?? await InAppUpdate.checkForUpdate();
+      if (i.installStatus == InstallStatus.downloaded) {
+        await InAppUpdate.completeFlexibleUpdate();
+        return;
+      }
+      if (i.immediateUpdateAllowed) {
+        final s = await InAppUpdate.performImmediateUpdate();
+        if (s != AppUpdateResult.inAppUpdateFailed) return;
+      } else if (i.flexibleUpdateAllowed) {
+        ilerleme.value = null;
+        mesaj.value = 'Google Play\'den indiriliyor…';
+        final s = await InAppUpdate.startFlexibleUpdate();
+        if (s == AppUpdateResult.success) {
+          mesaj.value = 'Kuruluyor…';
+          await InAppUpdate.completeFlexibleUpdate();
+          return;
+        }
+        mesaj.value = null;
+        if (s == AppUpdateResult.userDeniedUpdate) return;
+      }
+    } catch (_) {
+      // aşağıda Play sayfası açılır
+    }
+    mesaj.value = null;
+    await _playSayfasi();
+  }
+
+  static Future<void> _playSayfasi() async {
+    try {
+      if (await launchUrl(Uri.parse(_playMarket), mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    await launchUrl(Uri.parse(playAdres), mode: LaunchMode.externalApplication);
   }
 
   /// Yeni sürüm varsa true. [zorla] = 5 dk sınırını yok say (Daha fazla'daki düğme).
   static Future<bool> bak({bool zorla = false}) async {
     if (kIsWeb || demoKipi) return false;
-    if (playMagaza) return false;
+    if (playMagaza) {
+      if (!zorla && _sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) {
+        return bulunan.value != null;
+      }
+      _sonBakis = DateTime.now();
+      return _playBak();
+    }
     if (!zorla && magazaKurulumu && _sonBakis != null && DateTime.now().difference(_sonBakis!) < const Duration(minutes: 15)) {
       return bulunan.value != null;
     }
@@ -144,7 +304,7 @@ class Guncelleme {
   }
 
   static Future<void> baslat() async {
-    if (playMagaza) return;
+    if (playMagaza) return _playBaslat();
     final b = bulunan.value;
     if (b == null || ilerleme.value != null) return;
     if (magazadan.value) {
@@ -254,7 +414,13 @@ class _Kart extends StatelessWidget {
                 const SizedBox(width: 11),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(Guncelleme.magazadan.value ? 'App Store\'da yeni sürüm: ${b.surum}' : 'Yeni sürüm: ${b.surum}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: r.metin)),
+                    Text(
+                        Guncelleme.magazadan.value
+                            ? 'App Store\'da yeni sürüm: ${b.surum}'
+                            : b.adli
+                            ? 'Yeni sürüm: ${b.surum}'
+                            : 'Google Play\'de yeni sürüm',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: r.metin)),
                     const SizedBox(height: 2),
                     Text(
                       mesaj ??
@@ -262,6 +428,8 @@ class _Kart extends StatelessWidget {
                               ? b.notlar!
                               : Guncelleme.magazadan.value
                                   ? 'Güncellemek için App Store\'u açın'
+                                  : Guncelleme.playMagaza
+                                  ? 'Google Play üzerinden güncellenir'
                                   : Platform.isIOS
                                   ? 'App Store / TestFlight üzerinden kurulur'
                                   : 'İyileştirmeler ve düzeltmeler'),
@@ -308,6 +476,109 @@ class _Kart extends StatelessWidget {
   }
 }
 
+/// İLK GİRİŞ PENCERESİ: "Yeni sürüm hazır" — ortada, tema renkleriyle.
+/// "Şimdi güncelle" kanala göre: App Store sayfası / Play uygulama içi
+/// güncelleme / APK indirme (ilerleme alttaki kartta görünür). "Sonra" kapatır.
+class GuncellemePenceresi extends StatelessWidget {
+  const GuncellemePenceresi({super.key, required this.b});
+  final GuncellemeBilgi b;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    final kanal = Guncelleme.magazadan.value
+        ? 'App Store'
+        : Guncelleme.playMagaza
+        ? 'Google Play'
+        : null;
+    final notlar = b.notlar?.trim();
+    return Dialog(
+      backgroundColor: r.kart,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+            decoration: const BoxDecoration(gradient: Marka.grad),
+            child: Column(children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white.withValues(alpha: .28)),
+                ),
+                child: const Icon(Icons.system_update_rounded, color: Colors.white, size: 30),
+              ),
+              const SizedBox(height: 14),
+              const Text('Yeni sürüm hazır', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(20)),
+                child: Text(
+                  [if (b.adli) 'Sürüm ${b.surum}', ?kanal].join(' · '),
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ]),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  'BamBumPOS Patron\'un yeni sürümü yayında. Güncelleyerek yeni özellikleri ve düzeltmeleri hemen kullanabilirsiniz.',
+                  style: TextStyle(fontSize: 14, height: 1.4, color: r.metin),
+                ),
+                if (notlar != null && notlar.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text('Yenilikler', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: r.soluk, letterSpacing: .3)),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: r.ic, borderRadius: Marka.yaricap),
+                    child: Text(notlar, style: TextStyle(fontSize: 13, height: 1.4, color: r.soluk)),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Basilir(
+                onTap: () {
+                  Navigator.of(context).pop();
+                  Guncelleme.baslat();
+                },
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(gradient: Marka.grad, borderRadius: BorderRadius.circular(12)),
+                  child: const Text('Şimdi güncelle', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: TextButton.styleFrom(foregroundColor: r.soluk, minimumSize: const Size.fromHeight(44)),
+                child: const Text('Sonra', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Daha fazla'daki "Uygulama güncellemesi" satırının sağ tarafı + dokununca denetleme.
 class GuncellemeSatiriDurum extends StatelessWidget {
   const GuncellemeSatiriDurum({super.key});
@@ -320,7 +591,7 @@ class GuncellemeSatiriDurum extends StatelessWidget {
           : Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(gradient: Marka.grad, borderRadius: BorderRadius.circular(8)),
-              child: Text('${b.surum} hazır', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+              child: Text(b.adli ? '${b.surum} hazır' : 'Güncelleme hazır', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
     );
   }
@@ -328,7 +599,13 @@ class GuncellemeSatiriDurum extends StatelessWidget {
 
 Future<void> guncellemeDenetle() async {
   if (Guncelleme.playMagaza) {
-    await launchUrl(Uri.parse(Guncelleme.playAdres), mode: LaunchMode.externalApplication);
+    final var_ = Guncelleme.bulunan.value != null || await Guncelleme.bak(zorla: true);
+    if (var_) {
+      Guncelleme.kartGizli.value = false;
+      return Guncelleme.baslat();
+    }
+    if (Guncelleme._playHata) return Guncelleme._playSayfasi();
+    bildir('Uygulama güncel', mesaj: 'En son sürümü kullanıyorsunuz.');
     return;
   }
   if (Guncelleme.bulunan.value != null) {

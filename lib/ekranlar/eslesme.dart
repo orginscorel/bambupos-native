@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app/hareket.dart';
 import '../core/api.dart';
 import '../core/durum.dart';
+import '../core/guncelleme.dart';
 import '../core/hesaplar.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
@@ -49,6 +50,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
   int _kalan = 0;
   Timer? _yokla;
   Timer? _say;
+  Timer? _surum;
   DateTime? _sustur; // 429 sonrası bu ana kadar istek atılmaz
   int _ardisikHata = 0;
 
@@ -56,6 +58,10 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
   void initState() {
     super.initState();
     Uyg.oturumlu = false;
+    // Eşlenmemiş telefon da güncelleme penceresini görsün (açılış bitti, ilk ekran bu).
+    _surum = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) Guncelleme.ekranHazir();
+    });
     final p = Uyg.tercih;
     final k = p.getString('eslesme_kod');
     final g = p.getString('eslesme_gizli');
@@ -74,6 +80,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
   void dispose() {
     _yokla?.cancel();
     _say?.cancel();
+    _surum?.cancel();
     super.dispose();
   }
 

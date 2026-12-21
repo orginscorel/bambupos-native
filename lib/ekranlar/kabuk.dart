@@ -74,8 +74,9 @@ class _KabukState extends State<Kabuk>
     Canli.basla();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(seconds: 3), () {
-        if (mounted) Guncelleme.bak();
+      // Açılıştan sonra ilk ekran oturunca: yeni sürüm varsa pencere (oturumda bir kez).
+      Future<void>.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) Guncelleme.ekranHazir();
       });
     });
     // Uygulama gün boyu açık kalabilir: önde iken 20 dk'da bir sürüm bak.
