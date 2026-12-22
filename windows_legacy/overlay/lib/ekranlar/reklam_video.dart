@@ -9,11 +9,14 @@ import 'package:flutter/material.dart';
 const bool reklamVideoDestekli = false;
 
 class ReklamVideo extends StatefulWidget {
-  const ReklamVideo({super.key, required this.url, this.poster, this.ses = false, required this.bitti, this.yedekSureMs = 15000});
+  const ReklamVideo({super.key, required this.url, this.poster, this.ses = false, required this.bitti, this.yedekSureMs = 15000, this.oynuyor});
   final String url;
   final String? poster;
   final bool ses;
   final VoidCallback bitti;
+
+  /// Video oynamaya başladı (alanı tamamen örtüyor); arkadaki kapak çizilmeyebilir.
+  final VoidCallback? oynuyor;
   final int yedekSureMs;
 
   @override
