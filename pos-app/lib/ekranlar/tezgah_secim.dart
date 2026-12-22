@@ -1702,7 +1702,10 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTi
   final serit = ValueNotifier<double>(0);
   final seritAnahtari = GlobalKey(debugLabel: 'tz-alt');
 
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..addListener(_adim);
+  // Tembel kurulur; dispose'da hiç kurulmadıysa YENİDEN kurulmasın (Flutter 3.19'da
+  // devre dışı ağaçta TickerMode araması assert atar).
+  AnimationController? _ac;
+  AnimationController get _a => _ac ??= AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..addListener(_adim);
   double _t = 0, _tBas = 0, _tHedef = 0, _fBas = 0, _fHedef = 0;
   bool _planli = false;
 
@@ -1720,7 +1723,7 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTi
   void dispose() {
     EkranKlavyesi.yukseklik.removeListener(_planla);
     FocusManager.instance.removeListener(_odak);
-    _a.dispose();
+    _ac?.dispose();
     serit.dispose();
     super.dispose();
   }
