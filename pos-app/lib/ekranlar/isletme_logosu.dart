@@ -13,10 +13,13 @@ import '../core/api.dart';
 /// çıkıyordu. Bayt süreç boyunca bellekte tutulur (her yeniden çizimde inmez).
 /// [api] yoksa (müşteri ekranı ayrı pencere/motor) düz HTTPS ile indirilir.
 class IsletmeLogosu extends StatefulWidget {
-  const IsletmeLogosu({super.key, this.api, required this.yol, required this.yedek});
+  const IsletmeLogosu({super.key, this.api, required this.yol, required this.yedek, this.onbellekGenislik = 256});
   final Api? api;
   final String yol;
   final Widget yedek;
+
+  /// Çözme genişliği (piksel). Müşteri ekranı gerçek boy × DPR verir (4K'da bulanık olmasın).
+  final int onbellekGenislik;
 
   static final Map<String, Uint8List?> _bellek = {};
 
@@ -119,6 +122,6 @@ class _IsletmeLogosuState extends State<IsletmeLogosu> {
   Widget build(BuildContext context) {
     final b = _b;
     if (b == null || _hata) return widget.yedek;
-    return Image.memory(b, fit: BoxFit.cover, cacheWidth: 256, gaplessPlayback: true, errorBuilder: (_, _, _) => widget.yedek);
+    return Image.memory(b, fit: BoxFit.cover, cacheWidth: widget.onbellekGenislik, gaplessPlayback: true, errorBuilder: (_, _, _) => widget.yedek);
   }
 }

@@ -299,6 +299,10 @@ class UygulamaDurumu extends ChangeNotifier {
       final v = await api.get('/api/v1/uygulama/musteri-ekrani');
       return v is Map ? v.cast<String, dynamic>() : null;
     };
+    // Müşteri monitörü (çözünürlük, fiziksel boyut, yerel mod) → konsolda görünür.
+    me.monitorBildir ??= (g) async {
+      await api.post('/api/v1/uygulama/musteri-ekrani/monitor', g);
+    };
     // Kapalıyken de işlenir: ikinci ekran izleyicisi işletmenin "otomatik aç" ayarını buradan öğrenir.
     final logo = o.isletmeLogo;
     me.marka(o.isletme, logo == null ? null : (logo.startsWith('http') ? logo : api.taban.resolve(logo).toString()), o.musteriEkrani);

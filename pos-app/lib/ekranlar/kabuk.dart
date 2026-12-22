@@ -32,6 +32,8 @@ import 'self_ekrani.dart';
 import 'teslimat_ekrani.dart';
 import 'tezgah_ekrani.dart';
 import 'usb_cihazlar.dart';
+import 'musteri_monitor.dart';
+import '../core/musteri_ekrani.dart';
 import 'online_siparis.dart';
 import 'ozel_siparis/os_ekrani.dart';
 import 'muhasebe_ekrani.dart';
@@ -273,6 +275,8 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
     cihazlar: [
       _internetOgesi(),
       if (durum.ajan != null) _ajanOgesi(durum.ajan!),
+      // Müşteri ekranı monitörü (Windows, ekran bir kez açılıp monitör okununca).
+      if (MusteriEkrani.ornek.monitor.value != null) musteriMonitorOgesi(context)!,
       if (durum.ajan?.usbDestekli ?? false) _usbOgesi(durum.ajan!, () => usbCihazlarAc(context, durum.ajan!)),
       if (durum.maliDurum case final md? when md.aktif || (durum.ajan?.mali?.aktif ?? false))
         _maliOgesi(md, durum.ajan?.mali),

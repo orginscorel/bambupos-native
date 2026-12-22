@@ -213,6 +213,20 @@ Win32Window::MessageHandler(HWND hwnd,
 
       return 0;
     }
+    case WM_DISPLAYCHANGE: {
+      // MÜŞTERİ EKRANI (2026-12-22): monitör çözünürlüğü değişince (Yerel çözünürlüğe
+      // ayarla / Windows ayarı) kenarlıksız pencere yeni monitör alanını tam kaplasın.
+      if (monitoru_kapla_) {
+        MONITORINFO bilgi{};
+        bilgi.cbSize = sizeof(bilgi);
+        if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &bilgi)) {
+          const RECT& m = bilgi.rcMonitor;
+          SetWindowPos(hwnd, nullptr, m.left, m.top, m.right - m.left, m.bottom - m.top,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+      }
+      break;
+    }
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {
