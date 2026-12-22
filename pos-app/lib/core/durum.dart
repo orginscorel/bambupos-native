@@ -104,6 +104,11 @@ class UygulamaDurumu extends ChangeNotifier {
   /// Değer: hatırlatmadaki personel adı (null = gizli).
   final kasaHatirlatma = ValueNotifier<String?>(null);
 
+  /// DOĞUM GÜNÜ (1.2.178): PIN girişi yanıtı `dogum_gunu.kutla == true` ise
+  /// kök katman (ekranlar/dogum_gunu.dart) kutlama penceresini gösterir.
+  /// Sunucu 'pos' kanalını kendisi kaydeder (ikinci girişte kutla:false).
+  final dogumGunu = ValueNotifier<DogumGunu?>(null);
+
   bool get _kilitYerineHatirlat {
     final o = oturum;
     // Self kafe: ayrı kasa yok, tezgâh sipariş ekranıdır → boşta PIN'e döner.
@@ -327,13 +332,16 @@ class UygulamaDurumu extends ChangeNotifier {
     // Kilit isteği hâlâ yoldaysa önce o bitsin (yoksa sunucu yeni girişi silebilir).
     await _kilitIstegi;
     final r = await api.post('/terminal/operator/pin', {'pin': pin});
-    // Sunucu yanıtı oturumu da taşıyorsa ikinci gidiş-dönüş yok.
+    // Doğum günü: üst düzeyde (ya da oturum paketinin içinde) `dogum_gunu`.
     final o = r is Map ? r['oturum'] : null;
+    final kutlama = DogumGunu.coz(r is Map ? (r['dogum_gunu'] ?? (o is Map ? o['dogum_gunu'] : null)) : null);
+    // Sunucu yanıtı oturumu da taşıyorsa ikinci gidiş-dönüş yok.
     if (o is Map && o['cihaz'] is Map && o['operator'] is Map) {
       _oturumuAl(o.cast<String, dynamic>());
-      return;
+    } else {
+      await oturumuYenile();
     }
-    await oturumuYenile();
+    if (kutlama != null && asama == Asama.calisma) dogumGunu.value = kutlama;
   }
 
   Future<void>? _kilitIstegi;
@@ -342,6 +350,7 @@ class UygulamaDurumu extends ChangeNotifier {
   /// PIN ekranı HEMEN gelir; sunucuya bildirim arkada gider.
   Future<void> kilitle() {
     kasaHatirlatma.value = null;
+    dogumGunu.value = null;
     final istek = _kilitIstegi = api.post('/terminal/operator/clear').then<void>((_) {}, onError: (_) {
       // Bağlantı yoksa bile ekran kilitlenir; sunucuda operatör boşta kalma süresiyle düşer.
     });

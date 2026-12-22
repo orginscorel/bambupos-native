@@ -19,6 +19,7 @@ import 'core/gezgin_temizleyici.dart';
 import 'ekranlar/acilis.dart';
 import 'ekranlar/aktivasyon_ekrani.dart';
 import 'ekranlar/bildirim_baloncuklari.dart';
+import 'ekranlar/dogum_gunu.dart';
 import 'ekranlar/kabuk.dart';
 import 'ekranlar/kasa_hatirlatma.dart';
 import 'ekranlar/musteri_ekrani_gorunumu.dart';
@@ -153,6 +154,8 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
           BildirimBaloncuklari(merkez: widget.durum.bildirim),
           KasaHatirlatma(durum: widget.durum),
           UstBildirim(durum: widget.durum),
+          // Doğum günü kutlaması: her şeyin üstünde (PIN girişinden hemen sonra).
+          DogumGunuKatmani(durum: widget.durum),
         ]),
       );
 

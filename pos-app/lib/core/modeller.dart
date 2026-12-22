@@ -592,3 +592,40 @@ class Katalog {
 
   List<Urun> kategoriUrunleri(int kategoriId) => _kategoriUrunleri[kategoriId] ?? const [];
 }
+
+/* ───────────── Doğum günü kutlaması ───────────── */
+
+/// DOĞUM GÜNÜ (1.2.178): PIN girişi yanıtındaki `dogum_gunu` nesnesi.
+/// Sunucu 'pos' kanalını kendisi kaydeder; uygulama yalnız gösterir.
+/// Savunmalı okuma: `kutla` tam olarak true değilse ya da başlık
+/// kurulamıyorsa kutlama YOK (null).
+class DogumGunu {
+  const DogumGunu({required this.baslik, this.ad = '', this.yas, this.mesaj = '', this.imza = '', this.ustYazi = 'Doğum günün kutlu olsun'});
+
+  final String ad;
+  final int? yas;
+  final String baslik;
+  final String mesaj;
+  final String imza;
+  final String ustYazi;
+
+  static DogumGunu? coz(Object? ham) {
+    if (ham is! Map || ham['kutla'] != true) return null;
+    String m(Object? v) => v is String ? v.trim() : (v is num ? v.toString() : '');
+    final ad = m(ham['ad']);
+    var baslik = m(ham['baslik']);
+    if (baslik.isEmpty && ad.isNotEmpty) baslik = 'İyi ki doğdun, $ad!';
+    if (baslik.isEmpty) return null;
+    final y = ham['yas'];
+    final yas = y is num ? y.toInt() : int.tryParse(m(y));
+    final ust = m(ham['ust_yazi']);
+    return DogumGunu(
+      ad: ad,
+      yas: yas != null && yas > 0 && yas < 130 ? yas : null,
+      baslik: baslik,
+      mesaj: m(ham['mesaj']),
+      imza: m(ham['imza']),
+      ustYazi: ust.isEmpty ? 'Doğum günün kutlu olsun' : ust,
+    );
+  }
+}
