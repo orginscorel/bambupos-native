@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../ortak/ortak.dart';
 import 'api.dart';
 import 'bicim.dart';
+import 'dogum_gunu.dart';
 import 'durum.dart';
 
 /// BİLDİRİMLER (yalın): uygulama açıkken 60 sn'de bir /api/v1/notifications
@@ -54,6 +55,12 @@ class BildirimMerkezi {
       if (!ilk && sonId > 0) {
         final yeniler = items.where((n) => n.i('id') > sonId && !n.b('read')).take(2);
         for (final n in yeniler) {
+          // Doğum günü bildirimi (12:00): kısa bildirim yerine kutlama penceresi
+          // (bugün zaten gösterildiyse DogumGunu.bak hiçbir şey yapmaz → kısa bildirim).
+          if (DogumGunu.bildirimMi(n) && !DogumGunu.bugunGosterildi) {
+            unawaited(DogumGunu.bak());
+            continue;
+          }
           bildir(n.s('title', 'Bildirim'), mesaj: n.s('body'), tur: BildirimTur.bilgi);
           HapticFeedback.mediumImpact();
         }

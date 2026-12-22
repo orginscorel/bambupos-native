@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../app/hareket.dart';
 import '../core/bildirim.dart';
 import '../core/canli.dart';
+import '../core/dogum_gunu.dart';
 import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/tema.dart';
@@ -76,7 +77,10 @@ class _KabukState extends State<Kabuk>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Açılıştan sonra ilk ekran oturunca: yeni sürüm varsa pencere (oturumda bir kez).
       Future<void>.delayed(const Duration(milliseconds: 1500), () {
-        if (mounted) Guncelleme.ekranHazir();
+        if (!mounted) return;
+        Guncelleme.ekranHazir();
+        // Doğum günü (2026-12-22): bugün bu hesabın kutlaması varsa pencere + konfeti.
+        DogumGunu.bak();
       });
     });
     // Uygulama gün boyu açık kalabilir: önde iken 20 dk'da bir sürüm bak.
@@ -105,6 +109,7 @@ class _KabukState extends State<Kabuk>
     if (s == AppLifecycleState.resumed) {
       Guncelleme.bak();
       BildirimMerkezi.yokla();
+      DogumGunu.bak();
       Canli.basla();
       OzetEkrani.tazele.value++;
     } else if (s == AppLifecycleState.paused) {

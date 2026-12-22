@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../core/bicim.dart';
 import '../core/bildirim.dart';
+import '../core/dogum_gunu.dart';
 import '../core/raporlar.dart';
 import '../core/tema.dart';
 import '../ortak/donem.dart';
@@ -50,9 +51,14 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
     return t == null ? null : RaporEkrani(tanim: t, donem: Donem.hazir(d));
   }
 
-  static bool _acilir(Map<String, dynamic> n) => _baglanti(n) != null || _ekran(n) != null;
+  static bool _acilir(Map<String, dynamic> n) => DogumGunu.bildirimMi(n) || _baglanti(n) != null || _ekran(n) != null;
 
   void _ac(Map<String, dynamic> n) {
+    // Doğum günü (tur=dogum_gunu): kutlama penceresi.
+    if (DogumGunu.bildirimMi(n)) {
+      DogumGunu.bildirimdenAc(n);
+      return;
+    }
     if (tedarikBaglantisiAc(context, _baglanti(n))) return;
     final e = _ekran(n);
     if (e != null) git(context, e);
