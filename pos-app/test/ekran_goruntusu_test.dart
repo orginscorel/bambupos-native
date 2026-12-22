@@ -19,6 +19,7 @@ import 'package:bambumpos_pos/ekranlar/mali_bekleme.dart';
 import 'package:bambumpos_pos/ekranlar/aktivasyon_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/gecmis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/guncelleme.dart';
+import 'package:bambumpos_pos/ekranlar/dogum_gunu.dart';
 import 'package:bambumpos_pos/ekranlar/giderler_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
@@ -1004,6 +1005,32 @@ void main() {
       d.ajan?.dispose();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
+  }
+
+  // DOĞUM GÜNÜ (1.2.178): PIN kabul edilince karartma + kart + konfeti.
+  //   GORUNTU_DIZINI=/home/bambumpos/kgoc/r/dogum-gunu/pos … --plain-name dogum-gunu
+  for (final (ad, boyut, koyu) in [('tablet', tablet, false), ('telefon', telefon, false), ('dikey', dikey, false), ('koyu', tablet, true)]) {
+    testWidgets('dogum-gunu $ad', (t) async {
+      await _boyut(t, boyut);
+      koyuTema.value = koyu;
+      addTearDown(() => koyuTema.value = false);
+      final d = await _durum();
+      await t.runAsync(d.oturumuYenile);
+      final k = DogumGunu.coz({
+        'kutla': true, 'ad': 'Ayşe', 'tam_ad': 'Ayşe Yılmaz', 'yas': 27, 'baslik': 'İyi ki doğdun, Ayşe!',
+        'mesaj': '27 yaşın kutlu olsun. Nice beraber senelerimize.', 'imza': 'Lotus Kafe ailesi', 'ust_yazi': 'Doğum günün kutlu olsun',
+      })!;
+      await t.pumpWidget(_uygulama(d, Stack(children: [
+        Positioned.fill(child: ColoredBox(color: Renk.zemin, child: const PinEkrani())),
+        Positioned.fill(child: DogumGunuKutlamasi(kutlama: k, kapat: () {})),
+      ])));
+      await _bekle(t);
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('Teşekkürler'), findsOneWidget);
+      await _yaz(t, '30-dogum-gunu-$ad');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 13));
     }, skip: _dizin == null);
   }
 
