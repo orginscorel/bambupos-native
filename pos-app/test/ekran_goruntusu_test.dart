@@ -61,6 +61,12 @@ class _SahteSunucu implements HttpClientAdapter {
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? _, Future<void>? _) async {
     final yol = o.uri.path;
+    // Giriş ekranı görüntüleri: örnek işletme logosu (yuvarlak logo).
+    if (yol == '/storage/test/ornek_logo.png') {
+      return ResponseBody.fromBytes(File('test/veri/ornek_logo.png').readAsBytesSync(), 200, headers: {
+        Headers.contentTypeHeader: ['image/png'],
+      });
+    }
     final govde = ek[yol] ?? switch (yol) {
       '/api/v1/uygulama/oturum' => oturum,
       '/api/v1/orders/board' => _veri('pano'),
@@ -264,6 +270,88 @@ Map<String, String> _kasaVerisi({bool posCihazlari = false, bool indirimli = fal
       ],
     }),
   };
+}
+
+/// 1.2.180 giriş ekranı görüntüleri: logo + tanımlı servisler (yazıcı, mutfak,
+/// online 2 bekleyen) + bakım duyurusu; PIN (+kritik) ve tanımlama kodu ekranı.
+void _girisV2(String ad, Size boyut, {bool kritik = false}) {
+    for (final (tur, seviye) in [('duyurulu', 'bakim'), if (kritik) ('kritik', 'kritik')]) {
+      testWidgets('pin $tur $ad', (t) async {
+        await _boyut(t, boyut);
+        final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+        final serit = Map<String, dynamic>.from(ham['serit'] as Map);
+        serit['cihaz'] = [
+          {'ad': 'Yazıcı', 'ikon': 'yazici', 'panelIkon': 'printer', 'iyi': true, 'balon': '2 yazıcı çalışıyor'},
+          ...(serit['cihaz'] as List),
+        ];
+        final d = await _durum(oturumDegis: {
+          'isletme': {...(ham['isletme'] as Map), 'ad': 'Örnek Kafe', 'logo': '/storage/test/ornek_logo.png'},
+          'sube': {'id': 4, 'ad': 'Merkez şube'},
+          'cihaz': {...(ham['cihaz'] as Map), 'ad': 'Kasa 1'},
+          'serit': serit,
+          'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true},
+        }, ek: {
+          '/api/v1/auth/qr-giris': jsonEncode({'adres': 'https://bambumpos.com/g/qr/7f3a9c2e41b8d05e6a1f', 'omur': 120}),
+          '/api/v1/sistem-duyuru': jsonEncode({
+            'sunucu_zamani': DateTime.now().toIso8601String(),
+            'duyurular': [
+              {
+                'id': 7,
+                'seviye': seviye,
+                'baslik': seviye == 'kritik' ? 'Ödeme altyapısında kesinti' : 'Planlı bakım · bu gece 02:00–02:30',
+                'mesaj': seviye == 'kritik'
+                    ? 'Kartlı ödemeler geçici olarak alınamıyor. Nakit ödeme alabilirsiniz; ekibimiz çalışıyor.'
+                    : 'Kısa süreli kesinti olabilir. Satışlarınız cihazda kaydedilir, bağlantı gelince eşitlenir.',
+                'baslangic': seviye == 'kritik' ? null : DateTime.now().add(const Duration(hours: 5, minutes: 10)).toIso8601String(),
+                'bitis': DateTime.now().add(const Duration(hours: 6)).toIso8601String(),
+              },
+            ],
+          }),
+        });
+        await t.runAsync(d.oturumuYenile);
+        d.online.veri = {
+          'ozellik': {'online': true},
+          'siparisler': [
+            {'id': 1, 'durum': 'yeni'},
+            {'id': 2, 'durum': 'yeni'},
+          ],
+        };
+        await t.pumpWidget(_uygulama(d, const PinEkrani()));
+        await _bekle(t);
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await _bekle(t);
+        expect(find.text(seviye == 'kritik' ? 'Şimdi' : '5 saat sonra'), findsOneWidget);
+        for (final h in ['1', '2', '3']) {
+          await t.tap(find.text(h).last);
+        }
+        await _bekle(t);
+        await _yaz(t, '2-pin-$tur-$ad');
+        await t.pumpWidget(const SizedBox());
+      }, skip: _dizin == null);
+    }
+
+    testWidgets('aktivasyon duyurulu $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum(ek: {
+        '/api/v1/sistem-duyuru': jsonEncode({
+          'sunucu_zamani': DateTime.now().toIso8601String(),
+          'duyurular': [
+            {
+              'id': 7,
+              'seviye': 'bakim',
+              'baslik': 'Planlı bakım · bu gece 02:00–02:30',
+              'mesaj': 'Kısa süreli kesinti olabilir. Satışlarınız cihazda kaydedilir, bağlantı gelince eşitlenir.',
+              'baslangic': DateTime.now().add(const Duration(hours: 5, minutes: 10)).toIso8601String(),
+              'bitis': DateTime.now().add(const Duration(hours: 6)).toIso8601String(),
+            },
+          ],
+        }),
+      });
+      await t.pumpWidget(_uygulama(d, const AktivasyonEkrani()));
+      await _bekle(t);
+      await _yaz(t, '1-aktivasyon-duyurulu-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
 }
 
 void main() {
@@ -1034,6 +1122,11 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // Windows küçük / orta ekran (1.2.180 giriş sahnesi orantılı küçülür).
+  for (final (ad, boyut) in [('kucuk', const Size(1024, 600)), ('genis', const Size(1366, 768))]) {
+    _girisV2(ad, boyut);
+  }
+
   for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon), ('dikey', dikey)]) {
     testWidgets('aktivasyon $ad', (t) async {
       await _boyut(t, boyut);
@@ -1080,6 +1173,9 @@ void main() {
       await _yaz(t, '2-pin-$ad');
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
+
+    // 1.2.180 giriş ekranı: logo + tanımlı servisler (yazıcı, mutfak, online 2 bekleyen) + bakım duyurusu.
+    _girisV2(ad, boyut, kritik: ad == 'tablet');
 
     for (final istasyon in ['order_entry', 'kasa']) {
       testWidgets('kabuk $istasyon $ad', (t) async {

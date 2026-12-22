@@ -4362,12 +4362,11 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
             ad: '${x['ad']}',
             alt: '${x['tarih'] ?? ''}',
             on: _temaSecili == x['k'],
-            bas: yetki
-                ? () {
-                    setState(() => _temaSecili = '${x['k']}');
-                    _temaYukle('${x['k']}');
-                  }
-                : null,
+            // Önizleme herkese açık; kaydetmek yetki ister (2026-12-22).
+            bas: () {
+              setState(() => _temaSecili = '${x['k']}');
+              _temaYukle('${x['k']}');
+            },
           ),
       ]),
       const SizedBox(height: 14),
