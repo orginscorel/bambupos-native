@@ -752,13 +752,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final arka = poster ?? (o['tur'] == 'video' ? null : url);
     final icerik = o['tur'] == 'video'
         ? ReklamVideo(key: ValueKey('rv-$_reklamTur'), url: url, poster: poster, ses: _reklam['ses'] == true, bitti: _sonraki)
-        : Image.network(url, key: ValueKey('rg-$_reklamTur'), fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.expand());
+        : Image.network(url, key: ValueKey('rg-$_reklamTur'), fit: BoxFit.cover, width: double.infinity, height: double.infinity, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => const SizedBox.expand());
     final sureMs = _i(o['sure_ms']) <= 0 ? 8000 : _i(o['sure_ms']).clamp(2000, 120000);
     final tam = _reklam['yerlesim'] != 'serit';
     final marka = '${_d['marka'] ?? 'BamBumPOS'}';
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
-      // Bulanık zemin (web .rk-zemin): kapak ekranı doldurur, asıl içerik contain.
+      // Bulanık zemin (web .rk-zemin): yükleme anında görünür; asıl içerik cover (alanı tam doldurur).
       if (arka != null)
         ClipRect(
           child: ColorFiltered(
