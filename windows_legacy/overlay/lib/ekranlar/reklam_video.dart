@@ -38,6 +38,27 @@ class _ReklamVideoState extends State<ReklamVideo> {
   @override
   Widget build(BuildContext context) {
     final p = widget.poster;
-    return p == null || p.isEmpty ? const SizedBox.expand() : Image.network(p, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.expand());
+    return p == null || p.isEmpty ? const SizedBox.expand() : Image.network(p, fit: BoxFit.cover, width: double.infinity, height: double.infinity, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const SizedBox.expand());
+  }
+}
+
+/// Ana derlemeyle aynı imza (test ve ortak kod için): alanı oran korunarak TAM doldurur.
+class ReklamVideoKaplama extends StatelessWidget {
+  const ReklamVideoKaplama({super.key, required this.boyut, required this.child});
+  final Size boyut;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = boyut.width > 0 && boyut.height > 0 ? boyut : const Size(1920, 1080);
+    return SizedBox.expand(
+      child: ClipRect(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(width: b.width, height: b.height, child: child),
+        ),
+      ),
+    );
   }
 }
