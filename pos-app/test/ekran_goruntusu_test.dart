@@ -354,6 +354,74 @@ void _girisV2(String ad, Size boyut, {bool kritik = false}) {
     }, skip: _dizin == null);
 }
 
+/// 1.2.181: giriş ekranında gerçek bildirimler (GET /api/v1/pos/giris-bildirimleri) +
+/// sunucunun giriş servis listesi (girisServis: fiş, ETİKET, mutfak). [bildirimli] false → boş liste.
+void _giris181(String ad, Size boyut, {required bool bildirimli, bool tumu = false}) {
+  testWidgets('giris181 ${bildirimli ? 'bildirimli' : 'bos'} $ad', (t) async {
+    await _boyut(t, boyut);
+    final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+    final serit = Map<String, dynamic>.from(ham['serit'] as Map);
+    serit['girisServis'] = [
+      {'k': 'internet', 'ad': 'İnternet', 'ikon': 'wifi', 'durum': 'iyi'},
+      {'k': 'sunucu', 'ad': 'Sunucu', 'ikon': 'cloud', 'durum': 'iyi'},
+      {'k': 'yazici', 'ad': 'Fiş', 'ikon': 'printer', 'durum': 'iyi', 'balon': '2 yazıcı çalışıyor'},
+      {'k': 'etiket', 'ad': 'Etiket', 'ikon': 'label', 'durum': 'uyari', 'balon': '1 / 1 etiket yazıcısı yanıt vermiyor'},
+      {'k': 'mutfak', 'ad': 'Mutfak', 'ikon': 'chef', 'durum': 'iyi', 'balon': '2 mutfak / hazırlık istasyonu tanımlı'},
+    ];
+    final simdi = DateTime.now();
+    String hm(Duration f) {
+      final z = simdi.subtract(f);
+      return '${z.hour.toString().padLeft(2, '0')}:${z.minute.toString().padLeft(2, '0')}';
+    }
+
+    final d = await _durum(oturumDegis: {
+      'isletme': {...(ham['isletme'] as Map), 'ad': 'Örnek Kafe', 'logo': '/storage/test/ornek_logo.png'},
+      'sube': {'id': 4, 'ad': 'Merkez şube'},
+      'cihaz': {...(ham['cihaz'] as Map), 'ad': 'Kasa 1'},
+      'serit': serit,
+      'eklentiler': {...(ham['eklentiler'] as Map), 'online_siparis': true},
+    }, ek: {
+      '/api/v1/auth/qr-giris': jsonEncode({'adres': 'https://bambumpos.com/g/qr/7f3a9c2e41b8d05e6a1f', 'omur': 120}),
+      '/api/v1/pos/giris-bildirimleri': jsonEncode({
+        'toplam': bildirimli ? 5 : 0,
+        'bildirimler': bildirimli
+            ? [
+                {'tur': 'bilgi', 'ikon': 'bike', 'baslik': 'Getir siparişi', 'alt': '#A12 · Paket · kapıda kart', 'saat': hm(const Duration(minutes: 1))},
+                {'tur': 'uyari', 'ikon': 'bell', 'baslik': 'Garson çağrısı', 'alt': 'Bahçe 2', 'saat': hm(const Duration(minutes: 3))},
+                {'tur': 'bilgi', 'ikon': 'qr', 'baslik': 'QR menüden sipariş', 'alt': 'Masa 7 · 3 ürün · onay bekliyor', 'saat': hm(const Duration(minutes: 6))},
+                {'tur': 'uyari', 'ikon': 'bell', 'baslik': 'Hesap istendi', 'alt': 'Salon 4', 'saat': hm(const Duration(minutes: 9))},
+                {'tur': 'uyari', 'ikon': 'box', 'baslik': 'Stok azaldı', 'alt': '4 stok kartı kritik seviyede', 'saat': ''},
+              ]
+            : [],
+        'sunucu_zamani': simdi.toIso8601String(),
+        'yoklama_sn': 45,
+      }),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const PinEkrani()));
+    await _bekle(t);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await _bekle(t);
+    expect(find.text('Etiket'), findsOneWidget);
+    expect(find.text('BİLDİRİMLER'), bildirimli ? findsOneWidget : findsNothing);
+    if (bildirimli) {
+      expect(find.text('Getir siparişi'), findsOneWidget);
+      expect(find.text('Hesap istendi'), findsNothing); // ilk 3 satır
+      expect(find.text('Tüm bildirimleri göster'), findsOneWidget);
+    }
+    await _yaz(t, '2-pin-${bildirimli ? 'bildirimli' : 'bos'}-$ad');
+    if (tumu) {
+      await t.tap(find.text('Tüm bildirimleri göster'));
+      await _bekle(t);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('Hesap istendi'), findsOneWidget);
+      expect(find.text('Stok azaldı'), findsOneWidget);
+      await _yaz(t, '2-pin-bildirimli-tumu-$ad');
+    }
+    await t.pumpWidget(const SizedBox());
+  }, skip: _dizin == null);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // KOYU=1 → koyu tema görüntüleri.
@@ -1120,6 +1188,12 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 13));
     }, skip: _dizin == null);
+  }
+
+  // 1.2.181 gerçek bildirimler + etiket servisi.
+  for (final (ad, boyut) in [('tablet', tablet), ('telefon', telefon), ('dikey', dikey), ('kucuk', const Size(1024, 600))]) {
+    _giris181(ad, boyut, bildirimli: true, tumu: ad == 'tablet' || ad == 'telefon');
+    _giris181(ad, boyut, bildirimli: false);
   }
 
   // Windows küçük / orta ekran (1.2.180 giriş sahnesi orantılı küçülür).

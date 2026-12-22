@@ -20,6 +20,7 @@ import 'musteri_ekrani.dart';
 import 'uygulama_simgesi.dart';
 import 'senkron_merkezi.dart';
 import 'sistem_duyuru.dart';
+import 'giris_bildirim.dart';
 
 enum Asama { acilis, baglantiYok, aktivasyon, pin, calisma }
 
@@ -64,6 +65,9 @@ class UygulamaDurumu extends ChangeNotifier {
 
   /// Bakım duyurusu (1.2.180): PIN / tanımlama ekranı açıkken 60 sn'de bir yoklar.
   late final SistemDuyuruMerkezi sistemDuyuru = SistemDuyuruMerkezi(api);
+
+  /// Giriş ekranı bildirimleri (1.2.181): yalnız PIN ekranı açıkken yoklar.
+  late final GirisBildirimMerkezi girisBildirim = GirisBildirimMerkezi(api);
 
   /// Adisyon değişim akışı (uzun yoklama + bu cihazın yazmaları). Kabuk
   /// açıkken çalışır; pano/adisyon/kasa ekranları abone olur.

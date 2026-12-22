@@ -61,6 +61,11 @@ class Oturum {
   Json get seritKimlik => _json(serit['kimlik']);
   List<Json> get seritKisayol => _liste(serit['kisayol']);
   List<Json> get seritCihaz => _liste(serit['cihaz']);
+
+  /// Giriş ekranı servis şeridi (sunucu GirisEkrani::servisler, 2026-12-22): yalnız
+  /// işletmede tanımlı servisler — {k: yazici|etiket|mutfak|okc|musteri|online…, durum, balon}.
+  /// Eski sunucuda yok (boş liste).
+  List<Json> get girisServis => _liste(serit['girisServis']);
   String get panelSurum => _metin(serit['surum']) ?? '';
 
   /// Kişinin KDS istasyon aileleri (web auth.stations); boş = kısıt yok.

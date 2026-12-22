@@ -132,11 +132,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
         ),
         sol: (kompakt) => _kimlik(kompakt, isletme, sube, o?.isletmeLogo),
         panel: (dar) => GirisPaneli(dar: dar, sol: _kart(), sag: const TelefonlaGiris()),
-        alt: GirisAltCubuk(
-          sol: (o?.isletmeKod ?? '').isEmpty ? null : 'İşletme kodu · ${o!.isletmeKod}',
-          solIkon: Icons.storefront_rounded,
-          sag: 'BamBumPOS ${d.surum} · Cihaz bu işletmeye tanımlı',
-        ),
+        alt: GirisAltCubuk(sol: (o?.isletmeKod ?? '').isEmpty ? null : 'İşletme kodu · ${o!.isletmeKod}', solIkon: Icons.storefront_rounded, sag: 'BamBumPOS ${d.surum} · Cihaz bu işletmeye tanımlı'),
       ),
     );
   }
@@ -145,46 +141,74 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
   Widget _kimlik(bool kompakt, String isletme, String sube, String? logo) {
     final api = context.api;
     if (kompakt) {
-      return Row(children: [
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [_kompaktKimlik(isletme, sube, logo, api), const GirisBildirimleri(kompakt: true)]);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        YuvarlakIsletmeLogosu(isim: isletme, yol: logo, api: api, boyut: 92),
+        const SizedBox(height: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            isletme,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.5,
+              height: 1.1,
+              shadows: [Shadow(color: Color(0x400F0A3C), blurRadius: 14, offset: Offset(0, 4))],
+            ),
+          ),
+        ),
+        if (sube.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            sube,
+            style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14, fontWeight: FontWeight.w500),
+          ),
+        ],
+        const SizedBox(height: 26),
+        const GirisSaati(),
+        const GirisBildirimleri(),
+      ],
+    );
+  }
+
+  Widget _kompaktKimlik(String isletme, String sube, String? logo, Api api) {
+    return Row(
+      children: [
         YuvarlakIsletmeLogosu(isim: isletme, yol: logo, api: api, boyut: 50),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(isletme, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, height: 1.15)),
-            if (sube.isNotEmpty) Text(sube, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12.5, fontWeight: FontWeight.w500)),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isletme,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, height: 1.15),
+              ),
+              if (sube.isNotEmpty)
+                Text(
+                  sube,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12.5, fontWeight: FontWeight.w500),
+                ),
+            ],
+          ),
         ),
         const SizedBox(width: 8),
         const GirisSaati(boyut: 40),
-      ]);
-    }
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      YuvarlakIsletmeLogosu(isim: isletme, yol: logo, api: api, boyut: 92),
-      const SizedBox(height: 12),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Text(
-          isletme,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 27,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -.5,
-            height: 1.1,
-            shadows: [Shadow(color: Color(0x400F0A3C), blurRadius: 14, offset: Offset(0, 4))],
-          ),
-        ),
-      ),
-      if (sube.isNotEmpty) ...[
-        const SizedBox(height: 3),
-        Text(sube, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14, fontWeight: FontWeight.w500)),
       ],
-      const SizedBox(height: 26),
-      const GirisSaati(),
-    ]);
+    );
   }
 
   Widget _kart() {
@@ -193,12 +217,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        PanelBasligi(
-          ikon: Icons.shield_outlined,
-          baslik: 'Oturum aç',
-          not: baska ? 'Başka cihazda giriş yapıldı' : 'PIN ile',
-          notRenk: baska ? const Color(0xFFB45309) : null,
-        ),
+        PanelBasligi(ikon: Icons.shield_outlined, baslik: 'Oturum aç', not: baska ? 'Başka cihazda giriş yapıldı' : 'PIN ile', notRenk: baska ? const Color(0xFFB45309) : null),
         const SizedBox(height: 14),
         AnimatedBuilder(
           animation: _salla,
@@ -224,8 +243,8 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                     boxShadow: hata
                         ? const [BoxShadow(color: Color(0x1ADC2626), spreadRadius: 3)]
                         : dolu
-                            ? const [BoxShadow(color: Color(0x1F4F46E5), spreadRadius: 3)]
-                            : null,
+                        ? const [BoxShadow(color: Color(0x1F4F46E5), spreadRadius: 3)]
+                        : null,
                   ),
                   child: Row(
                     children: [
@@ -235,10 +254,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                           width: 16,
                           height: 12,
                           margin: const EdgeInsets.only(right: 8),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(99),
-                            color: i < _pin.length ? GirisRenk.marka : GirisRenk.ovalBos,
-                          ),
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(99), color: i < _pin.length ? GirisRenk.marka : GirisRenk.ovalBos),
                         ),
                       const Spacer(),
                       Text(_pin.isEmpty ? "PIN'inizi girin" : '${_pin.length} hane', style: const TextStyle(fontSize: 12.5, color: GirisRenk.yazi3)),
@@ -280,12 +296,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
               return DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: etkin
-                      ? const [
-                          BoxShadow(color: GirisRenk.markaKoyu, offset: Offset(0, 2)),
-                          BoxShadow(color: Color(0x384F46E5), blurRadius: 18, offset: Offset(0, 8)),
-                        ]
-                      : null,
+                  boxShadow: etkin ? const [BoxShadow(color: GirisRenk.markaKoyu, offset: Offset(0, 2)), BoxShadow(color: Color(0x384F46E5), blurRadius: 18, offset: Offset(0, 8))] : null,
                 ),
                 child: FilledButton(
                   onPressed: etkin ? _gir : null,
@@ -297,9 +308,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     textStyle: const TextStyle(fontFamily: yaziTipi, fontSize: 16, fontWeight: FontWeight.w700),
                   ),
-                  child: _bekliyor
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.white))
-                      : const Text('Oturum aç'),
+                  child: _bekliyor ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.white)) : const Text('Oturum aç'),
                 ),
               );
             },
@@ -319,7 +328,10 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
         ),
         child: Material(
           color: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11), side: const BorderSide(color: GirisRenk.tusKenar)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: const BorderSide(color: GirisRenk.tusKenar),
+          ),
           child: InkWell(
             borderRadius: BorderRadius.circular(11),
             highlightColor: GirisRenk.markaAcik,
@@ -332,11 +344,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
               child: Center(
                 child: Text(
                   etiket,
-                  style: TextStyle(
-                    fontSize: kirmizi ? 13.5 : 21,
-                    fontWeight: kirmizi ? FontWeight.w600 : FontWeight.w500,
-                    color: kirmizi ? GirisRenk.kirmizi : GirisRenk.yazi,
-                  ),
+                  style: TextStyle(fontSize: kirmizi ? 13.5 : 21, fontWeight: kirmizi ? FontWeight.w600 : FontWeight.w500, color: kirmizi ? GirisRenk.kirmizi : GirisRenk.yazi),
                 ),
               ),
             ),
