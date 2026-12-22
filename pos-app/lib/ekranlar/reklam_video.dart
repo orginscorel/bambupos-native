@@ -90,8 +90,34 @@ class _ReklamVideoState extends State<ReklamVideo> {
     final v = _v;
     if (_hata || v == null || !v.value.isInitialized) {
       final p = widget.poster;
-      return p == null || p.isEmpty ? const SizedBox.expand() : Image.network(p, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.expand());
+      return p == null || p.isEmpty
+          ? const SizedBox.expand()
+          : Image.network(p, fit: BoxFit.cover, width: double.infinity, height: double.infinity, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => const SizedBox.expand());
     }
-    return Center(child: AspectRatio(aspectRatio: v.value.aspectRatio == 0 ? 16 / 9 : v.value.aspectRatio, child: VideoPlayer(v)));
+    return ReklamVideoKaplama(boyut: v.value.size, child: VideoPlayer(v));
+  }
+}
+
+/// Videoyu doğal boyutunda çizip alanı oran korunarak TAM doldurur (CSS object-fit: cover).
+/// Önceki `Center(AspectRatio(...))` bazı Windows/Android sürücülerinde `size` geç/0
+/// geldiğinde 16:9 varsayımıyla basık görünüyor, farklı oranlı ekranda siyah şerit bırakıyordu.
+/// Doku fiziksel piksellerde örneklendiği için devicePixelRatio ayrıca ölçeklenmez.
+class ReklamVideoKaplama extends StatelessWidget {
+  const ReklamVideoKaplama({super.key, required this.boyut, required this.child});
+  final Size boyut;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = boyut.width > 0 && boyut.height > 0 ? boyut : const Size(1920, 1080);
+    return SizedBox.expand(
+      child: ClipRect(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(width: b.width, height: b.height, child: child),
+        ),
+      ),
+    );
   }
 }
