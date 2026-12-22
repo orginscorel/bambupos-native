@@ -141,14 +141,23 @@ class _KdsEkraniState extends State<KdsEkrani> {
 
   Future<void> _dongu(int akis) async {
     var bekleme = 1;
+    var bos = 0;
     while (_calisiyor && mounted && akis == _akis) {
       try {
         if (_veri == null) {
           await _tam();
         } else {
           final r = await _api.get('/api/v1/kds/updates', sorgu: {..._sorgu, 'cursor': _imlec}, zamanAsimi: const Duration(seconds: 40));
-          if (r is Map) _isle(r);
-          await Future<void>.delayed(const Duration(milliseconds: 250));
+          // 1.2.185: sunucu değişiklik yoksa hemen 204 döner (uzun yoklama değil). Değişiklikten
+          // sonra 250 ms'de bir sorulur; art arda boş yanıtta aralık 1 sn'ye kadar açılır
+          // (saniyede 4 istek → 1; yeni sipariş en geç ~1 sn'de görünür).
+          if (r is Map) {
+            _isle(r);
+            bos = 0;
+          } else if (bos < 3) {
+            bos++;
+          }
+          await Future<void>.delayed(Duration(milliseconds: 250 * (bos + 1)));
         }
         bekleme = 1;
       } on ApiHata catch (e) {
@@ -1581,6 +1590,12 @@ class _NabizNoktasiState extends State<_NabizNoktasi> with SingleTickerProviderS
   void initState() {
     super.initState();
     _o.baslat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _o.baglan(context); // üstte tam sayfa ekran açıkken nabız kare istemez
   }
 
   @override

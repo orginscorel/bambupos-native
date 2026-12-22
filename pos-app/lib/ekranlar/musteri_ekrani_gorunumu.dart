@@ -14,6 +14,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app/hareket.dart';
 import '../core/bicim.dart';
 import '../core/ekran_bilgisi.dart';
+import '../core/kalici_dosya.dart';
 import '../core/sadakat_qr.dart' show sadakatMaske;
 import 'isletme_logosu.dart';
 import 'reklam_video.dart';
@@ -44,14 +45,31 @@ class EnBoyTelafisi extends StatelessWidget {
       });
 }
 
+/// Ana sürecin yazdığı açılış önbelleğini okur (Windows ikinci süreç, runApp'ten önce):
+/// {durum: bos, marka, logo, ayar, kunye, ekran, ek}. Logo disk önbelleğinden belleğe alınır.
+/// Dosya yok / bozuksa null (perde → ilk paket).
+Future<Map<String, dynamic>?> musteriEkraniOnbellegi(String yol) async {
+  if (yol.isEmpty) return null;
+  try {
+    final ham = await AtomikDosya.oku(yol, gecerli: AtomikDosya.jsonMu);
+    if (ham == null) return null;
+    final v = (jsonDecode(ham) as Map).cast<String, dynamic>();
+    final logo = v['logo'];
+    if (logo is String && logo.isNotEmpty) await IsletmeLogosu.onIsit(logo).timeout(const Duration(seconds: 1), onTimeout: () {});
+    return {...v, 'durum': 'bos', 'kalemler': const <Object>[]};
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Windows: `--port=N` ile ana sürecin yerel WebSocket'ine bağlanır.
 /// Android: presentation_displays motor kanalından ("DataTransfer") dinler.
 class MusteriEkraniUygulamasi extends StatelessWidget {
   const MusteriEkraniUygulamasi({super.key, this.port, this.ilkVeri});
   final int? port;
 
-  /// Ekran görüntüsü testi için başlangıç verisi.
-  @visibleForTesting
+  /// Başlangıç verisi: Windows ikinci süreçte cihaz önbelleğindeki son hal (şablon, marka,
+  /// logo, künye; `--onbellek=`), testlerde ekran verisi.
   final Map<String, dynamic>? ilkVeri;
 
   @override
@@ -94,7 +112,16 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   final ScrollController _liste = ScrollController();
   int _kalemSayisi = 0;
   Timer? _saat;
+  int _sonDakika = DateTime.now().minute;
+  // Reklam tam ekranı örterken arkadaki sahne çizilmez (1.2.185).
+  bool _sahneBekliyor = false;
+  // Video oynayıp alanı tamamen örttüğünde arkasındaki bulanık kapak çizilmez.
+  bool _videoOrttu = false;
   late Map<String, dynamic> _d = widget.ilkVeri ?? const {'durum': 'bos'};
+  // İLK KARE PERDESİ (1.2.185): hiç veri (önbellek / ana ekran paketi) yokken şablonsuz
+  // varsayılan düzen çizilmez — kavis zemin rengi görünür, ilk paket gelince içerik belirir.
+  late bool _veriGeldi = widget.ilkVeri != null;
+  Timer? _perdeSure;
   WebSocket? _soket;
   Timer? _yeniden;
   Timer? _tesekkur;
@@ -117,8 +144,18 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       o.baslat();
     }
     _pkDenetle(_d);
+    // Ana ekran hiç yanıt vermezse (eski sürüm vb.) perde en çok 3 sn kalır.
+    if (!_veriGeldi) {
+      _perdeSure = Timer(const Duration(seconds: 3), () {
+        if (mounted && !_veriGeldi) setState(() => _veriGeldi = true);
+      });
+    }
+    // Üst saat dakika gösterir: 15 sn'de bir bakılır, yalnız dakika değişince çizilir (1.2.185).
     _saat = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) setState(() {});
+      final dk = DateTime.now().minute;
+      if (!mounted || dk == _sonDakika) return;
+      _sonDakika = dk;
+      setState(() {});
     });
     _karsilamaZaman = Timer.periodic(const Duration(milliseconds: 4500), (_) {
       if (!mounted || _d['durum'] == 'odendi' || (_d['kalemler'] as List? ?? const []).isNotEmpty) return;
@@ -148,6 +185,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   @override
   void dispose() {
     _yeniden?.cancel();
+    _perdeSure?.cancel();
     _tesekkur?.cancel();
     _reklamBekle?.cancel();
     _gorselSure?.cancel();
@@ -175,6 +213,10 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   Future<void> _baglan() async {
     try {
       final s = await WebSocket.connect('ws://127.0.0.1:${widget.port}');
+      if (!mounted) {
+        s.close().ignore();
+        return;
+      }
       _soket = s;
       _sonBag = DateTime.now();
       s.listen(_al, onDone: _koptu, onError: (_) => _koptu());
@@ -186,6 +228,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   /// Ana uygulama kapandıysa (bağlantı 8 sn dönmüyorsa) müşteri ekranı da kapanır.
   void _koptu() {
     _soket = null;
+    if (!mounted) return; // dispose sonrası kapanan soket yeniden bağlanma kurmasın
     if (DateTime.now().difference(_sonBag) > const Duration(seconds: 8)) exit(0);
     _yeniden = Timer(const Duration(seconds: 1), _baglan);
   }
@@ -198,7 +241,14 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       if (!mounted) return;
       // Yeniden yayın (3 sn) aynı içerikse dokunma (teşekkür süresi sıfırlanmasın).
       final ozet = jsonEncode({for (final e in m.entries) if (e.key != 'ts' && e.key != 'ek') '${e.key}': e.value});
+      // Ana süreç henüz ek (şablon/reklam) almadıysa boş ek, önbellekten gelen şablonu silmesin.
+      if (m['ek'] is Map && (m['ek'] as Map).isEmpty && _ek.isNotEmpty) m.remove('ek');
       final ekVar = m['ek'] is Map;
+      if (!_veriGeldi) {
+        _veriGeldi = true;
+        _perdeSure?.cancel();
+        if (ozet == _sonOzet && !ekVar) setState(() {});
+      }
       if (ozet == _sonOzet && !ekVar) return;
       _sonOzet = ozet;
       if (m['durum'] == 'odendi' && _d['durum'] != 'odendi') _tesekkurA.forward(from: 0);
@@ -329,6 +379,24 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final n = l.length;
     final marka = '${_d['marka'] ?? ''}'.trim();
     final logoVar = '${_d['logo'] ?? ''}'.isNotEmpty;
+    // v5 KURUMSAL (2026-12-22, web .pk--kv birebir): kavis şablonunda PIN/müşteri ekranı v5 dili —
+    // çivit zemin + kavisli panel, solda logo halkası ve seçilen ürün, sağda beyaz kartta öneriler;
+    // vurgular çivit→mor degrade, fiyatlar hap içinde. Klasik şablon eski görünümde kalır.
+    final kv = _kavis;
+    final kvGrad = LinearGradient(colors: [_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED)]);
+    final vurguRenk = kv ? _c('kavis_2', 0xFF7C3AED) : _vurgu;
+    Widget gradYazi(String y, TextStyle st) => ShaderMask(
+          shaderCallback: (b) => kvGrad.createShader(b),
+          blendMode: BlendMode.srcIn,
+          child: Text(y, style: st.copyWith(color: Colors.white)),
+        );
+    Widget fiyatYazi(String y, {bool ikramMi = false, double boy = 1.3}) => kv
+        ? Container(
+            padding: EdgeInsets.symmetric(horizontal: .75 * em, vertical: .22 * em),
+            decoration: BoxDecoration(color: ikramMi ? _vurgu.withValues(alpha: .12) : _markaAcik, borderRadius: BorderRadius.circular(999)),
+            child: Text(y, style: TextStyle(fontSize: (boy - .1) * em, fontWeight: FontWeight.w800, color: ikramMi ? _vurgu : _marka, fontFeatures: _tab)),
+          )
+        : Text(y, style: TextStyle(fontSize: boy * em, fontWeight: FontWeight.w800, color: ikramMi ? _vurgu : _marka));
 
     // Üst: logo (nefes) + işletme adı
     final logoKutu = Container(
@@ -340,6 +408,28 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           ? _logo(3.4 * em, .8 * em, 1.4 * em, beyazZemin: false)
           : Padding(padding: EdgeInsets.symmetric(horizontal: .6 * em), child: Center(widthFactor: 1, child: Text(marka.isEmpty ? 'BamBumPOS' : marka, style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w800, letterSpacing: -.02 * 1.5 * em, color: _ink)))),
     );
+    // v5: beyaz yuvarlak logo + halkalar (kv-lg), altında işletme adı beyaz.
+    final kvLogo = Column(mainAxisSize: MainAxisSize.min, children: [
+      AnimatedBuilder(
+        animation: _pkNefes,
+        builder: (_, c) => Transform.scale(scale: azHareket ? 1 : 1 + .03 * Curves.easeInOut.transform(_pkNefes.value), child: c),
+        child: Container(
+          width: 6.4 * em,
+          height: 6.4 * em,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: [
+            BoxShadow(color: const Color(0x29FFFFFF), spreadRadius: .5 * em),
+            BoxShadow(color: const Color(0x12FFFFFF), spreadRadius: 1.1 * em),
+            BoxShadow(color: const Color(0x730A0828), blurRadius: 3 * em, offset: Offset(0, 1.4 * em)),
+          ]),
+          clipBehavior: Clip.antiAlias,
+          child: _logo(6.4 * em, 3.2 * em, 2.7 * em),
+        ),
+      ),
+      if (marka.isNotEmpty) ...[
+        SizedBox(height: 1.1 * em),
+        Text(marka, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 1.6 * em, fontWeight: FontWeight.w800, letterSpacing: -.02 * 1.6 * em, color: Colors.white)),
+      ],
+    ]);
     final ust = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
       azHareket
           ? logoKutu
@@ -351,14 +441,19 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     Widget anaMetin(double adBoy) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text('SEÇİMİNİZ', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, letterSpacing: .08 * em, color: _soluk)),
           Text(tad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: adBoy * em, fontWeight: FontWeight.w800, letterSpacing: -.025 * adBoy * em, height: 1.1)),
-          if (tf > 0) Text(para(tf), style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w800, color: _marka)),
+          if (tf > 0) ...[
+            if (kv) SizedBox(height: .4 * em),
+            kv ? fiyatYazi(para(tf), boy: 1.5) : Text(para(tf), style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w800, color: _marka)),
+          ],
         ]);
     Widget anaKart(double genislik) {
       final g = ClipRRect(borderRadius: BorderRadius.circular(1.4 * em), child: SizedBox.square(dimension: dikey ? 13 * em : genislik - 2.4 * em, child: _pkGorsel(tad, tetik['gorsel'] as String?, 4 * em)));
       return Container(
         width: genislik,
         padding: EdgeInsets.all(1.2 * em),
-        decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(2 * em), border: Border.all(color: _cizgi), boxShadow: _pkGolge(em, a: .3)),
+        decoration: kv
+            ? BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(1.6 * em), boxShadow: const [BoxShadow(color: Color(0x590A0828), blurRadius: 40, spreadRadius: -12, offset: Offset(0, 18))])
+            : BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(2 * em), border: Border.all(color: _cizgi), boxShadow: _pkGolge(em, a: .3)),
         child: dikey
             ? Row(children: [g, SizedBox(width: 1.6 * em), Expanded(child: anaMetin(2.6))])
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [g, SizedBox(height: 1.2 * em), Padding(padding: EdgeInsets.symmetric(horizontal: .4 * em), child: anaMetin(2.1))]),
@@ -369,7 +464,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final bas = Column(crossAxisAlignment: dikey ? CrossAxisAlignment.center : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Container(
         padding: EdgeInsets.fromLTRB(.75 * em, .35 * em, .95 * em, .35 * em),
-        decoration: BoxDecoration(color: _vurgu, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: _vurgu.withValues(alpha: .45), blurRadius: 1.2 * em, spreadRadius: -.4 * em, offset: Offset(0, .5 * em))]),
+        decoration: BoxDecoration(
+          color: kv ? null : _vurgu,
+          gradient: kv ? kvGrad : null,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: [BoxShadow(color: vurguRenk.withValues(alpha: .45), blurRadius: 1.2 * em, spreadRadius: -.4 * em, offset: Offset(0, .5 * em))],
+        ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           azHareket
               ? Icon(Icons.auto_awesome_rounded, size: 1.15 * em, color: Colors.white)
@@ -379,12 +479,21 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                   child: Icon(Icons.auto_awesome_rounded, size: 1.15 * em, color: Colors.white),
                 ),
           SizedBox(width: .45 * em),
-          Text('Önerimiz', style: TextStyle(fontSize: em, fontWeight: FontWeight.w800, letterSpacing: .02 * em, color: Colors.white)),
+          Text(kv ? 'ÖNERİMİZ' : 'Önerimiz', style: TextStyle(fontSize: em * (kv ? .9 : 1), fontWeight: FontWeight.w800, letterSpacing: (kv ? .12 : .02) * em, color: Colors.white)),
         ]),
       ),
       SizedBox(height: .5 * em),
       Text.rich(
-        TextSpan(children: [const TextSpan(text: 'Bu ürünün yanında '), TextSpan(text: 'bu da gider', style: TextStyle(color: _marka))]),
+        TextSpan(children: [
+          const TextSpan(text: 'Bu ürünün yanında '),
+          kv
+              ? WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: gradYazi('bu da gider', TextStyle(fontSize: (dikey ? 3.3 : 3.4) * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.4 * em, height: 1.04)),
+                )
+              : TextSpan(text: 'bu da gider', style: TextStyle(color: _marka)),
+        ]),
         textAlign: dikey ? TextAlign.center : TextAlign.start,
         style: TextStyle(fontSize: (dikey ? 3.3 : 3.4) * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.4 * em, height: 1.04, color: _ink),
       ),
@@ -444,7 +553,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                   child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .6 * em, runSpacing: .3 * em, children: [
                     Container(
                       padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .25 * em),
-                      decoration: BoxDecoration(color: _vurgu, borderRadius: BorderRadius.circular(.6 * em)),
+                      decoration: BoxDecoration(color: kv ? null : _vurgu, gradient: kv ? kvGrad : null, borderRadius: BorderRadius.circular(.6 * em)),
                       child: Text(rozet, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .06 * em, color: Colors.white)),
                     ),
                     if ('${t['metin'] ?? ''}'.trim().isNotEmpty) Text('${t['metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, height: 1.2)),
@@ -459,8 +568,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         padding: EdgeInsets.fromLTRB(.8 * em, .8 * em, .8 * em, 1.1 * em),
         decoration: BoxDecoration(
           color: _kart,
-          borderRadius: BorderRadius.circular(1.6 * em),
-          border: Border.all(color: on ? _marka : _cizgi, width: on ? .22 * em : 1),
+          borderRadius: BorderRadius.circular((kv ? 1.3 : 1.6) * em),
+          border: Border.all(color: on ? _marka : (kv ? const Color(0xFFE4E7F1) : _cizgi), width: on ? .22 * em : 1),
           boxShadow: on ? [BoxShadow(color: _marka.withValues(alpha: .4), blurRadius: 3 * em, spreadRadius: -1.4 * em, offset: Offset(0, 1.6 * em))] : _pkGolge(em),
         ),
         child: Stack(clipBehavior: Clip.none, children: [
@@ -474,7 +583,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 SizedBox(height: .25 * em),
                 Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: .55 * em, children: [
                   if (t != null && eski > yeni) Text(para(eski), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough)),
-                  Text(ikram ? 'İkram' : para(yeni), style: TextStyle(fontSize: 1.3 * em, fontWeight: FontWeight.w800, color: ikram ? _vurgu : _marka)),
+                  fiyatYazi(ikram ? 'İkram' : para(yeni), ikramMi: ikram),
                 ]),
               ]),
             ),
@@ -491,7 +600,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 offset: on ? Offset.zero : const Offset(0, -.4),
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: .85 * em, vertical: .3 * em),
-                  decoration: BoxDecoration(color: _marka, borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(color: kv ? null : _marka, gradient: kv ? kvGrad : null, borderRadius: BorderRadius.circular(999)),
                   child: Text('Seçildi', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .02 * em, color: Colors.white)),
                 ),
               ),
@@ -526,7 +635,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                       curve: Curves.easeOutBack,
                       turns: on ? 0 : -.11,
                       child: Container(
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: _marka, boxShadow: [BoxShadow(color: _marka.withValues(alpha: .5), blurRadius: em, spreadRadius: -.3 * em, offset: Offset(0, .5 * em))]),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: kv ? null : _marka, gradient: kv ? kvGrad : null, boxShadow: [BoxShadow(color: _marka.withValues(alpha: .5), blurRadius: em, spreadRadius: -.3 * em, offset: Offset(0, .5 * em))]),
                         child: Center(child: Icon(Icons.check_rounded, size: 1.6 * em, color: Colors.white)),
                       ),
                     ),
@@ -563,6 +672,46 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final icerik = Padding(
       padding: dikey ? EdgeInsets.fromLTRB(2 * em, 2.4 * em, 2 * em, 2.4 * em) : EdgeInsets.fromLTRB(3 * em, 2 * em, 3 * em, 2.6 * em),
       child: LayoutBuilder(builder: (_, k) {
+        if (kv) {
+          // Sağdaki beyaz kart: başlık + öneri kartları (kv sağ kartı ile aynı dil).
+          Widget beyazKart(double genislik) => Container(
+                width: genislik,
+                padding: EdgeInsets.fromLTRB(2.4 * em, 2.2 * em, 2.4 * em, 2.4 * em),
+                decoration: BoxDecoration(
+                  color: _kart,
+                  borderRadius: BorderRadius.circular(1.6 * em),
+                  boxShadow: [BoxShadow(color: const Color(0x330F0C3C), blurRadius: 4 * em, spreadRadius: -em, offset: Offset(0, 1.5 * em))],
+                ),
+                child: LayoutBuilder(
+                  builder: (_, k2) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: dikey ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
+                    _pkBelir(.06, .5, em, bas),
+                    SizedBox(height: 2 * em),
+                    kartlar(k2.maxWidth),
+                  ]),
+                ),
+              );
+          final kvGovde = dikey
+              ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  kvLogo,
+                  SizedBox(height: 2 * em),
+                  _pkBelir(0, .5, em, anaKart(k.maxWidth)),
+                  SizedBox(height: 2 * em),
+                  beyazKart(k.maxWidth),
+                ])
+              : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  SizedBox(
+                    width: k.maxWidth * .27,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      kvLogo,
+                      SizedBox(height: 2.2 * em),
+                      _pkBelir(0, .5, em, anaKart(math.min(k.maxWidth * .27, 22 * em))),
+                    ]),
+                  ),
+                  SizedBox(width: k.maxWidth * .08),
+                  Expanded(child: beyazKart(double.infinity)),
+                ]);
+          return FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.center, child: SizedBox(width: k.maxWidth, child: kvGovde));
+        }
         final govde = dikey
             ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _pkBelir(0, .5, em, anaKart(k.maxWidth)),
@@ -602,6 +751,15 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         child: DefaultTextStyle.merge(
           style: TextStyle(fontSize: em, color: _ink),
           child: Stack(fit: StackFit.expand, children: [
+            if (kv) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
+                ),
+              ),
+              if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE)))),
+              icerik,
+            ] else ...[
             ColoredBox(color: _zemin),
             // Sabit yumuşak vurgu lekeleri (web .pk::before/::after; animasyonsuz).
             Positioned(
@@ -619,6 +777,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [_vurgu.withValues(alpha: .12), _vurgu.withValues(alpha: 0)]))),
             ),
             icerik,
+            ],
           ]),
         ),
       ),
@@ -704,8 +863,16 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     });
   }
 
+  /// Video oynamaya başladı: içerik geçişi (700 ms) bitince alan tamamen video.
+  void _videoOrtunce(int tur) {
+    Timer(const Duration(milliseconds: 900), () {
+      if (mounted && tur == _reklamTur && _reklamda && !_videoOrttu) setState(() => _videoOrttu = true);
+    });
+  }
+
   void _ogeBaslat() {
     _gorselSure?.cancel();
+    _videoOrttu = false;
     final l = _medya;
     if (l.isEmpty) return _reklamDenetle();
     final o = l[_reklamI % l.length];
@@ -781,7 +948,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final poster = o['poster'] as String?;
     final arka = poster ?? (o['tur'] == 'video' ? null : url);
     final icerik = o['tur'] == 'video'
-        ? ReklamVideo(key: ValueKey('rv-$_reklamTur'), url: url, poster: poster, ses: _reklam['ses'] == true, bitti: _sonraki)
+        ? ReklamVideo(key: ValueKey('rv-$_reklamTur'), url: url, poster: poster, ses: _reklam['ses'] == true, bitti: _sonraki, oynuyor: () => _videoOrtunce(_reklamTur))
         : Image.network(url, key: ValueKey('rg-$_reklamTur'), fit: BoxFit.cover, width: double.infinity, height: double.infinity, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => const SizedBox.expand());
     final sureMs = _i(o['sure_ms']) <= 0 ? 8000 : _i(o['sure_ms']).clamp(2000, 120000);
     final tam = _reklam['yerlesim'] != 'serit';
@@ -789,8 +956,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
       // Bulanık zemin (web .rk-zemin): yükleme anında görünür; asıl içerik cover (alanı tam doldurur).
-      if (arka != null)
-        ClipRect(
+      // Video oynayıp alanı örttükten (geçiş bittikten) sonra bulanık kapak görünmez:
+      // her video karesinde tam ekran bulanıklık yeniden birleştirilmez (1.2.185).
+      // Kendi katmanında: ilerleme çubuğu / video karesi bulanık zemini yeniden boyatmaz.
+      if (arka != null && !(_videoOrttu && o['tur'] == 'video'))
+        RepaintBoundary(
+          child: ClipRect(
           child: ColorFiltered(
             colorFilter: const ColorFilter.matrix([.45, 0, 0, 0, 0, 0, .45, 0, 0, 0, 0, 0, .45, 0, 0, 0, 0, 0, 1, 0]),
             child: ImageFiltered(
@@ -798,8 +969,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               child: Image.network(arka, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.expand()),
             ),
           ),
+          ),
         ),
-      AnimatedSwitcher(duration: const Duration(milliseconds: 700), child: KeyedSubtree(key: ValueKey(_reklamTur), child: icerik)),
+      RepaintBoundary(child: AnimatedSwitcher(duration: const Duration(milliseconds: 700), child: KeyedSubtree(key: ValueKey(_reklamTur), child: icerik))),
       if (tam)
         Positioned(
           right: 28,
@@ -820,7 +992,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           right: 0,
           bottom: 0,
           height: 4,
-          child: ColoredBox(
+          child: RepaintBoundary(
+            child: ColoredBox(
             color: const Color(0x1FFFFFFF),
             child: TweenAnimationBuilder<double>(
               key: ValueKey('rc-$_reklamTur'),
@@ -828,6 +1001,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               duration: Duration(milliseconds: sureMs),
               builder: (_, v, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: v, child: const ColoredBox(color: Color(0xBFFFFFFF))),
             ),
+          ),
           ),
         ),
     ]);
@@ -922,6 +1096,15 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   // ───────────────────────── GÖVDE ─────────────────────────
   @override
   Widget build(BuildContext context) {
+    if (!_veriGeldi) {
+      // Perde: kavis panel zemini (şablon gelince aynı renkten içerik belirir).
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
+        ),
+        child: const SizedBox.expand(),
+      );
+    }
     final durum = '${_d['durum'] ?? 'bos'}';
     final kalemler = (_d['kalemler'] as List? ?? const []).whereType<Map>().toList();
     final siparis = durum == 'siparis' && kalemler.isNotEmpty;
@@ -942,22 +1125,38 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 ? _siparisEkrani(kalemler, em, dikey)
                 : _beklemeEkrani(em);
         final reklamda = _reklamda && _medya.isNotEmpty && _bosta;
+        if (reklamda != _sahneBekliyor) {
+          _sahneBekliyor = reklamda;
+          for (final o in _ortam) {
+            o.beklet = reklamda;
+          }
+        }
         final kavis = _kavis;
         // v5 birimi (web --u): 16:9'da genişliğin %1'i, dikeyde yükseklikle sınırlı.
         final u = (dikey ? math.min(k.maxWidth * .019, k.maxHeight * .011) : math.min(k.maxWidth * .01, k.maxHeight * .017778)) * _olcek;
         return DefaultTextStyle(
           style: TextStyle(fontFamily: kavis ? 'Inter' : 'Poppins', color: _ink, fontSize: em, fontFeatures: _tab),
           child: Stack(fit: StackFit.expand, children: [
-            if (kavis)
-              _kavisEkrani(u, k.biggest, kalemler, durum, siparis)
-            else ...[
-              if (_goster('bulut')) _bulutZemin(k.biggest),
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _ust(em, siparis, dikey),
-                Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(siparis ? 'sip' : durum), child: govde))),
-                if (_goster('imza')) _imza(em),
-              ]),
-            ],
+            // 1.2.185: reklam (opak, tam alan) açıkken alttaki ekran görünmez: çizilmez,
+            // süs döngüleri bekler; durum korunur, reklam bitince aynen görünür.
+            Offstage(
+              offstage: reklamda,
+              child: TickerMode(
+                enabled: !reklamda,
+                child: Stack(fit: StackFit.expand, children: [
+                  if (kavis)
+                    _kavisEkrani(u, k.biggest, kalemler, durum, siparis)
+                  else ...[
+                    if (_goster('bulut')) _bulutZemin(k.biggest),
+                    Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _ust(em, siparis, dikey),
+                      Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(siparis ? 'sip' : durum), child: govde))),
+                      if (_goster('imza')) _imza(em),
+                    ]),
+                  ],
+                ]),
+              ),
+            ),
             if (reklamda)
               Positioned.fill(
                 child: _reklam['yerlesim'] == 'serit'
@@ -981,7 +1180,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
   // ───────────────────────── v5 KAVİS DÜZENİ (Kurumsal şablon, 2026-12-22; web .kv birebir) ─────────────────────────
   // PIN ekranıyla aynı dil: solda kavisli mor-çivit panel, sağda beyaz kart. Şablon jetonu duzen = 'kavis'.
-  bool get _kavis => _tema['duzen'] == 'kavis';
+  // Şablon henüz bilinmiyorsa sunucunun varsayılanı ('pin' = kavis) çizilir: eski v4 düzeni
+  // yalnız işletme bilerek klasik şablonu seçtiyse görünür (1.2.185).
+  bool get _kavis => _tema.isEmpty || _tema['duzen'] == 'kavis';
   static const _gunKisa = ['PZT', 'SALI', 'ÇAR', 'PER', 'CUMA', 'CMT', 'PAZ'];
   Map get _kunye => (_d['kunye'] as Map?) ?? const {};
   String _kunyeAl(String k) => '${_d[k] ?? _kunye[k] ?? ''}'.trim();
@@ -1003,7 +1204,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final kd = durum == 'odendi' ? 'odendi' : (siparis ? 'siparis' : 'karsilama');
     final kucuk = kd != 'karsilama';
     final dikey = alan.width <= alan.height;
-    final sol = _kvSol(u, kd, kucuk);
+    final sol = _kvSol(u, kd, kucuk, dikey: dikey);
     final sag = Padding(
       padding: dikey ? EdgeInsets.all(2 * u) : EdgeInsets.fromLTRB(4.2 * u, 2.6 * u, 3 * u, 2.6 * u),
       child: AnimatedSwitcher(
@@ -1045,7 +1246,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     ]);
   }
 
-  Widget _kvSol(double u, String kd, bool kucuk) {
+  Widget _kvSol(double u, String kd, bool kucuk, {bool dikey = false}) {
     final simdi = DateTime.now();
     final marka = '${_d['marka'] ?? 'BamBumPOS'}';
     final kasa = _kunyeAl('kasa');
@@ -1158,7 +1359,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               child: Text(ipuclari[_karsilamaTik % ipuclari.length], key: ValueKey(_karsilamaTik), textAlign: TextAlign.center, style: TextStyle(fontSize: 1.1 * u, color: beyaz72)),
             ),
           ),
-        const Spacer(),
+        // Dikey ekranda sol panel üstte, yüksekliği içeriği kadar (sınırsız yükseklikte Spacer çöker).
+        dikey ? SizedBox(height: 1.4 * u) : const Spacer(),
         if (sad != null && kd != 'karsilama')
           uyeKutu([
             Container(
@@ -1268,7 +1470,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 height: 12 * u,
                 child: Stack(alignment: Alignment.center, children: [
                   if (!azHareket && _goster('nefes'))
-                    AnimatedBuilder(
+                    // Halkalar kendi katmanında: gölgeli beyaz kart her karede yeniden boyanmaz.
+                    RepaintBoundary(
+                      child: AnimatedBuilder(
                       animation: _sahne,
                       builder: (_, _) {
                         final t = _sahneSaat.elapsedMilliseconds / 3000.0;
@@ -1284,6 +1488,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                             ),
                         ]);
                       },
+                      ),
                     ),
                   ikon,
                 ]),
@@ -1563,7 +1768,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [c.withValues(alpha: .5), c.withValues(alpha: 0)])),
         );
     return IgnorePointer(
-      child: AnimatedBuilder(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
         animation: _bulut,
         builder: (_, _) {
           final t = Curves.easeInOut.transform(_bulut.value);
@@ -1572,6 +1778,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             Positioned(left: -m * .9 - t * m * .08, bottom: -m * 1.1 + t * m * .06, child: Transform.scale(scale: 1 + t * .08, child: bulut(_c('bulut_2', 0xFFD4F0E6)))),
           ]);
         },
+        ),
       ),
     );
   }
@@ -1691,10 +1898,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     ),
                   ),
                 canli
-                    ? AnimatedBuilder(
-                        animation: _nefes,
-                        builder: (_, c) => Transform.translate(offset: Offset(0, -.4 * em * Curves.easeInOut.transform(_nefes.value)), child: c),
-                        child: halka,
+                    ? RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: _nefes,
+                          builder: (_, c) => Transform.translate(offset: Offset(0, -.4 * em * Curves.easeInOut.transform(_nefes.value)), child: c),
+                          // Gölgeli logo kutusu bir kez boyanır; her karede yalnız kayar.
+                          child: RepaintBoundary(child: halka),
+                        ),
                       )
                     : halka,
               ]),

@@ -141,6 +141,7 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
     try {
       final r = (await widget.api.get('/api/v1/sadakat/uye-ara?q=${Uri.encodeQueryComponent(q)}') as Map).cast<String, dynamic>();
       final u = (r['uye'] as Map?)?.cast<String, dynamic>();
+      if (!mounted) return;
       setState(() {
         if (u != null) {
           _uye = u;
@@ -154,7 +155,7 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
         }
       });
     } on ApiHata catch (e) {
-      setState(() => _hata = e.mesaj);
+      if (mounted) setState(() => _hata = e.mesaj);
     } finally {
       if (mounted) setState(() => _araniyor = false);
     }
@@ -170,6 +171,7 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
       final r = (await widget.api.post('/api/v1/sadakat/uye', {'ad': _ad.text.trim(), 'telefon': _tel.text.trim()}) as Map).cast<String, dynamic>();
       // 2026-12-19: kayıtlı telefon → mevcut üye (kart kodu olmadan) döner, yenisi açılmaz.
       if (r['mevcut'] == true) UstBildirim.goster('Bu telefon zaten kayıtlı', metin: 'Mevcut üyelik kullanıldı.', sure: const Duration(milliseconds: 2400));
+      if (!mounted) return;
       setState(() {
         _uye = (r['uye'] as Map?)?.cast<String, dynamic>();
         _odul = null;
@@ -177,7 +179,7 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
         _yok = false;
       });
     } on ApiHata catch (e) {
-      setState(() => _hata = e.mesaj);
+      if (mounted) setState(() => _hata = e.mesaj);
     } finally {
       if (mounted) setState(() => _araniyor = false);
     }

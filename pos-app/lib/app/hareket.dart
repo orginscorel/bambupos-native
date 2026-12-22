@@ -475,28 +475,92 @@ class OrtamDongusu {
 
   static bool get _mesgul => DateTime.now().difference(_sonEtkilesim) < etkilesimPayi;
 
-  Timer? _t;
+  // ── TEK PAYLAŞILAN SAAT (2026-12-22, 1.2.185; işletme: "Windows'ta boşta %40–50 CPU") ──
+  // Eskiden her döngü KENDİ Timer.periodic'ini kuruyordu; zamanlayıcılar farklı anlarda
+  // tetiklendiği için kareler birleşmiyordu: tezgâh logo kartı 2 döngü × 30 = ~60 kare/sn,
+  // müşteri ekranı 3 döngü × 20 = ~60 kare/sn (her kare bütün pencereyi yeniden birleştirir).
+  // Artık bütün döngüler TEK zamanlayıcıyla aynı karede ilerler (hız/görünüm aynı: 30 / 20 kare).
+  // Zamanlayıcı TickerMode'u bilmediğinden görünmeyen (üstüne tam sayfa açılmış rota,
+  // Offstage) ve pencere küçültülmüş/gizliyken döngü bekler; görünür olunca kaldığı yerden sürer.
+  static final _kayit = <OrtamDongusu>{};
+  static Timer? _saat;
+  static int _saatKare = 0;
+  static bool _gizli = false;
+  static _OrtamYasamGozcusu? _gozcu;
+
+  /// Şu an kare üreten süs döngüsü sayısı (Performans göstergesi; boşta/görünmezken 0).
+  static final etkinSayisi = ValueNotifier<int>(0);
+
+  /// Kayıtlı (başlatılmış) döngü sayısı: görünmeyen/bekleyenler dahil.
+  static int get kayitliSayisi => _kayit.length;
+
+  /// Paylaşılan saat çalışıyor mu (testler).
+  @visibleForTesting
+  static bool get saatCalisiyor => _saat != null;
+
+  /// Pencere küçültüldü / gizlendi (yaşam döngüsü; testler de çağırır).
+  @visibleForTesting
+  static void pencereGizli(bool g) {
+    if (_gizli == g) return;
+    _gizli = g;
+    _yenidenKur();
+  }
+
+  bool _istendi = false;
+  bool _gorunur = true;
+  bool _beklet = false;
   final _sure = Stopwatch();
   double _bas = 0;
+  VoidCallback? _tmBirak;
 
-  bool get calisiyor => _t != null || c.isAnimating;
+  bool get calisiyor => _istendi;
+
+  /// Sahibi görünür mü (TickerMode; [baglan] çağrılmadıysa hep true).
+  bool get gorunur => _gorunur;
+
+  bool get _etkin => _istendi && _gorunur && !_beklet && !_gizli;
+
+  /// Ekran kendi bilgisiyle bekletir (ör. müşteri ekranında reklam tam ekranı örterken
+  /// arkadaki sahne). Görünüm değişmez: döngü görünmeyen yerde durur.
+  set beklet(bool b) {
+    if (_beklet == b) return;
+    _beklet = b;
+    _yenidenKur();
+  }
+
+  /// Döngüyü sahibinin TickerMode'una bağlar (didChangeDependencies'te çağrılır):
+  /// üstünde tam sayfa ekran açıkken / Offstage'deyken kare istenmez.
+  void baglan(BuildContext context) {
+    _tmBirak?.call();
+    final n = TickerMode.getValuesNotifier(context);
+    void degisti() {
+      final g = n.value.enabled;
+      if (g == _gorunur) return;
+      _gorunur = g;
+      _yenidenKur();
+    }
+
+    n.addListener(degisti);
+    _tmBirak = () => n.removeListener(degisti);
+    degisti();
+  }
 
   void baslat() {
-    if (calisiyor) return;
+    if (_istendi) return;
+    _istendi = true;
     final k = kare;
     if (k == null) {
-      c.repeat(reverse: gidisDonus);
+      c.repeat(reverse: gidisDonus); // Ticker: TickerMode'u kendisi uygular
       return;
     }
     _bas = c.value;
-    _sure
-      ..reset()
-      ..start();
-    _t = Timer.periodic(Duration(milliseconds: 1000 ~/ k), (_) => _ilerle());
+    _sure.reset();
+    _kayit.add(this);
+    _gozcu ??= _OrtamYasamGozcusu.kur();
+    _yenidenKur();
   }
 
   void _ilerle() {
-    if (_mesgul && !musteriEkrani) return; // kullanıcı dokunuyor/kaydırıyor: kare isteme
     final p = c.duration?.inMicroseconds ?? 1;
     final x = _bas + _sure.elapsedMicroseconds / p;
     if (gidisDonus) {
@@ -508,9 +572,61 @@ class OrtamDongusu {
   }
 
   void durdur() {
-    _t?.cancel();
-    _t = null;
+    _tmBirak?.call();
+    _tmBirak = null;
+    _istendi = false;
     _sure.stop();
     c.stop();
+    if (_kayit.remove(this)) _yenidenKur();
+  }
+
+  /// Etkin döngülerin kronometresi çalışır, diğerleri durur (kaldığı yerden sürer);
+  /// en az bir etkin döngü varsa tek zamanlayıcı kurulur.
+  static void _yenidenKur() {
+    var n = 0;
+    for (final o in _kayit) {
+      if (o._etkin) {
+        n++;
+        if (!o._sure.isRunning) o._sure.start();
+      } else if (o._sure.isRunning) {
+        o._sure.stop();
+      }
+    }
+    final k = kare ?? windowsKare;
+    if (n == 0) {
+      _saat?.cancel();
+      _saat = null;
+    } else if (_saat == null || _saatKare != k) {
+      _saat?.cancel();
+      _saatKare = k;
+      _saat = Timer.periodic(Duration(microseconds: 1000000 ~/ k), (_) => _tik());
+    }
+    // Dinleyiciye (gösterge) kare dışında haber ver: kurulum sırasında çağrılabilir.
+    if (etkinSayisi.value != n) scheduleMicrotask(() => etkinSayisi.value = n);
+  }
+
+  static void _tik() {
+    if (_mesgul && !musteriEkrani) return; // kullanıcı dokunuyor/kaydırıyor: kare isteme
+    // Hepsi aynı olay turunda → tek kare.
+    for (final o in _kayit.toList(growable: false)) {
+      if (o._etkin) o._ilerle();
+    }
+  }
+}
+
+/// Pencere küçültülünce / gizlenince (hidden, paused) süsler durur; odak kaybı
+/// (inactive) görünür pencerede animasyonu DURDURMAZ (müşteri ekranı hep odaksız).
+class _OrtamYasamGozcusu with WidgetsBindingObserver {
+  _OrtamYasamGozcusu._();
+
+  static _OrtamYasamGozcusu kur() {
+    final g = _OrtamYasamGozcusu._();
+    WidgetsBinding.instance.addObserver(g);
+    return g;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    OrtamDongusu.pencereGizli(s == AppLifecycleState.hidden || s == AppLifecycleState.paused || s == AppLifecycleState.detached);
   }
 }

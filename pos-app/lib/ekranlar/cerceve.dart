@@ -11,6 +11,7 @@ import '../core/bicim.dart';
 import '../core/cizim_modu.dart';
 import '../core/bildirim_merkezi.dart';
 import 'ortak.dart';
+import 'performans_gostergesi.dart';
 import 'surum_notlari.dart';
 
 /// WEB POS KABUĞU — resources/css/pos-kabuk.css + PosUst.vue + PanelSerit.vue
@@ -1157,6 +1158,19 @@ Future<void> cizimAyariAc(BuildContext context) {
                 const SizedBox(height: 8),
                 Text(CizimModu.donanim, style: TextStyle(fontSize: 12, color: Kabuk.soft)),
               ],
+              // 1.2.185: gizli tanı — sağ altta kare/sn ve etkin süs döngüsü (boşta 0'a yakın olmalı).
+              const Divider(height: 20),
+              ValueListenableBuilder<bool>(
+                valueListenable: Performans.acik,
+                builder: (_, acik, _) => SwitchListTile(
+                  value: acik,
+                  onChanged: (v) => Performans.acik.value = v,
+                  title: const Text('Performans göstergesi', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Saniyedeki kare sayısı ve çalışan süs animasyonları (tanı için).', style: TextStyle(fontSize: 12.5)),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
+              ),
             ]),
           ),
           actions: [

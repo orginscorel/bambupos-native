@@ -91,6 +91,7 @@ class _OzelSiparisEkraniState extends State<OzelSiparisEkrani> {
         !await onayla(context, 'Sipariş #${s.no} iptal edilsin mi?', '${s.musteriAd} · ${s.urun}\nBu işlem geri alınamaz.', onay: 'İptal et', tehlikeli: true)) {
       return;
     }
+    if (!mounted) return;
     setState(() => _islemde.add(s.id));
     try {
       final y = await _api.durum(s.id, durum);

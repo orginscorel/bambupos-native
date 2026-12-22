@@ -87,7 +87,7 @@ class _FireEkraniState extends State<FireEkrani> {
         initialDateRange: _aralik ?? DateTimeRange(start: simdi.subtract(const Duration(days: 6)), end: simdi),
         locale: const Locale('tr'),
       );
-      if (a == null) return;
+      if (a == null || !mounted) return;
       _aralik = a;
     }
     setState(() => _donem = d);

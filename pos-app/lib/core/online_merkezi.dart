@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -120,6 +121,10 @@ class OnlineMerkezi extends ChangeNotifier {
     try {
       final r = await _api.get('/api/v1/online/durum');
       if (r is Map && _calisiyor) {
+        // 1.2.185: 5 sn'lik turların çoğunda yanıt aynıdır; o zaman dinleyen ekranlar
+        // (şerit düğmesi, online paneli) yeniden çizilmez.
+        final onceki = veri;
+        if (onceki != null && jsonEncode(r) == jsonEncode(onceki)) return;
         veri = r.cast<String, dynamic>();
         // Kuryeden gelen yeni bildirim: bir kez çal.
         final yeniKb = kuryeBildirimleri.where((b) => !_calinanKuryeBildirimi.contains(_id(b))).toList();

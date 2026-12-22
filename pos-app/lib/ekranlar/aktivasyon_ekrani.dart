@@ -98,6 +98,7 @@ class _AktivasyonEkraniState extends State<AktivasyonEkrani> {
       _toplamSure = toplam.inSeconds > 0 ? toplam : const Duration(minutes: 30);
       if (!mounted) return;
       await context.durum.tercihYaz(_anahtar, '$_kod|$_gizli|${_bitis!.toIso8601String()}');
+      if (!mounted) return;
       setState(() => _durum = 'bekliyor');
       _sorguyaBasla();
     } on ApiHata catch (e) {

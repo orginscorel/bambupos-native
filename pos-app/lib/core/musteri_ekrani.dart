@@ -18,8 +18,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'ekran_bilgisi.dart';
+import 'kalici_dosya.dart';
 import 'monitor_windows.dart';
 
 /// Müşteri ekranına gönderilen anlık görüntü (web MusteriEkranDurum ile aynı alanlar).
@@ -92,7 +94,69 @@ class MusteriEkrani {
     _ayarGeldi = true;
     _logoHam = logo;
     _logo = ayar['logo'] == false ? null : logo;
-    if (once != jsonEncode([_marka, _logo, _ayar])) _gonder();
+    if (once != jsonEncode([_marka, _logo, _ayar])) {
+      _gonder();
+      unawaited(_onbellekYaz());
+    }
+  }
+
+  /* ── AÇILIŞ ÖNBELLEĞİ (2026-12-22, 1.2.185; işletme: "müşteri ekranı önce eski tip açılıyor
+     sonra güncelleniyor") ──
+     Şablon (tema), reklam/görsel ekleri, marka/logo/ayar sunucudan ekran AÇILDIKTAN sonra
+     geliyordu; arada ikinci süreç varsayılan (v4) düzenle çiziyordu. Son hal cihazda
+     saklanır: ana süreç açılmadan önce okur (ilk paket şablonlu gider), Windows'ta ikinci
+     süreç de `--onbellek=` ile aynı dosyayı runApp'ten önce okur (ilk kare doğru şablon). */
+  static const onbellekAdi = 'musteri_ekrani_onbellek.json';
+  String? _onbellekYolu;
+  bool _onbellekOkundu = false;
+  String _yazilan = '';
+
+  Future<String?> _yol() async {
+    if (_onbellekYolu != null) return _onbellekYolu;
+    try {
+      final d = await getApplicationSupportDirectory();
+      return _onbellekYolu = '${d.path}${Platform.pathSeparator}$onbellekAdi';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _onbellekOku() async {
+    if (_onbellekOkundu) return;
+    _onbellekOkundu = true;
+    try {
+      final y = await _yol();
+      if (y == null) return;
+      final ham = await AtomikDosya.oku(y, gecerli: AtomikDosya.jsonMu);
+      if (ham == null) return;
+      final v = (jsonDecode(ham) as Map).cast<String, dynamic>();
+      final ek = v['ek'];
+      if (_ek.isEmpty && ek is Map) {
+        _ek = ek.cast<String, dynamic>();
+        _ekHam = jsonEncode(_ek);
+      }
+      // Oturum henüz marka/ayar vermediyse son bilinen.
+      if (!_ayarGeldi) {
+        if (v['marka'] is String) _marka = v['marka'] as String;
+        if (v['logo'] is String) _logo = v['logo'] as String;
+        if (v['ayar'] is Map) _ayar = (v['ayar'] as Map).cast<String, dynamic>();
+      }
+    } catch (e) {
+      debugPrint('müşteri ekranı önbelleği okunamadı: $e');
+    }
+  }
+
+  Future<void> _onbellekYaz() async {
+    if (!_onbellekOkundu && _ek.isEmpty) return; // okunmadan boş hal üstüne yazılmasın
+    final ham = jsonEncode({'ek': _ek, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'kunye': _kunye, 'ekran': {'oran': fizikselOran}});
+    if (ham == _yazilan) return;
+    _yazilan = ham;
+    try {
+      final y = await _yol();
+      if (y != null) await AtomikDosya.yaz(y, ham);
+    } catch (e) {
+      debugPrint('müşteri ekranı önbelleği yazılamadı: $e');
+    }
   }
 
   String? _logoHam;
@@ -177,6 +241,7 @@ class MusteriEkrani {
       _ekHam = ham;
       _ek = ek;
       _gonder(ekli: true);
+      unawaited(_onbellekYaz());
     } catch (e) {
       debugPrint('müşteri ekranı verisi alınamadı: $e');
     }
@@ -333,6 +398,7 @@ class MusteriEkrani {
 
   Future<void> ac() async {
     if (!destekli || acik.value) return;
+    await _onbellekOku();
     try {
       _ikinciEkranda = await ikinciEkranVar();
       if (_windows) {
@@ -462,7 +528,14 @@ class MusteriEkrani {
       s.add(_paket(ekli: true));
       s.listen((_) {}, onDone: () => _soketler.remove(s), onError: (_) => _soketler.remove(s));
     });
-    final surec = await Process.start(Platform.resolvedExecutable, ['--musteri-ekrani', '--port=${_sunucu!.port}'], mode: ProcessStartMode.detached);
+    // İkinci süreç açılışta bu dosyayı okur (son marka/künye/oran dahil); yazma bitmeden başlatılmaz.
+    await _onbellekYaz().timeout(const Duration(seconds: 2), onTimeout: () {});
+    final yol = await _yol();
+    final surec = await Process.start(
+      Platform.resolvedExecutable,
+      ['--musteri-ekrani', '--port=${_sunucu!.port}', if (yol != null) '--onbellek=$yol'],
+      mode: ProcessStartMode.detached,
+    );
     _surec = surec;
     _bagliOldu = false;
     _acilis = DateTime.now();

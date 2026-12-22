@@ -25,6 +25,7 @@ import 'ekranlar/kasa_hatirlatma.dart';
 import 'ekranlar/musteri_ekrani_gorunumu.dart';
 import 'ekranlar/pin_ekrani.dart';
 import 'ekranlar/ortak.dart';
+import 'ekranlar/performans_gostergesi.dart';
 import 'ekranlar/ust_bildirim.dart';
 
 Future<void> main([List<String> args = const []]) async {
@@ -38,7 +39,9 @@ Future<void> main([List<String> args = const []]) async {
   if (args.contains('--musteri-ekrani')) {
     OrtamDongusu.musteriEkrani = true;
     final port = int.tryParse(args.firstWhere((a) => a.startsWith('--port='), orElse: () => '').replaceFirst('--port=', ''));
-    runApp(MusteriEkraniUygulamasi(port: port));
+    // 1.2.185: son şablon/marka/logo cihaz önbelleğinden — ilk kare doğru şablonla çizilir.
+    final ilk = await musteriEkraniOnbellegi(args.firstWhere((a) => a.startsWith('--onbellek='), orElse: () => '').replaceFirst('--onbellek=', ''));
+    runApp(MusteriEkraniUygulamasi(port: port, ilkVeri: ilk));
     return;
   }
 
@@ -156,6 +159,8 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
           UstBildirim(durum: widget.durum),
           // Doğum günü kutlaması: her şeyin üstünde (PIN girişinden hemen sonra).
           DogumGunuKatmani(durum: widget.durum),
+          // Gizli tanı: kare/sn ve etkin süs döngüsü (Akıcılık › Performans göstergesi).
+          const PerformansGostergesi(),
         ]),
       );
 

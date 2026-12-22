@@ -149,7 +149,7 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
   Future<void> _tarihSec(bool bas) async {
     final ilk = _ayir(bas ? _from : _to) ?? DateTime.now();
     final t = await showDatePicker(context: context, initialDate: ilk, firstDate: DateTime(2020), lastDate: DateTime(2100), locale: const Locale('tr', 'TR'));
-    if (t == null) return;
+    if (t == null || !mounted) return;
     setState(() => bas ? _from = _gun(t) : _to = _gun(t));
   }
 

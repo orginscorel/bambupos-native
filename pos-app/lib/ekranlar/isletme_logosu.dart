@@ -23,32 +23,21 @@ class IsletmeLogosu extends StatefulWidget {
 
   static final Map<String, Uint8List?> _bellek = {};
 
-  @override
-  State<IsletmeLogosu> createState() => _IsletmeLogosuState();
-}
-
-class _IsletmeLogosuState extends State<IsletmeLogosu> {
-  Uint8List? _b;
-  bool _hata = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _yukle();
+  /// AÇILIŞTA ÖNCEDEN ISIT (2026-12-22, 1.2.185): disk önbelleğindeki logo belleğe alınır;
+  /// ilk karede logo hazır olur ("önce harf, sonra logo" sıçraması yok). Müşteri ekranı
+  /// süreci runApp'ten önce çağırır.
+  static Future<void> onIsit(String? yol) async {
+    if (yol == null || yol.isEmpty || _bellek[yol] != null) return;
+    try {
+      final f = await _diskDosyasi(yol);
+      if (f != null && await f.exists()) {
+        final b = await f.readAsBytes();
+        if (b.isNotEmpty) _bellek[yol] = b;
+      }
+    } catch (_) {}
   }
 
-  @override
-  void didUpdateWidget(covariant IsletmeLogosu eski) {
-    super.didUpdateWidget(eski);
-    if (eski.yol != widget.yol) {
-      _b = null;
-      _hata = false;
-      _yukle();
-    }
-  }
-
-  /// Disk önbelleği: uygulama açılır açılmaz logo hazır (ağ beklenmez, harf→logo sıçraması yok).
-  Future<File?> _dosya(String y) async {
+  static Future<File?> _diskDosyasi(String y) async {
     try {
       final d = await getApplicationSupportDirectory();
       return File('${d.path}${Platform.pathSeparator}isletme_logo_${y.hashCode.toUnsigned(32)}.bin');
@@ -57,14 +46,49 @@ class _IsletmeLogosuState extends State<IsletmeLogosu> {
     }
   }
 
+  @override
+  State<IsletmeLogosu> createState() => _IsletmeLogosuState();
+}
+
+class _IsletmeLogosuState extends State<IsletmeLogosu> {
+  Uint8List? _b;
+  bool _hata = false;
+  // Disk önbelleğine bakılana dek (birkaç ms) yedek (baş harf) GÖRÜNMEZ çizilir: önbellekte
+  // logo varsa ekranda önce harf belirip sonra logoya dönmez (1.2.185).
+  bool _diskBakildi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _b = IsletmeLogosu._bellek[widget.yol];
+    _yukle();
+  }
+
+  @override
+  void didUpdateWidget(covariant IsletmeLogosu eski) {
+    super.didUpdateWidget(eski);
+    if (eski.yol != widget.yol) {
+      _b = IsletmeLogosu._bellek[widget.yol];
+      _hata = false;
+      _diskBakildi = false;
+      _yukle();
+    }
+  }
+
+  /// Disk önbelleği: uygulama açılır açılmaz logo hazır (ağ beklenmez, harf→logo sıçraması yok).
+  Future<File?> _dosya(String y) => IsletmeLogosu._diskDosyasi(y);
+
   Future<void> _yukle([int deneme = 0]) async {
     final y = widget.yol;
     final bel = IsletmeLogosu._bellek[y];
     if (bel != null) {
-      setState(() {
-        _b = bel;
-        _hata = false;
-      });
+      _diskBakildi = true;
+      if (!identical(_b, bel) || _hata) {
+        setState(() {
+          _b = bel;
+          _hata = false;
+        });
+      }
       return;
     }
     final f = await _dosya(y);
@@ -76,6 +100,7 @@ class _IsletmeLogosuState extends State<IsletmeLogosu> {
         }
       } catch (_) {}
     }
+    if (mounted && widget.yol == y && !_diskBakildi) setState(() => _diskBakildi = true);
     Uint8List? b;
     try {
       b = await widget.api?.indir(y);
@@ -121,6 +146,7 @@ class _IsletmeLogosuState extends State<IsletmeLogosu> {
   @override
   Widget build(BuildContext context) {
     final b = _b;
+    if (b == null && !_diskBakildi) return Opacity(opacity: 0, child: widget.yedek);
     if (b == null || _hata) return widget.yedek;
     return Image.memory(b, fit: BoxFit.cover, cacheWidth: widget.onbellekGenislik, gaplessPlayback: true, errorBuilder: (_, _, _) => widget.yedek);
   }
