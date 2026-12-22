@@ -11,7 +11,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/api.dart' show Api, sunucuBagli;
+import '../app/hareket.dart' show pencereAc;
 import '../core/cizim_modu.dart';
+import '../core/giris_bildirim.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/online_merkezi.dart';
 import '../core/sistem_duyuru.dart';
@@ -361,9 +363,16 @@ List<GirisServisi> girisServisleri(BuildContext context, {bool yalnizBaglanti = 
   // Fiş yazıcısı: sunucunun şerit verisi (İşletme Yönetimi › Yazıcılar) ya da bu cihaza takılı USB yazıcı.
   final sunucu = o.seritCihaz;
   bool tur(Map<String, dynamic> c, Set<String> t) => t.contains('${c['ikon'] ?? ''}') || t.contains('${c['panelIkon'] ?? ''}');
+  // Sunucunun giriş ekranı servis listesi (1.2.181, GirisEkrani::servisler): fiş ile etiket
+  // yazıcısı (TSPL) ayrı; varsa yazıcı/etiket/mutfak için asıl kaynak budur.
+  final giris = {for (final c in o.girisServis) '${c['k'] ?? ''}': c};
+  ServisDurumu gd(Map<String, dynamic> c) => c['durum'] == 'uyari' ? ServisDurumu.uyari : (c['durum'] == 'kapali' ? ServisDurumu.kapali : ServisDurumu.iyi);
   final yazici = sunucu.where((c) => tur(c, const {'yazici', 'printer'})).firstOrNull;
+  final gYazici = giris['yazici'];
   final usbYazici = d.ajan?.usbCihazlar.where((c) => c.tur == 'yazici').length ?? 0;
-  if (yazici != null || usbYazici > 0) {
+  if (gYazici != null) {
+    l.add(GirisServisi(ikon: Icons.receipt_long_rounded, ad: 'Fiş', durum: gd(gYazici), aciklama: '${gYazici['balon'] ?? 'fiş yazıcısı'}'));
+  } else if ((o.girisServis.isEmpty && yazici != null) || usbYazici > 0) {
     final iyi = yazici == null || yazici['iyi'] != false;
     l.add(GirisServisi(
       ikon: Icons.receipt_long_rounded,
@@ -372,13 +381,13 @@ List<GirisServisi> girisServisleri(BuildContext context, {bool yalnizBaglanti = 
       aciklama: '${yazici?['balon'] ?? '$usbYazici USB yazıcı'}',
     ));
   }
-  // Etiket yazıcısı: sunucu şeridinde etiket kaydı varsa.
-  final etiket = sunucu.where((c) => tur(c, const {'etiket', 'label', 'etiket_yazici'})).firstOrNull;
+  // Etiket yazıcısı (TSPL): sunucunun giriş servis listesinden (eski şerit kaydı da kabul).
+  final etiket = giris['etiket'] ?? sunucu.where((c) => tur(c, const {'etiket', 'label', 'etiket_yazici'})).firstOrNull;
   if (etiket != null) {
     l.add(GirisServisi(
       ikon: Icons.label_rounded,
       ad: 'Etiket',
-      durum: etiket['iyi'] == false ? ServisDurumu.uyari : ServisDurumu.iyi,
+      durum: etiket.containsKey('durum') ? gd(etiket) : (etiket['iyi'] == false ? ServisDurumu.uyari : ServisDurumu.iyi),
       aciklama: '${etiket['balon'] ?? 'etiket yazıcısı'}',
     ));
   }
@@ -396,7 +405,11 @@ List<GirisServisi> girisServisleri(BuildContext context, {bool yalnizBaglanti = 
     ));
   }
   // Mutfak: hazırlık takibi (mutfak / bar ekranı) eklentisi açıksa.
-  if (o.eklenti('hazirlik_takibi', varsayilan: false)) {
+  // Mutfak: sunucu aktif KDS istasyonu bildiriyorsa; eski sunucuda hazırlık takibi eklentisi.
+  final mutfak = giris['mutfak'];
+  if (mutfak != null) {
+    l.add(GirisServisi(ikon: Icons.soup_kitchen_rounded, ad: 'Mutfak', durum: gd(mutfak), aciklama: '${mutfak['balon'] ?? 'mutfak ekranı'}'));
+  } else if (o.girisServis.isEmpty && o.eklenti('hazirlik_takibi', varsayilan: false)) {
     l.add(const GirisServisi(ikon: Icons.soup_kitchen_rounded, ad: 'Mutfak', aciklama: 'mutfak ekranı açık'));
   }
   // Müşteri ekranı: açık (ikinci ekranda) ya da işletmede otomatik açılış tanımlı.
@@ -559,6 +572,208 @@ class GirisAyrac extends StatelessWidget {
         height: 1,
         decoration: const BoxDecoration(
           gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x59FFFFFF), Color(0x00FFFFFF)]),
+        ),
+      );
+}
+
+/* ═══════════════════════ BİLDİRİMLER ═══════════════════════ */
+
+IconData _bildirimSimgesi(String ikon) => switch (ikon) {
+      'qr' => Icons.qr_code_2_rounded,
+      'bell' => Icons.room_service_rounded,
+      'bike' => Icons.delivery_dining_rounded,
+      'box' => Icons.inventory_2_rounded,
+      _ => Icons.notifications_rounded,
+    };
+
+/// Sol sütundaki "BİLDİRİMLER" bölümü (1.2.181): gerçek bekleyen işler, en çok 3
+/// satır; fazlası "Tüm bildirimleri göster" penceresinde. Liste boşsa hiç çizilmez
+/// (ayraç dahil). Yalnız bu bölüm ekrandayken sunucu yoklanır.
+class GirisBildirimleri extends StatefulWidget {
+  const GirisBildirimleri({super.key, this.kompakt = false});
+  final bool kompakt;
+
+  @override
+  State<GirisBildirimleri> createState() => _GirisBildirimleriState();
+}
+
+class _GirisBildirimleriState extends State<GirisBildirimleri> with WidgetsBindingObserver {
+  late final GirisBildirimMerkezi _m = context.durum.girisBildirim;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _m.abone();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _m.oneGeldi();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _m.birak();
+    super.dispose();
+  }
+
+  void _tumu() {
+    pencereAc<void>(
+      context: context,
+      builder: (c) => Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460, maxHeight: 560),
+          child: ListenableBuilder(
+            listenable: _m,
+            builder: (c, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+                child: Row(children: [
+                  const Icon(Icons.notifications_rounded, size: 20, color: GirisRenk.marka),
+                  const SizedBox(width: 8),
+                  Text('Bildirimler · ${_m.toplam}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: GirisRenk.yazi)),
+                  const Spacer(),
+                  IconButton(onPressed: () => Navigator.pop(c), tooltip: 'Kapat', icon: const Icon(Icons.close_rounded, color: GirisRenk.yazi3)),
+                ]),
+              ),
+              const Divider(height: 1, color: GirisRenk.cizgi),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(14),
+                  itemCount: _m.liste.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) => _BildirimSatiri(b: _m.liste[i], acik: true),
+                ),
+              ),
+              if (_m.toplam > _m.liste.length)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: Text('Son ${_m.liste.length} bildirim gösteriliyor', style: const TextStyle(fontSize: 12, color: GirisRenk.yazi3)),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: _m,
+        builder: (context, _) {
+          final l = _m.liste;
+          if (l.isEmpty) return const SizedBox.shrink();
+          final k = widget.kompakt;
+          final baslik = Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.notifications_rounded, size: 16, color: Colors.white),
+            const SizedBox(width: 7),
+            const Text('BİLDİRİMLER', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2)),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(color: const Color(0xFFFBBF24), borderRadius: BorderRadius.circular(99)),
+              child: Text('${_m.toplam}', style: const TextStyle(color: Color(0xFF422006), fontSize: 11, fontWeight: FontWeight.w800)),
+            ),
+          ]);
+          final satirlar = [for (final b in l.take(3)) _BildirimSatiri(b: b, kompakt: k)];
+          final fazla = _m.toplam > 3 || l.length > 3;
+          final govde = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(alignment: Alignment.centerLeft, child: baslik),
+            SizedBox(height: k ? 8 : 10),
+            for (final (i, s) in satirlar.indexed) ...[if (i > 0) SizedBox(height: k ? 6 : 8), s],
+            if (fazla) ...[
+              SizedBox(height: k ? 6 : 8),
+              _TumuDugmesi(bas: _tumu, kompakt: k),
+            ],
+          ]);
+          if (k) return Padding(padding: const EdgeInsets.only(top: 14), child: govde);
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 26),
+            const GirisAyrac(),
+            const SizedBox(height: 20),
+            SizedBox(width: 340, child: govde),
+          ]);
+        },
+      );
+}
+
+class _BildirimSatiri extends StatelessWidget {
+  const _BildirimSatiri({required this.b, this.kompakt = false, this.acik = false});
+  final GirisBildirimi b;
+  final bool kompakt;
+
+  /// Beyaz pencere içinde (koyu yazı).
+  final bool acik;
+
+  @override
+  Widget build(BuildContext context) {
+    final yazi = acik ? GirisRenk.yazi : Colors.white;
+    final ikinci = acik ? GirisRenk.yazi3 : const Color(0xBFFFFFFF);
+    final d = kompakt ? 32.0 : 34.0;
+    return Container(
+      height: kompakt ? 46 : 52,
+      padding: const EdgeInsets.fromLTRB(9, 0, 14, 0),
+      decoration: BoxDecoration(
+        color: acik ? GirisRenk.alan : const Color(0x1FFFFFFF),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: acik ? GirisRenk.cizgi : const Color(0x24FFFFFF)),
+      ),
+      child: Row(children: [
+        Container(
+          width: d,
+          height: d,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: acik ? null : const [BoxShadow(color: Color(0x330F0A3C), blurRadius: 8, offset: Offset(0, 3))],
+          ),
+          child: Icon(_bildirimSimgesi(b.ikon), size: d * .55, color: b.uyari ? const Color(0xFFD97706) : GirisRenk.marka),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(b.baslik, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: yazi, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.25)),
+            if (b.alt.isNotEmpty)
+              Text(b.alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ikinci, fontSize: 11.5, height: 1.25)),
+          ]),
+        ),
+        if (b.saat.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Text(b.saat, style: TextStyle(color: ikinci, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
+      ]),
+    );
+  }
+}
+
+class _TumuDugmesi extends StatelessWidget {
+  const _TumuDugmesi({required this.bas, required this.kompakt});
+  final VoidCallback bas;
+  final bool kompakt;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0x24FFFFFF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0x47FFFFFF))),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: bas,
+          child: SizedBox(
+            height: kompakt ? 38 : 42,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Row(children: [
+                Expanded(child: Text('Tüm bildirimleri göster', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
+                Icon(Icons.arrow_forward_rounded, size: 17, color: Colors.white),
+              ]),
+            ),
+          ),
         ),
       );
 }
