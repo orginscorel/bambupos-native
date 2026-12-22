@@ -651,7 +651,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
           locale: const Locale('tr', 'TR'),
           helpText: basMi ? 'Başlangıç' : 'Bitiş',
         );
-        if (t == null) return;
+        if (t == null || !mounted) return;
         final yeni = DateTime(t.year, t.month, t.day, simdi.hour, simdi.minute);
         setState(() {
           if (basMi) {
@@ -674,7 +674,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
           helpText: basMi ? 'Başlangıç saati' : 'Bitiş saati',
           builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: w!),
         );
-        if (t == null) return;
+        if (t == null || !mounted) return;
         final yeni = DateTime(simdi.year, simdi.month, simdi.day, t.hour, t.minute);
         setState(() => basMi ? _tBas = yeni : _tBit = yeni);
         if (!_aralikTers) _filtrele();

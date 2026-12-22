@@ -136,7 +136,7 @@ class _UrunFormuState extends State<_UrunFormu> {
       final x = await ImagePicker().pickImage(source: kaynak, maxWidth: 1000, maxHeight: 1000, imageQuality: 85);
       if (x == null) return;
       final b = await x.readAsBytes();
-      if (b.isEmpty) return;
+      if (b.isEmpty || !mounted) return;
       setState(() {
         _yeniGorsel = b;
         _gorselSil = false;

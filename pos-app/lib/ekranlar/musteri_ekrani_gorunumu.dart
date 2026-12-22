@@ -213,6 +213,10 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   Future<void> _baglan() async {
     try {
       final s = await WebSocket.connect('ws://127.0.0.1:${widget.port}');
+      if (!mounted) {
+        s.close().ignore();
+        return;
+      }
       _soket = s;
       _sonBag = DateTime.now();
       s.listen(_al, onDone: _koptu, onError: (_) => _koptu());
@@ -224,6 +228,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   /// Ana uygulama kapandıysa (bağlantı 8 sn dönmüyorsa) müşteri ekranı da kapanır.
   void _koptu() {
     _soket = null;
+    if (!mounted) return; // dispose sonrası kapanan soket yeniden bağlanma kurmasın
     if (DateTime.now().difference(_sonBag) > const Duration(seconds: 8)) exit(0);
     _yeniden = Timer(const Duration(seconds: 1), _baglan);
   }

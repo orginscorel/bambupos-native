@@ -239,7 +239,8 @@ void main() {
   });
 
   group('ana ekranlar 20 sn boşta', () {
-    Future<void> olc(WidgetTester t, String ad, Widget ekran, {Map<String, dynamic>? oturumDegis, Map<String, String> ek = const {}, double enCok = .4}) async {
+    // .75: dakika saati değişince kısa geçiş animasyonu birkaç kare çizer (20 sn penceresi duvar saatine göre 0–1 dakika dönümü yakalar); sürekli döngü 20+ kare/sn olurdu.
+    Future<void> olc(WidgetTester t, String ad, Widget ekran, {Map<String, dynamic>? oturumDegis, Map<String, String> ek = const {}, double enCok = .75}) async {
       _sayacKur(t);
       t.view.physicalSize = const Size(1366, 768);
       t.view.devicePixelRatio = 1;
