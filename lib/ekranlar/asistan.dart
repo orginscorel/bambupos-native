@@ -6,6 +6,7 @@ import '../core/bicim.dart';
 import '../core/durum.dart';
 import '../core/tema.dart';
 import '../ortak/ortak.dart';
+import 'tedarik/belge.dart' show belgeAc;
 
 /// PATRON ASİSTANI (2026-12-01) — analiz tabanlı, salt-okur.
 ///
@@ -520,6 +521,16 @@ class _YanitKarti extends StatelessWidget {
       parcalar.add(Text(kaynakMetin, style: TextStyle(fontSize: 11, color: r.silik, height: 1.4)));
     }
 
+    // İndirme düğmeleri (malzeme tüketimi PDF / Excel): oturum çereziyle
+    // indirilir, cihazın görüntüleyicisinde açılır.
+    final indirmeler = yanit.l('indirmeler');
+    if (indirmeler.isNotEmpty) {
+      parcalar.add(const SizedBox(height: 10));
+      parcalar.add(Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final d in indirmeler.take(3)) _IndirDugme(d: d),
+      ]));
+    }
+
     // Öneriler (takip)
     final oneriler = (yanit['oneriler'] is List) ? (yanit['oneriler'] as List).map((e) => e.toString()).toList() : const <String>[];
     if (oneriler.isNotEmpty) {
@@ -709,6 +720,58 @@ class _Cip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: dolu ? Colors.transparent : r.kenar)),
           child: Text(ad, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: dolu ? r.birincil : r.metin)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asistan yanıtındaki dosya indirme düğmesi (PDF / Excel).
+class _IndirDugme extends StatefulWidget {
+  const _IndirDugme({required this.d});
+  final Map<String, dynamic> d;
+  @override
+  State<_IndirDugme> createState() => _IndirDugmeState();
+}
+
+class _IndirDugmeState extends State<_IndirDugme> {
+  bool _mesgul = false;
+
+  Future<void> _ac() async {
+    if (_mesgul) return;
+    setState(() => _mesgul = true);
+    try {
+      await belgeAc({
+        'url': widget.d.s('url'),
+        'ad': widget.d.s('dosya', widget.d.s('bicim') == 'pdf' ? 'malzeme-tuketimi.pdf' : 'malzeme-tuketimi.xlsx'),
+        'mime': widget.d.s('mime'),
+        'id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      });
+    } finally {
+      if (mounted) setState(() => _mesgul = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = context.pa;
+    final pdf = widget.d.s('bicim') == 'pdf';
+    return Material(
+      color: r.birincilYumusak,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _mesgul ? null : _ac,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (_mesgul)
+              SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: r.birincil))
+            else
+              Icon(pdf ? Icons.picture_as_pdf_rounded : Icons.table_chart_rounded, size: 17, color: r.birincil),
+            const SizedBox(width: 6),
+            Text(widget.d.s('ad', pdf ? 'PDF indir' : 'Excel indir'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: r.birincil)),
+          ]),
         ),
       ),
     );
