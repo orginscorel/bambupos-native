@@ -2015,8 +2015,17 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   Future<void> _odemeAlAc() async {
     final s = _aktif;
     if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor) return;
-    await _hesapTaze();
-    if (!mounted || !identical(s, _aktif)) return;
+    // HIZ (2026-12-22, 1.2.183, Cofil "ödeme ekranı geç açılıyor"): pencere AĞ BEKLEMEDEN
+    // açılır. Toplam 10 sn'den eskiyse tazeleme arkada sürer; bu arada pencere "hesaplanıyor"
+    // sayar ve ödeme tuşu yanıtı bekleyip yeni tutarla devam eder (happy hour sınırı korunur).
+    if (_taze == null) {
+      final f = _hesapTaze();
+      _taze = f;
+      unawaited(f.whenComplete(() {
+        if (identical(_taze, f)) _taze = null;
+        if (mounted) _hesapBildirim.value++;
+      }));
+    }
     void uyar(String m) => context.bildir2(m, '', hata: true);
     if (_hesaplaniyor) return uyar('Tutar hesaplanıyor, bir saniye…');
     if (_hesapHata != null) return uyar(_hesapHata!);
@@ -2034,6 +2043,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (parcalar.isEmpty) return;
     await _ode('${parcalar.last['method']}', parcalar: parcalar);
   }
+
+  /// Arkada süren ödeme öncesi tazeleme (pencere açıkken "hesaplanıyor").
+  Future<void>? _taze;
 
   /// Pencere açılırken sepet toplamı en çok 10 sn eski olsun (web hesapTaze, happy hour sınırı).
   Future<void> _hesapTaze() async {
@@ -5153,7 +5165,9 @@ class _OdemeAlKopru implements OdemeAlKaynak {
   @override
   int get toplam => e._toplamOf(_s);
   @override
-  bool get hesaplaniyor => e._hesaplaniyor;
+  bool get hesaplaniyor => e._hesaplaniyor || e._taze != null;
+  @override
+  Future<void> hesapBekle() => e._taze ?? Future<void>.value();
   @override
   String? get hesapHata => e._hesapHata;
 

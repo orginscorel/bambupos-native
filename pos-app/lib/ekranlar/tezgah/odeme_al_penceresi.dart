@@ -114,6 +114,9 @@ abstract class OdemeAlKaynak {
   bool get hesaplaniyor;
   String? get hesapHata;
 
+  /// Arkada süren toplam tazelemesi bitince tamamlanır (yoksa hemen).
+  Future<void> hesapBekle();
+
   List<OdemeAlParca> get odemeler;
   void odemeEkle(OdemeAlParca p);
   OdemeAlParca? odemeSil(int i);
@@ -263,6 +266,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
   void initState() {
     super.initState();
     k.degisim.addListener(_degisti);
+    _sonKalan = _kalan;
     if (_mod != OdemeAlMod.urun) _tutarYaz(_kalan);
   }
 
@@ -273,8 +277,18 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
     super.dispose();
   }
 
+  /// Otomatik yazılan tutarın dayandığı kalan: arkadaki tazeleme toplamı değiştirirse
+  /// (elle yazılmamışsa) tutar yeni kalana eşitlenir.
+  int _sonKalan = 0;
+  bool _bekliyor = false;
+
   void _degisti() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      final y = _kalan;
+      if (y != _sonKalan && _mod == OdemeAlMod.tutar && _oto && _tutar == OdemeAlHesap.kurusMetin(math.max(0, _sonKalan))) _tutarYaz(y);
+      _sonKalan = y;
+    });
   }
 
   // ───────── türetilenler (web computed) ─────────
@@ -404,11 +418,27 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
   }
 
   Future<void> _al(String method, {bool maliYok = false}) async {
-    if (_bitti) return;
+    if (_bitti || _bekliyor) return;
     setState(() {
       _hata = '';
       _sil = null;
     });
+    if (k.hesaplaniyor) {
+      // Pencere ağ beklemeden açıldı: tazeleme sürüyorsa yanıtı bekle, yeni tutarla devam.
+      setState(() {
+        _bekliyor = true;
+        _hata = 'Tutar hesaplanıyor, bir saniye…';
+      });
+      try {
+        await k.hesapBekle().timeout(const Duration(seconds: 6), onTimeout: () {});
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _bekliyor = false;
+        _hata = '';
+      });
+      if (_bitti) return;
+    }
     final kalan = _kalan;
     final tutar = _etkinTutar;
     final h = k.hesaplaniyor

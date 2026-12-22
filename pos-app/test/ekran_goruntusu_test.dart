@@ -539,11 +539,16 @@ void main() {
     await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim-3')), matching: find.byType(TextField)), 'Can');
     await _bekle(t);
     await _yaz(t, '14-secim-v5-uc-bardak');
-    // Ekran klavyesi açıkken pencere klavyenin üstüne küçülür, üst üste binmez.
-    EkranKlavyesi.yukseklik.value = 300;
+    // Ekran klavyesi (gerçek panel): pencere boyu korunur, odaktaki alan + Sepete ekle görünür (1.2.183).
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-isim-3')), matching: find.byType(EditableText)));
     await _bekle(t);
     await _yaz(t, '14-secim-v5-klavye');
-    EkranKlavyesi.yukseklik.value = 0;
+    EkranKlavyesi.kapat();
+    await _bekle(t);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-not')), matching: find.byType(EditableText)));
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-klavye-not');
+    EkranKlavyesi.kapat();
     await _bekle(t);
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
@@ -2250,6 +2255,35 @@ void main() {
         'gorseller': <String, String>{},
       },
     }),
+    // 2026-12-22 v5 Kurumsal şablon (duzen: kavis) — karşılama / sipariş / ödendi.
+    for (final (kd, v) in [
+      ('karsilama', <String, dynamic>{'durum': 'bos', 'kalemler': <Object>[]}),
+      ('siparis', <String, dynamic>{
+        'durum': 'siparis', 'siparis_no': 42,
+        'kalemler': [
+          {'ad': 'Latte', 'varyant': 'Büyük · Yulaf sütü', 'adet': 1, 'birim_fiyat_minor': 17000, 'tutar_minor': 17000},
+          {'ad': 'Brownie', 'varyant': 'Sıcak servis', 'adet': 1, 'birim_fiyat_minor': 23000, 'tutar_minor': 23000},
+          {'ad': 'Çay', 'varyant': 'İnce belli', 'adet': 2, 'birim_fiyat_minor': 3500, 'tutar_minor': 7000},
+          {'ad': 'Ice Americano', 'varyant': 'Orta · Ekstra shot', 'adet': 1, 'birim_fiyat_minor': 17000, 'tutar_minor': 17000},
+        ],
+        'ara_toplam_minor': 64000, 'indirim_minor': 4000, 'toplam_minor': 60000, 'odenen_minor': 0, 'kalan_minor': 60000,
+        'sadakat': {'uye_adi': 'Ayşe Yılmaz', 'kartlar': [{'ad': 'Kahve kartı', 'damga': 7, 'hedef': 10, 'artis': 1}]},
+      }),
+      ('odendi', <String, dynamic>{
+        'durum': 'odendi', 'siparis_no': 42, 'odeme_yontemi': 'Kart', 'kalemler': <Object>[], 'toplam_minor': 60000, 'ara_toplam_minor': 60000,
+        'indirim_minor': 0, 'odenen_minor': 60000, 'kalan_minor': 0,
+        'sadakat': {'uye_adi': 'Ayşe Yılmaz', 'islendi': true, 'kartlar': [{'ad': 'Kahve kartı', 'damga': 8, 'hedef': 10, 'artis': 1}]},
+      }),
+    ])
+      ('kavis-$kd', {
+        ...v,
+        'marka': 'Örnek Kafe', 'ayar': {'karsilama': 'Hoş geldiniz', 'tesekkur': 'Teşekkürler!'},
+        'kunye': {'sube': 'Merkez şube', 'kasa': 'Kasa 1', 'kasiyer': 'Hamza'},
+        'ek': {
+          'tema': {'sablon': 'pin', 'duzen': 'kavis', 'goster': {'konfeti': false}, 'yazi': {'kampanya': '10 kahveye 1 kahve bizden', 'kampanya_alt': 'Sadakat kartınızı sorun'}},
+          'gorseller': <String, String>{},
+        },
+      }),
     // 2026-12-20 çapraz satış: seçenek penceresi açıkken (sepet boş) öneri katmanı, biri seçili.
     ('capraz-pencere', {
       'durum': 'bos', 'kalemler': <Object>[], 'marka': 'Demo Kafe', 'ayar': {'karsilama': 'Hoş geldiniz'},

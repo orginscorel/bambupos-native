@@ -302,6 +302,7 @@ class UygulamaDurumu extends ChangeNotifier {
     // Kapalıyken de işlenir: ikinci ekran izleyicisi işletmenin "otomatik aç" ayarını buradan öğrenir.
     final logo = o.isletmeLogo;
     me.marka(o.isletme, logo == null ? null : (logo.startsWith('http') ? logo : api.taban.resolve(logo).toString()), o.musteriEkrani);
+    me.kunye(sube: o.sube, kasa: o.cihazAd, kasiyer: o.operatorVar ? o.operatorAd : null);
     // CİHAZA BAĞLI (2026-12-21): müşteri ekranı izlemesi oturum (cihaz eşlemesi) gelince başlar;
     // hangi personelin girdiğine, PIN ekranına ya da açık ekrana bağlı değildir. Operatör
     // değişince açık ekrana son hal (marka/ayar/reklam dahil) baştan gönderilir.

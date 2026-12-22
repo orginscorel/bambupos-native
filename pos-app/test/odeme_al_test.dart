@@ -1,5 +1,7 @@
 // Tezgâh "Ödeme al" penceresi (web Panel/Tezgah/Index.vue par penceresi birebir):
 // saf hesaplar + sahte kaynakla akış (tutar, ürün seç, eşit böl, Diğer, 12 ödeme, geri ver).
+import 'dart:async';
+
 import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah/odeme_al_penceresi.dart';
 import 'package:bambumpos_pos/ekranlar/ust_bildirim.dart';
@@ -158,6 +160,38 @@ void main() {
       expect(sonuc?.son?.method, 'cash');
       expect(sonuc?.son?.tutar, 32000);
       expect(k.odemeler.length, 1); // son ödeme sepete yazılmaz, ekran gönderir
+    });
+
+    testWidgets('ağ beklemeden açılır: tazeleme sürerken ödeme yanıtı bekler, yeni tutarla alır', (t) async {
+      final k = demoKaynak()
+        ..hesaplaniyor = true
+        ..tazeleme = Completer<void>();
+      OdemeAlSonuc? sonuc;
+      t.view.physicalSize = const Size(1440, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        theme: temaKur(),
+        home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () async => sonuc = await odemeAlAc(c, k), child: const Text('Aç')))),
+      ));
+      await t.tap(find.text('Aç'));
+      await t.pumpAndSettle();
+      expect(tutar(t), '520'); // önbellekteki toplamla anında açıldı
+      await t.tap(find.byKey(const ValueKey('odeme-nakit')));
+      await t.pump();
+      expect(find.text('Tutar hesaplanıyor, bir saniye…'), findsOneWidget);
+      expect(k.odemeler, isEmpty);
+      // Sunucu yeni toplamı döndü (ör. happy hour başladı): otomatik tutar yeni kalana eşitlenir.
+      k
+        ..toplam = 50000
+        ..hesaplaniyor = false
+        ..bildir();
+      k.tazeleme!.complete();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 700));
+      await t.pumpAndSettle();
+      expect(sonuc?.son?.method, 'cash');
+      expect(sonuc?.son?.tutar, 50000);
     });
 
     testWidgets('kalanı aşan tutar reddedilir; Temizle / 1/2 / 1/3', (t) async {

@@ -94,6 +94,15 @@ class MusteriEkrani {
 
   String? _logoHam;
 
+  /// v5 künyesi (2026-12-22): sol panelde şube, kasa adı ve "Kasiyeriniz: …" satırı.
+  Map<String, String> _kunye = const {};
+  void kunye({String? sube, String? kasa, String? kasiyer}) {
+    final k = {'sube': (sube ?? '').trim(), 'kasa': (kasa ?? '').trim(), 'kasiyer': (kasiyer ?? '').trim()};
+    if (jsonEncode(k) == jsonEncode(_kunye)) return;
+    _kunye = k;
+    _gonder();
+  }
+
   /// İşletme ayarı (otomatik aç kapalı mı?) oturumdan geldi mi — gelmeden kendiliğinden açılmaz.
   bool _ayarGeldi = false;
 
@@ -362,7 +371,7 @@ class MusteriEkrani {
   }
 
   String _paket({bool ekli = false}) =>
-      jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
+      jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'kunye': _kunye, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
 
   /// TAKILMA ÖNLEMİ (2026-12-20, web 0.38.82): son hal 3 sn'de bir yeniden gönderilir; kaçan bir
   /// yayın (ekran yeniden bağlanırken vb.) eski sepeti ekranda kalıcı bırakmasın. Ekran aynı

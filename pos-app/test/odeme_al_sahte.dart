@@ -1,5 +1,7 @@
 // Ödeme al penceresi için sahte kaynak (tezgâh ekranı yerine): sunucu hesabını
 // taklit eder — toplam sabit, seçilenlerin tutarı satır tutarlarının toplamı.
+import 'dart:async';
+
 import 'package:bambumpos_pos/ekranlar/tezgah/odeme_al_penceresi.dart';
 import 'package:flutter/foundation.dart';
 
@@ -26,6 +28,13 @@ class SahteOdemeKaynak implements OdemeAlKaynak {
   bool hesaplaniyor = false;
   @override
   String? hesapHata;
+  /// Arkadaki toplam tazelemesi (tezgâh: pencere ağ beklemeden açılır).
+  Completer<void>? tazeleme;
+  @override
+  Future<void> hesapBekle() => tazeleme?.future ?? Future<void>.value();
+
+  /// "Sunucu" yanıtı geldi: değişimi duyur.
+  void bildir() => _degisim.value++;
   @override
   final List<({String k, String ad})> yontemler;
   @override
