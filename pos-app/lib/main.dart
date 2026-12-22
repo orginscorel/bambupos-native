@@ -25,6 +25,7 @@ import 'ekranlar/kasa_hatirlatma.dart';
 import 'ekranlar/musteri_ekrani_gorunumu.dart';
 import 'ekranlar/pin_ekrani.dart';
 import 'ekranlar/ortak.dart';
+import 'ekranlar/performans_gostergesi.dart';
 import 'ekranlar/ust_bildirim.dart';
 
 Future<void> main([List<String> args = const []]) async {
@@ -156,6 +157,8 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
           UstBildirim(durum: widget.durum),
           // Doğum günü kutlaması: her şeyin üstünde (PIN girişinden hemen sonra).
           DogumGunuKatmani(durum: widget.durum),
+          // Gizli tanı: kare/sn ve etkin süs döngüsü (Akıcılık › Performans göstergesi).
+          const PerformansGostergesi(),
         ]),
       );
 

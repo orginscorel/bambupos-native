@@ -13,11 +13,14 @@ import 'package:video_player/video_player.dart';
 const bool reklamVideoDestekli = true;
 
 class ReklamVideo extends StatefulWidget {
-  const ReklamVideo({super.key, required this.url, this.poster, this.ses = false, required this.bitti, this.yedekSureMs = 15000});
+  const ReklamVideo({super.key, required this.url, this.poster, this.ses = false, required this.bitti, this.yedekSureMs = 15000, this.oynuyor});
   final String url;
   final String? poster;
   final bool ses;
   final VoidCallback bitti;
+
+  /// Video oynamaya başladı (alanı tamamen örtüyor); arkadaki kapak çizilmeyebilir.
+  final VoidCallback? oynuyor;
 
   /// Video açılamazsa kapağın ekranda kalacağı süre.
   final int yedekSureMs;
@@ -52,6 +55,7 @@ class _ReklamVideoState extends State<ReklamVideo> {
       final sure = v.value.duration;
       _bekci = Timer(sure > Duration.zero ? sure + const Duration(seconds: 5) : const Duration(minutes: 3), _son);
       setState(() {});
+      widget.oynuyor?.call();
     } catch (_) {
       if (!mounted) return;
       setState(() => _hata = true);

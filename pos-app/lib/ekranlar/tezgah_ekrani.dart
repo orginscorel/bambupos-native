@@ -701,6 +701,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _esBaslat();
     _yukle();
     _yoklama = Timer.periodic(const Duration(seconds: 8), (_) {
+      // 1.2.185: uygulama arka plandayken / üstte tam sayfa ekran açıkken yoklama yok.
+      if (!mounted || !context.yoklamaUygun) return;
       _siparisYukle();
       // Konsolda ürün/boy/ek ürün/servis ayarı değişince açık tezgâh da görsün: ~16 sn'de bir
       // katalog sürümü sorulur (ETag); değişmediyse sunucu 304 döner, gövde inmez.
@@ -3998,7 +4000,9 @@ class _SiparisListesiState extends State<_SiparisListesi> {
   void initState() {
     super.initState();
     e._siparisSurum.addListener(_tazele);
-    _zaman = Timer.periodic(const Duration(seconds: 5), (_) => e._siparisYukle());
+    _zaman = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && context.yoklamaUygun) e._siparisYukle();
+    });
   }
 
   void _tazele() {
@@ -4937,13 +4941,16 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
     super.didChangeDependencies();
     // Testlerde (pumpAndSettle) ve "hareketi azalt" açıkken sonsuz animasyon yok.
     final h = !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) && (CanliLogoKarti.testteCanli || !Platform.environment.containsKey('FLUTTER_TEST'));
+    // 1.2.185: üstünde tam sayfa ekran açıkken (TickerMode kapalı) süs döngüleri kare istemez.
+    _donguO.baglan(context);
+    _nefesO.baglan(context);
     if (h == _hareket && (_donguO.calisiyor || !h)) return;
     _hareket = h;
     if (h) {
       _donguO.baslat();
       _nefesO.baslat();
       _selamZaman ??= Timer.periodic(const Duration(seconds: 6), (_) {
-        if (mounted) setState(() => _selam++);
+        if (mounted && _donguO.gorunur) setState(() => _selam++);
       });
     } else {
       _donguO.durdur();
@@ -5017,7 +5024,8 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
             RepaintBoundary(
               child: ScaleTransition(
                 scale: Tween<double>(begin: 1, end: 1.045).animate(CurvedAnimation(parent: _nefes, curve: Curves.easeInOut)),
-                child: widget.logo,
+                // Logo resmi bir kez boyanır; her karede yalnız ölçeklenir.
+                child: RepaintBoundary(child: widget.logo),
               ),
             ),
             const SizedBox(width: 14),

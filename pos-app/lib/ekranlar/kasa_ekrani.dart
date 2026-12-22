@@ -379,7 +379,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     _canli = Timer.periodic(const Duration(seconds: 3), (_) => _canliTazele());
     // OYUN: kart ve satır sayaçları saniye saniye (yalnız süre ücretli işletmede çizer).
     _oyunTik = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_sureUcretli) return;
+      if (!mounted || !_sureUcretli || !context.yoklamaUygun) return;
       if (_oyunCalisiyor || _adisyonlar.any((a) => a.oyun?['basladi'] == true && a.oyun?['durduruldu'] != true && a.oyun?['bitti'] != true)) {
         setState(() {});
       }

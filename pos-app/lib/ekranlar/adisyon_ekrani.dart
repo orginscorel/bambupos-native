@@ -428,7 +428,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
       // Canlı sayaç tikini başlat (bir kez).
       if (_sure != null && (_sure!['saatlik_minor'] ?? 0) is int && (_sure!['saatlik_minor'] as int) > 0 && _sureTiker == null) {
         _sureTiker = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (mounted && _oyunCalisiyor) setState(() => _simdi = DateTime.now());
+          if (mounted && _oyunCalisiyor && context.yoklamaUygun) setState(() => _simdi = DateTime.now());
         });
       }
       // OTOMATİK BAŞLAT (web ile aynı): adisyon açıldığında oyun başlamadıysa ve saatlik

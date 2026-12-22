@@ -87,7 +87,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     });
     _senkronAbone = context.durum.senkron.degisimler.listen(_senkronHaberi);
     _oyunTik = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && (context.durum.oturum?.sureUcretli ?? false) && (_pano?.masalar.any((m) => m.dolu) ?? false)) setState(() {});
+      if (mounted && (context.durum.oturum?.sureUcretli ?? false) && (_pano?.masalar.any((m) => m.dolu) ?? false) && context.yoklamaUygun) setState(() {});
     });
   }
 
