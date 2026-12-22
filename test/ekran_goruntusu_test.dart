@@ -20,6 +20,7 @@ import 'package:bambumpos_personel/ekranlar/destek.dart';
 import 'package:bambumpos_personel/ekranlar/ekibim.dart';
 import 'package:bambumpos_personel/ekranlar/eslesme.dart';
 import 'package:bambumpos_personel/ekranlar/gorevler.dart';
+import 'package:bambumpos_personel/ortak/dogum_gunu.dart';
 import 'package:bambumpos_personel/ortak/gorev_onay.dart';
 import 'package:bambumpos_personel/ekranlar/hedefler.dart';
 import 'package:bambumpos_personel/ekranlar/kabuk.dart';
@@ -669,6 +670,21 @@ void main() {
   ekranlar['60-guncelleme-modal-appstore'] = () => pencereli(menulu(const AnaSayfa(), 0), const GuncellemeBilgi('1.0.23', 'https://x', null), magaza: true);
   ekranlar['60-guncelleme-modal-play'] = () => pencereli(menulu(const AnaSayfa(), 0), const GuncellemeBilgi('', '28', null));
   ekranlar['60-guncelleme-modal-eslesme'] = () => pencereli(const EslesmeEkrani(), const GuncellemeBilgi('1.0.23', 'https://x', null));
+  // 2026-12-22: doğum günü kutlaması (açılışta / 12:00 bildirimine dokununca) — konfeti ortası ve sonu.
+  Widget kutlamali() => Stack(fit: StackFit.expand, children: [
+        menulu(const AnaSayfa(), 0),
+        KutlamaKatmani(
+          tohum: 7,
+          otomatikKapan: null,
+          kutlama: Kutlama.oku(const {
+            'kutla': true, 'ad': 'Muhammet', 'tam_ad': 'Muhammet Ali Yeni', 'yas': 27, 'baslik': 'İyi ki doğdun, Muhammet!',
+            'mesaj': 'Nice beraber senelerimize. Yeni yaşın sağlık, mutluluk ve başarı getirsin.',
+            'imza': 'Çamlık Sosyal Tesisleri ailesi', 'ust_yazi': 'Doğum günün kutlu olsun', 'tarih': '2026-12-22',
+          })!,
+        ),
+      ]);
+  ekranlar['61-dogum-gunu-konfeti'] = kutlamali;
+  ekranlar['61-dogum-gunu-son'] = kutlamali;
   // KONUM KAPISI: konsolda konum kuralı açık, izin yok → tüm sayfaların üstünde.
   Widget kapili(KonumDurum d) {
     Uyg.hesap.value = {...?Uyg.hesap.value, 'mesai_konum': {'zorunlu': true, 'yaricap_m': 150}};
@@ -725,7 +741,7 @@ void main() {
       testWidgets('${e.key} ${b.key}', (t) async {
         t.view.physicalSize = b.value;
         t.view.devicePixelRatio = 1;
-        if (e.key.startsWith('00-menu') || e.key.startsWith('60-')) {
+        if (e.key.startsWith('00-menu') || e.key.startsWith('60-') || e.key.startsWith('61-')) {
           t.view.padding = const FakeViewPadding(bottom: 34);
           t.view.viewPadding = const FakeViewPadding(bottom: 34);
         }
@@ -735,8 +751,9 @@ void main() {
         }
         addTearDown(t.view.reset);
         await t.pumpWidget(_uygulama(e.value()));
-        await _bekle(t);
+        await _bekle(t, e.key.endsWith('-konfeti') ? 10 : 30); // konfeti tepe noktasında
         if (e.key.endsWith('-kucuk')) await _bekle(t, 60); // 4 sn sonra küçülür
+        if (e.key == '61-dogum-gunu-son') await _bekle(t, 60); // konfeti 5 sn'de biter
         // Konum satırı sayfanın aşağısında: oraya kaydır.
         // Stok & Tedarik ana sayfa kartı (Ekibim kartının altında): oraya kaydır.
         if (e.key.startsWith('41-tedarik-ana')) {

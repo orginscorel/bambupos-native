@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../ortak/dogum_gunu.dart';
 import '../ortak/ortak.dart';
 import 'api.dart';
 import 'durum.dart';
@@ -350,7 +351,8 @@ class BildirimMerkezi {
 String? bildirimUrl(Map n) {
   final u = n['url'] ?? (n['data'] is Map ? (n['data'] as Map)['url'] : null);
   final s = u?.toString();
-  return s == null || s.isEmpty ? null : s;
+  if (s == null || s.isEmpty) return dogumGunuBildirimi(n) ? '/dogum-gunu' : null;
+  return s;
 }
 
 /// "Yeni vardiya / Vardiyan değişti / Vardiya iptal" bildirimi mi? (url /vardiyam)

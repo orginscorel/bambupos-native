@@ -8,6 +8,7 @@ import '../core/guncelleme.dart';
 import '../core/konum.dart';
 import '../core/durum.dart';
 import '../core/tema.dart';
+import '../ortak/dogum_gunu.dart';
 import '../ortak/ortak.dart';
 import 'ana_sayfa.dart';
 import 'bildirimler.dart';
@@ -43,6 +44,11 @@ Future<T?> git<T>(BuildContext context, Widget sayfa) => Navigator.of(context).p
 void adreseGit(String url) {
   final ctx = Uyg.navigator.currentContext;
   if (ctx == null) return;
+  // 12:00 doğum günü bildirimi → kutlama kartı + konfeti.
+  if (dogumGunuAdresi(url)) {
+    DogumGunu.bildirimdenAc();
+    return;
+  }
   final uri = Uri.tryParse(url);
   final yol = uri?.path ?? url;
   // Stok & Tedarik bildirimleri: /tedarik/fatura/<id>, /tedarik/faturalar?durum=gecikti|acik
@@ -147,6 +153,10 @@ class _KabukState extends State<Kabuk> with WidgetsBindingObserver {
       Future<void>.delayed(const Duration(milliseconds: 700), () {
         if (mounted) Guncelleme.acilistaDenetle();
       });
+      // Bugün doğum günü mü? (günde bir kez kart + konfeti)
+      Future<void>.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted) DogumGunu.denetle();
+      });
     });
   }
 
@@ -157,6 +167,8 @@ class _KabukState extends State<Kabuk> with WidgetsBindingObserver {
       BildirimMerkezi.devam();
       // Uygulamaya dönünce yeni sürüm var mı tekrar bak (30 dk sınırı içinde).
       Guncelleme.bak();
+      // Gece yarısını geçen ya da sabahtan açık kalan uygulamada da doğum günü kartı.
+      DogumGunu.denetle();
       // Shift planı değişmiş olabilir: sesli hatırlatmaları tazele (Android, 15 dk sınırı).
       BildirimMerkezi.hatirlatmaTazele();
       // Konsolda değişen ayarlar (ör. mesai konum kuralı) hemen gelsin.
