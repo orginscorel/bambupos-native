@@ -539,11 +539,16 @@ void main() {
     await t.enterText(find.descendant(of: find.byKey(const ValueKey('tz-isim-3')), matching: find.byType(TextField)), 'Can');
     await _bekle(t);
     await _yaz(t, '14-secim-v5-uc-bardak');
-    // Ekran klavyesi açıkken pencere klavyenin üstüne küçülür, üst üste binmez.
-    EkranKlavyesi.yukseklik.value = 300;
+    // Ekran klavyesi (gerçek panel): pencere boyu korunur, odaktaki alan + Sepete ekle görünür (1.2.183).
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-isim-3')), matching: find.byType(EditableText)));
     await _bekle(t);
     await _yaz(t, '14-secim-v5-klavye');
-    EkranKlavyesi.yukseklik.value = 0;
+    EkranKlavyesi.kapat();
+    await _bekle(t);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('tz-not')), matching: find.byType(EditableText)));
+    await _bekle(t);
+    await _yaz(t, '14-secim-v5-klavye-not');
+    EkranKlavyesi.kapat();
     await _bekle(t);
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);

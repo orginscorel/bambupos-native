@@ -15,13 +15,18 @@ import '../app/hareket.dart';
 
 import '../app/tema.dart';
 import '../core/bicim.dart';
+import '../core/cizim_modu.dart';
 import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
-import 'ekran_klavyesi.dart' show KlavyeliAlan, KlavyePayi;
+import 'ekran_klavyesi.dart' show EkranKlavyesi, KlavyeliAlan, KlavyePayi;
 import 'capraz_satis.dart';
 import 'hazir_not_cipleri.dart';
 import 'urun_gorseli.dart';
 import 'urun_secimi.dart' show UrunSecimi;
+
+/// Seçim penceresinin (gövde) build sayısı — test: ekran klavyesi tuşunda artmamalı.
+@visibleForTesting
+int tezgahSecimBuildSayaci = 0;
 
 /// Web NOTLAR ile aynı hazır özel istekler.
 const tezgahNotlari = ['Az buzlu', 'Ekstra sıcak', 'Ilık', 'Az şekerli', 'Kapaklı', 'Pipetsiz'];
@@ -63,12 +68,14 @@ Future<UrunSecimi?> tezgahSecimiAc(
         clipBehavior: Clip.antiAlias,
         child: SafeArea(top: dar, bottom: dar, child: icerik),
       );
-      // EKRAN KLAVYESİ (2026-12-17): isim / Not'a dokununca açılan klavye pencerenin
-      // üstüne binmez — pencere klavyenin üstünde kalan alana küçülür, odaktaki alan
-      // görünür alana kayar (KlavyePayi; ağaç her durumda aynı kalır, odak kaybolmaz).
+      // EKRAN KLAVYESİ: dar ekranda (tam ekran sayfa) içerik klavyenin üstüne daralır.
       if (dar) return KlavyePayi(dolgu: true, child: kutu);
-      return KlavyePayi(
-        dolgu: true,
+      // v2 (2026-12-22, Cofil "klavye açılınca aşağıyı öldürüyor, modal küçülüyor"): geniş
+      // ekranda pencere BOYU KORUNUR; pencere yalnız odaktaki alan görünecek kadar yukarı
+      // kayar, "Sepete ekle" şeridi klavyenin hemen üstünde kalır (TezgahKlavyeKaymasi).
+      // Ağaç klavye açık/kapalı aynı (odak kaybolmaz); kayma yalnız Transform — yeniden
+      // yerleşim / ölçüm yok.
+      return TezgahKlavyeKaymasi(
         child: LayoutBuilder(
           builder: (_, k) => Align(
             alignment: Alignment.center,
@@ -82,7 +89,10 @@ Future<UrunSecimi?> tezgahSecimiAc(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(26),
-                    boxShadow: const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
+                    // Zayıf Windows'ta (yazılımla çizim) 90 px bulanıklık her karede pahalı: küçülür.
+                    boxShadow: CizimModu.zayif
+                        ? const [BoxShadow(color: Color(0x660F172A), blurRadius: 28, spreadRadius: -10, offset: Offset(0, 16))]
+                        : const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
                   ),
                   child: kutu,
                 ),
@@ -138,7 +148,13 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   /// Adet başına müşteri adı (1. bardak, 2. bardak…); boş olan bir öncekinin adını alır.
   late final List<TextEditingController> _kisiler = [_yeniKisi(widget.kisi ?? '')];
 
-  TextEditingController _yeniKisi(String t) => TextEditingController(text: t)..addListener(() => setState(() {}));
+  /// HIZ (2026-12-22, 1.2.183): yazı denetleyicileri pencereyi setState ile YENİDEN KURMAZ —
+  /// her ekran klavyesi tuşu eskiden tüm pencereyi (akış ölçümü dahil) baştan çiziyordu.
+  /// Yazıya bağlı küçük parçalar (başlık özeti, Not kartı, isim satırı) [ListenableBuilder] ile.
+  TextEditingController _yeniKisi(String t) => TextEditingController(text: t);
+
+  /// Başlık özetinin bağlı olduğu yazılar (Not + isimler).
+  Listenable get _metinler => Listenable.merge([_not, ..._kisiler]);
 
   /// Adet değişince isim alanı sayısı eşitlenir (silinen alanın yazısı kaybolur).
   void _adetAyarla(int n) => setState(() {
@@ -170,7 +186,6 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           ? [for (final s in g.secenekler) if (widget.secili!.contains(s.id)) s.id]
           : [for (final s in g.secenekler) if (s.varsayilan) s.id];
     }
-    _not.addListener(() => setState(() {}));
     // Düzenlemede ya da adetle açılışta isim alanları adetle eşit.
     while (_kisiler.length < _adet) {
       _kisiler.add(_yeniKisi(''));
@@ -388,6 +403,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
      Dar (telefon): tek sütun kayar — İsim, Boy, Bardak tipi, özellikler. */
   @override
   Widget build(BuildContext context) {
+    tezgahSecimBuildSayaci++;
     final dar = widget.dar;
     final Widget govde;
     if (dar) {
@@ -477,16 +493,24 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   bool _alcak = false;
 
   /// Not (v9, web .v7-not): yalnız uzayan yazı alanı (160 karakter); 120'yi geçince n/160.
-  Widget _solNot() {
-    final dolu = _not.text.trim().isNotEmpty;
-    final n = _not.text.length;
-    return _v7Kart(
-      ikon: (r) => Icon(Icons.chat_bubble_outline_rounded, size: 15, color: r),
-      ad: 'Not',
-      sag: n > 120 ? '$n/160' : null,
-      dolu: dolu,
-      altBosluk: 0,
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget _solNot() => ListenableBuilder(
+        listenable: _not,
+        child: _solNotAlani(),
+        builder: (_, alan) {
+          final n = _not.text.length;
+          return _v7Kart(
+            ikon: (r) => Icon(Icons.chat_bubble_outline_rounded, size: 15, color: r),
+            ad: 'Not',
+            sag: n > 120 ? '$n/160' : null,
+            dolu: _not.text.trim().isNotEmpty,
+            altBosluk: 0,
+            child: alan,
+          );
+        },
+      );
+
+  Widget _solNotAlani() {
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
        KlavyeliAlan(
         key: const ValueKey('tz-not'),
         controller: _not,
@@ -511,8 +535,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
        ),
        // Hazır notlar (2026-12-20): işletme tanımladıysa çip; yoksa hiçbir şey.
        HazirNotCipleri(controller: _not, kapsam: 'urun', enCok: 160, ust: 6),
-      ]),
-    );
+      ]);
   }
 
   /// İSİM ALANI: dokununca POS bilgisayarında ekran klavyesi açılır (KlavyeliAlan).
@@ -547,7 +570,12 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     ]);
   }
 
-  Widget _isimSatiri(int i, {required bool buyuk}) {
+  Widget _isimSatiri(int i, {required bool buyuk}) => ListenableBuilder(
+        listenable: Listenable.merge(_kisiler.take(i + 1).toList()),
+        builder: (_, _) => _isimSatiriIc(i, buyuk: buyuk),
+      );
+
+  Widget _isimSatiriIc(int i, {required bool buyuk}) {
     final c = _kisiler[i];
     final dolu = c.text.trim().isNotEmpty;
     final onceki = i > 0 ? _etkinAd(i - 1) : null; // ipucu: "Mehmet (aynı)"
@@ -901,6 +929,8 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     return 'ambalajsız';
   }
 
+  ({String anahtar, _Olcu o, List<List<int>> kolonlar})? _akisOnbellek;
+
   Widget _akis(BuildContext ctx, BoxConstraints k, bool dar) {
     final ogeler = _ogeler;
     // v5 (2026-12-17, işletme: "3 sütun sıkışık, seçenekler küçülmüş"): en çok 2 sütun, rahat ölçü;
@@ -910,18 +940,31 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final olcek = MediaQuery.textScalerOf(ctx);
     const ustBos = 4.0, altBos = 12.0, yanBos = 16.0;
     final yuk = (k.maxHeight.isFinite ? k.maxHeight : 4000) - ustBos - altBos;
-    var secilen = adaylar.last.$1;
-    var kolonlar = <List<int>>[List.generate(ogeler.length, (i) => i)];
-    for (final (o, c) in adaylar) {
-      final kolW = (k.maxWidth - yanBos * 2 - o.izgara * (c - 1)) / c;
-      final h = [for (final x in ogeler) _kartBoyu(x, o, kolW, temel, olcek) + o.kartArasi];
-      final bol = c > 1 ? _akBol(h, c) : [List.generate(ogeler.length, (i) => i)];
-      secilen = o;
-      kolonlar = bol;
-      final enUzun = bol.map((p) => p.fold<double>(0, (t, i) => t + h[i])).reduce(math.max) - o.kartArasi;
-      if (enUzun <= yuk + 1) break;
+    // HIZ (2026-12-22): ölçüm (her seçenek için TextPainter) yalnız ölçü değişince — çip
+    // dokunuşu / yazı / klavye açılışı yeniden ölçtürmez. Ürün pencere boyunca sabit.
+    final anahtar = '$dar|${k.maxWidth}|${k.maxHeight}|${olcek.scale(100)}|${temel.fontSize}|${temel.fontFamily}';
+    final onceki = _akisOnbellek;
+    final List<List<int>> kolonlar;
+    final _Olcu o;
+    if (onceki != null && onceki.anahtar == anahtar) {
+      o = onceki.o;
+      kolonlar = onceki.kolonlar;
+    } else {
+      var secilen = adaylar.last.$1;
+      var kl = <List<int>>[List.generate(ogeler.length, (i) => i)];
+      for (final (o, c) in adaylar) {
+        final kolW = (k.maxWidth - yanBos * 2 - o.izgara * (c - 1)) / c;
+        final h = [for (final x in ogeler) _kartBoyu(x, o, kolW, temel, olcek) + o.kartArasi];
+        final bol = c > 1 ? _akBol(h, c) : [List.generate(ogeler.length, (i) => i)];
+        secilen = o;
+        kl = bol;
+        final enUzun = bol.map((p) => p.fold<double>(0, (t, i) => t + h[i])).reduce(math.max) - o.kartArasi;
+        if (enUzun <= yuk + 1) break;
+      }
+      o = secilen;
+      kolonlar = kl;
+      _akisOnbellek = (anahtar: anahtar, o: o, kolonlar: kolonlar);
     }
-    final o = secilen;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(yanBos, 0, yanBos, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1081,13 +1124,12 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       ));
     }
     // NOT (2026-12-17, işletme: "özel istek yerine NOT; seçmeli değil, yazmalı — önemli bir durum varsa").
-    final dolu = _not.text.trim().isNotEmpty;
-    return _bolum(
+    return ListenableBuilder(listenable: _not, builder: (_, _) => _bolum(
       o,
       ikon: Icon(Icons.edit_note_rounded, size: o.baslikH * .62),
       ad: 'Not',
       sag: _kartGrubu != null ? 'bardağa ve barista ekranına yazılır' : 'barista ekranına yazılır',
-      dolu: dolu,
+      dolu: _not.text.trim().isNotEmpty,
       cipler: const [],
       alt: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
        KlavyeliAlan(
@@ -1114,7 +1156,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
        ),
        HazirNotCipleri(controller: _not, kapsam: 'urun', enCok: 160, ust: 8),
       ]),
-    );
+    ));
   }
 
   Widget _bolum(_Olcu o, {required Widget ikon, required String ad, required String sag, required List<Widget> cipler, Widget? alt, bool dolu = false, bool eksik = false, bool sayac = false, double cipEnAz = _cipEnAz}) {
@@ -1250,7 +1292,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 17 : 18, fontWeight: FontWeight.w800, letterSpacing: -.2, color: Renk.yazi)),
             const SizedBox(height: 1),
-            Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
+            ListenableBuilder(
+              listenable: _metinler,
+              builder: (_, _) => Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
+            ),
           ]),
         ),
         const SizedBox(width: 8),
@@ -1275,9 +1320,22 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       );
 
   Widget _alt(bool dar) {
+    final kayma = _KlavyeKaymaBilgi.of(context);
+    final serit = _altSerit(dar, kayma?.seritAnahtari);
+    if (kayma == null) return serit;
+    // Ekran klavyesi açıkken şerit klavyenin hemen üstüne kayar (yalnız Transform).
+    return ValueListenableBuilder<double>(
+      valueListenable: kayma.serit,
+      child: serit,
+      builder: (_, y, c) => Transform.translate(offset: Offset(0, -y), child: c),
+    );
+  }
+
+  Widget _altSerit(bool dar, Key? anahtar) {
     final eksik = _eksik;
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .25)!;
     return Container(
+      key: anahtar,
       padding: EdgeInsets.fromLTRB(18, 12, 18, dar ? 10 : 14),
       decoration: BoxDecoration(
         color: Renk.yuzey,
@@ -1606,5 +1664,150 @@ class _SvSimge extends StatelessWidget {
         width: boyut,
         height: boyut,
         colorFilter: ColorFilter.mode(renk, BlendMode.srcIn),
+      );
+}
+
+/* ───────── KLAVYE KAYMASI (2026-12-22, 1.2.183) ─────────
+   Cofil: "seçenek penceresinde ekran klavyesi açılınca aşağıyı komple öldürüyor ve
+   modalı küçültüyor". Eskiden pencere KlavyePayi(dolgu) ile klavyenin üstünde kalan
+   alana SIKIŞIYORDU (1366×768'de ~420 px): gövde ezilir, her animasyon karesinde tüm
+   pencere yeniden yerleşir ve akış yeniden ölçülürdü.
+   Şimdi: pencere boyu aynı kalır. Klavye açılınca (ya da klavye açıkken odak başka
+   alana geçince) iki kayma hesaplanır:
+     • yukarı (T): odaktaki alan "Sepete ekle" şeridinin üstünde görünecek kadar,
+       en çok pencerenin altı klavyenin üstüne gelene kadar;
+     • şerit (F = taşma − T): "Sepete ekle" şeridi klavyenin hemen üstünde, her zaman
+       dokunulabilir.
+   Kaymalar yalnız Transform (yerleşim / build yok); klavye kapanınca eski hâl. */
+class TezgahKlavyeKaymasi extends StatefulWidget {
+  const TezgahKlavyeKaymasi({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<TezgahKlavyeKaymasi> createState() => _TezgahKlavyeKaymasiState();
+}
+
+class _KlavyeKaymaBilgi extends InheritedWidget {
+  const _KlavyeKaymaBilgi({required this.durum, required super.child});
+  final _TezgahKlavyeKaymasiState durum;
+
+  static _TezgahKlavyeKaymasiState? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<_KlavyeKaymaBilgi>()?.durum;
+
+  @override
+  bool updateShouldNotify(_KlavyeKaymaBilgi eski) => !identical(eski.durum, durum);
+}
+
+class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTickerProviderStateMixin {
+  /// "Sepete ekle" şeridinin ek yukarı kayması (px).
+  final serit = ValueNotifier<double>(0);
+  final seritAnahtari = GlobalKey(debugLabel: 'tz-alt');
+
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..addListener(_adim);
+  double _t = 0, _tBas = 0, _tHedef = 0, _fBas = 0, _fHedef = 0;
+  bool _planli = false;
+
+  /// Pencerenin şu anki yukarı kayması (test).
+  double get yukari => _t;
+
+  @override
+  void initState() {
+    super.initState();
+    EkranKlavyesi.yukseklik.addListener(_planla);
+    FocusManager.instance.addListener(_odak);
+  }
+
+  @override
+  void dispose() {
+    EkranKlavyesi.yukseklik.removeListener(_planla);
+    FocusManager.instance.removeListener(_odak);
+    _a.dispose();
+    serit.dispose();
+    super.dispose();
+  }
+
+  void _odak() {
+    if (EkranKlavyesi.yukseklik.value > 0) _planla();
+  }
+
+  void _adim() {
+    final k = Curves.easeOutCubic.transform(_a.value);
+    final t = _tBas + (_tHedef - _tBas) * k;
+    if (t != _t) setState(() => _t = t);
+    serit.value = _fBas + (_fHedef - _fBas) * k;
+  }
+
+  void _git(double t, double f) {
+    if ((t - _tHedef).abs() < .5 && (f - _fHedef).abs() < .5) return;
+    _tBas = _t;
+    _fBas = serit.value;
+    _tHedef = t;
+    _fHedef = f;
+    if (Hareket.kapali(context)) {
+      _a.value = 1;
+      _adim();
+      return;
+    }
+    _a.forward(from: 0);
+  }
+
+  void _planla() {
+    if (!mounted || _planli) return;
+    _planli = true;
+    // Klavye paneli ölçüsünü bir sonraki karede yazar; odak da o karede yerleşir.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _planli = false;
+      if (!mounted) return;
+      final h = EkranKlavyesi.yukseklik.value;
+      if (h <= 0) return _git(0, 0);
+      final c = _odaktaki();
+      // Önce alan kendi kaydırmasında görünür olsun (anında), ölçüm sonraki karede.
+      if (c != null) {
+        try {
+          Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        } catch (_) {}
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _hesapla());
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  BuildContext? _odaktaki() {
+    final c = FocusManager.instance.primaryFocus?.context;
+    if (c == null || !c.mounted) return null;
+    return c.findAncestorStateOfType<_TezgahKlavyeKaymasiState>() == this ? c : null;
+  }
+
+  void _hesapla() {
+    if (!mounted) return;
+    final h = EkranKlavyesi.yukseklik.value;
+    if (h <= 0) return _git(0, 0);
+    final ekranH = MediaQuery.sizeOf(context).height;
+    final klavyeUst = ekranH - h;
+    final sb = seritAnahtari.currentContext?.findRenderObject() as RenderBox?;
+    if (sb == null || !sb.hasSize) return;
+    final seritH = sb.size.height;
+    // Kaymasız konum: ölçülen konuma şu anki kaymalar geri eklenir.
+    final pencereAlt = sb.localToGlobal(Offset(0, seritH)).dy + _t + serit.value;
+    final tasma = math.max(0.0, pencereAlt - klavyeUst);
+    if (tasma <= 0) return _git(0, 0);
+    var t = tasma; // odak yoksa (ya da bu pencerede değilse) pencerenin altı klavyenin üstüne
+    final c = _odaktaki();
+    final ab = c?.findRenderObject() as RenderBox?;
+    if (ab != null && ab.hasSize && ab.attached) {
+      final ust = ab.localToGlobal(Offset.zero).dy + _t;
+      final alt = ust + ab.size.height;
+      final sinir = klavyeUst - seritH - 10; // alan şeridin üstünde kalsın
+      t = (alt - sinir).clamp(0.0, tasma);
+      if (ust - t < 8) t = math.max(0.0, ust - 8); // alanın üstü ekrandan taşmasın
+    }
+    _git(t, tasma - t);
+  }
+
+  @override
+  Widget build(BuildContext context) => _KlavyeKaymaBilgi(
+        durum: this,
+        child: Transform.translate(offset: Offset(0, -_t), child: widget.child),
       );
 }
