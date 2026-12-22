@@ -19,6 +19,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'ekran_bilgisi.dart';
+import 'monitor_windows.dart';
+
 /// Müşteri ekranına gönderilen anlık görüntü (web MusteriEkranDurum ile aynı alanlar).
 class MusteriEkranKalem {
   const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not, this.liste, this.etiket});
@@ -93,6 +96,50 @@ class MusteriEkrani {
   }
 
   String? _logoHam;
+
+  /* ── MONİTÖR + EN-BOY TELAFİSİ (2026-12-22, Cofil) ──
+     Windows müşteri monitörünü yanlış (örn. 1024×768) çözünürlükte sürerse panel
+     görüntüyü gerer. Ekran açılırken monitörün fiziksel boyutu/yerel çözünürlüğü
+     okunur, fiziksel oran pakette ('ekran.oran') ekrana gider; görünüm bu oranda
+     çizip pencereye yayar. Ayar (İşletme yönetimi › Müşteri ekranı › Ekran en-boy
+     oranı) elle verildiyse o geçerlidir. Bilgi sunucuya da bildirilir (konsolda görünür). */
+  final monitor = ValueNotifier<EkranBilgisi?>(null);
+  Future<void> Function(Map<String, dynamic> govde)? monitorBildir;
+  String _bildirilen = '';
+
+  /// Testler / sahte: monitörü elle ver.
+  @visibleForTesting
+  EkranBilgisi? Function()? sahteMonitor;
+
+  /// Monitörü yeniden oku (ekran açılırken, çözünürlük değişince). Değişirse ekrana + sunucuya gider.
+  void monitorYenile() {
+    final m = sahteMonitor != null ? sahteMonitor!() : (_windows ? MonitorWindows.oku() : null);
+    if (m != null && m != monitor.value) monitor.value = m;
+    if (m != null) {
+      final g = m.sunucuJson();
+      final ham = jsonEncode(g);
+      if (ham != _bildirilen && monitorBildir != null) {
+        _bildirilen = ham;
+        unawaited(monitorBildir!(g).catchError((Object e) {
+          _bildirilen = '';
+          debugPrint('monitör bildirilemedi: $e');
+        }));
+      }
+    }
+    _gonder();
+  }
+
+  /// Çözünürlük değişince: monitörü yeniden oku; ekran açıksa yeni boyutta yeniden aç.
+  Future<void> yenidenAc() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    final acikti = acik.value;
+    if (acikti) await kapat();
+    monitorYenile();
+    if (acikti) await ac();
+  }
+
+  /// Ekrana giden fiziksel oran (ayar elle verildiyse o, yoksa algılanan).
+  double? get fizikselOran => ayardanOran(_ayar, monitor.value);
 
   /// v5 künyesi (2026-12-22): sol panelde şube, kasa adı ve "Kasiyeriniz: …" satırı.
   Map<String, String> _kunye = const {};
@@ -371,7 +418,7 @@ class MusteriEkrani {
   }
 
   String _paket({bool ekli = false}) =>
-      jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'kunye': _kunye, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
+      jsonEncode({..._son, 'marka': _marka, 'logo': _logo, 'ayar': _ayar, 'kunye': _kunye, 'ekran': {'oran': fizikselOran}, if (ekli) 'ek': _ek, 'ts': DateTime.now().millisecondsSinceEpoch});
 
   /// TAKILMA ÖNLEMİ (2026-12-20, web 0.38.82): son hal 3 sn'de bir yeniden gönderilir; kaçan bir
   /// yayın (ekran yeniden bağlanırken vb.) eski sepeti ekranda kalıcı bırakmasın. Ekran aynı
@@ -401,6 +448,7 @@ class MusteriEkrani {
   /* ── Windows: ikinci süreç + yerel WebSocket ── */
 
   Future<void> _windowsAc() async {
+    monitorYenile();
     _sunucu = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _sunucu!.listen((r) async {
       if (!WebSocketTransformer.isUpgradeRequest(r)) {
