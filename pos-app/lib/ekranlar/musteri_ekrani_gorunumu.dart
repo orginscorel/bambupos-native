@@ -14,6 +14,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app/hareket.dart';
 import '../core/bicim.dart';
 import '../core/ekran_bilgisi.dart';
+import '../core/kalici_dosya.dart';
 import '../core/sadakat_qr.dart' show sadakatMaske;
 import 'isletme_logosu.dart';
 import 'reklam_video.dart';
@@ -44,14 +45,31 @@ class EnBoyTelafisi extends StatelessWidget {
       });
 }
 
+/// Ana sürecin yazdığı açılış önbelleğini okur (Windows ikinci süreç, runApp'ten önce):
+/// {durum: bos, marka, logo, ayar, kunye, ekran, ek}. Logo disk önbelleğinden belleğe alınır.
+/// Dosya yok / bozuksa null (perde → ilk paket).
+Future<Map<String, dynamic>?> musteriEkraniOnbellegi(String yol) async {
+  if (yol.isEmpty) return null;
+  try {
+    final ham = await AtomikDosya.oku(yol, gecerli: AtomikDosya.jsonMu);
+    if (ham == null) return null;
+    final v = (jsonDecode(ham) as Map).cast<String, dynamic>();
+    final logo = v['logo'];
+    if (logo is String && logo.isNotEmpty) await IsletmeLogosu.onIsit(logo).timeout(const Duration(seconds: 1), onTimeout: () {});
+    return {...v, 'durum': 'bos', 'kalemler': const <Object>[]};
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Windows: `--port=N` ile ana sürecin yerel WebSocket'ine bağlanır.
 /// Android: presentation_displays motor kanalından ("DataTransfer") dinler.
 class MusteriEkraniUygulamasi extends StatelessWidget {
   const MusteriEkraniUygulamasi({super.key, this.port, this.ilkVeri});
   final int? port;
 
-  /// Ekran görüntüsü testi için başlangıç verisi.
-  @visibleForTesting
+  /// Başlangıç verisi: Windows ikinci süreçte cihaz önbelleğindeki son hal (şablon, marka,
+  /// logo, künye; `--onbellek=`), testlerde ekran verisi.
   final Map<String, dynamic>? ilkVeri;
 
   @override
@@ -100,6 +118,10 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   // Video oynayıp alanı tamamen örttüğünde arkasındaki bulanık kapak çizilmez.
   bool _videoOrttu = false;
   late Map<String, dynamic> _d = widget.ilkVeri ?? const {'durum': 'bos'};
+  // İLK KARE PERDESİ (1.2.185): hiç veri (önbellek / ana ekran paketi) yokken şablonsuz
+  // varsayılan düzen çizilmez — kavis zemin rengi görünür, ilk paket gelince içerik belirir.
+  late bool _veriGeldi = widget.ilkVeri != null;
+  Timer? _perdeSure;
   WebSocket? _soket;
   Timer? _yeniden;
   Timer? _tesekkur;
@@ -122,6 +144,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       o.baslat();
     }
     _pkDenetle(_d);
+    // Ana ekran hiç yanıt vermezse (eski sürüm vb.) perde en çok 3 sn kalır.
+    if (!_veriGeldi) {
+      _perdeSure = Timer(const Duration(seconds: 3), () {
+        if (mounted && !_veriGeldi) setState(() => _veriGeldi = true);
+      });
+    }
     // Üst saat dakika gösterir: 15 sn'de bir bakılır, yalnız dakika değişince çizilir (1.2.185).
     _saat = Timer.periodic(const Duration(seconds: 15), (_) {
       final dk = DateTime.now().minute;
@@ -157,6 +185,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   @override
   void dispose() {
     _yeniden?.cancel();
+    _perdeSure?.cancel();
     _tesekkur?.cancel();
     _reklamBekle?.cancel();
     _gorselSure?.cancel();
@@ -207,7 +236,14 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       if (!mounted) return;
       // Yeniden yayın (3 sn) aynı içerikse dokunma (teşekkür süresi sıfırlanmasın).
       final ozet = jsonEncode({for (final e in m.entries) if (e.key != 'ts' && e.key != 'ek') '${e.key}': e.value});
+      // Ana süreç henüz ek (şablon/reklam) almadıysa boş ek, önbellekten gelen şablonu silmesin.
+      if (m['ek'] is Map && (m['ek'] as Map).isEmpty && _ek.isNotEmpty) m.remove('ek');
       final ekVar = m['ek'] is Map;
+      if (!_veriGeldi) {
+        _veriGeldi = true;
+        _perdeSure?.cancel();
+        if (ozet == _sonOzet && !ekVar) setState(() {});
+      }
       if (ozet == _sonOzet && !ekVar) return;
       _sonOzet = ozet;
       if (m['durum'] == 'odendi' && _d['durum'] != 'odendi') _tesekkurA.forward(from: 0);
@@ -946,6 +982,15 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   // ───────────────────────── GÖVDE ─────────────────────────
   @override
   Widget build(BuildContext context) {
+    if (!_veriGeldi) {
+      // Perde: kavis panel zemini (şablon gelince aynı renkten içerik belirir).
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
+        ),
+        child: const SizedBox.expand(),
+      );
+    }
     final durum = '${_d['durum'] ?? 'bos'}';
     final kalemler = (_d['kalemler'] as List? ?? const []).whereType<Map>().toList();
     final siparis = durum == 'siparis' && kalemler.isNotEmpty;
@@ -1021,7 +1066,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
   // ───────────────────────── v5 KAVİS DÜZENİ (Kurumsal şablon, 2026-12-22; web .kv birebir) ─────────────────────────
   // PIN ekranıyla aynı dil: solda kavisli mor-çivit panel, sağda beyaz kart. Şablon jetonu duzen = 'kavis'.
-  bool get _kavis => _tema['duzen'] == 'kavis';
+  // Şablon henüz bilinmiyorsa sunucunun varsayılanı ('pin' = kavis) çizilir: eski v4 düzeni
+  // yalnız işletme bilerek klasik şablonu seçtiyse görünür (1.2.185).
+  bool get _kavis => _tema.isEmpty || _tema['duzen'] == 'kavis';
   static const _gunKisa = ['PZT', 'SALI', 'ÇAR', 'PER', 'CUMA', 'CMT', 'PAZ'];
   Map get _kunye => (_d['kunye'] as Map?) ?? const {};
   String _kunyeAl(String k) => '${_d[k] ?? _kunye[k] ?? ''}'.trim();

@@ -239,7 +239,7 @@ void main() {
   });
 
   group('ana ekranlar 20 sn boşta', () {
-    Future<void> olc(WidgetTester t, String ad, Widget ekran, {Map<String, dynamic>? oturumDegis, Map<String, String> ek = const {}, double enCok = 0}) async {
+    Future<void> olc(WidgetTester t, String ad, Widget ekran, {Map<String, dynamic>? oturumDegis, Map<String, String> ek = const {}, double enCok = .4}) async {
       _sayacKur(t);
       t.view.physicalSize = const Size(1366, 768);
       t.view.devicePixelRatio = 1;
@@ -263,8 +263,9 @@ void main() {
       debugPrintScheduleFrameStacks = false;
       // ignore: avoid_print
       print('KARE $ad: ${k.toStringAsFixed(1)} kare/sn (boşta), ticker=${t.binding.transientCallbackCount}, süs=${OrtamDongusu.etkinSayisi.value}');
+      // .4: dakikada bir değişen saat yazısı (ölçüm bir dakika sınırına denk gelebilir).
       expect(k, lessThanOrEqualTo(enCok), reason: '$ad boşta kare istememeli');
-      expect(t.binding.transientCallbackCount, lessThanOrEqualTo(enCok == 0 ? 0 : 1), reason: '$ad: çalışan Ticker kalmamalı');
+      expect(t.binding.transientCallbackCount, lessThanOrEqualTo(enCok < 1 ? 0 : 1), reason: '$ad: çalışan Ticker kalmamalı');
       await _kapat(t, d);
     }
 

@@ -39,7 +39,9 @@ Future<void> main([List<String> args = const []]) async {
   if (args.contains('--musteri-ekrani')) {
     OrtamDongusu.musteriEkrani = true;
     final port = int.tryParse(args.firstWhere((a) => a.startsWith('--port='), orElse: () => '').replaceFirst('--port=', ''));
-    runApp(MusteriEkraniUygulamasi(port: port));
+    // 1.2.185: son şablon/marka/logo cihaz önbelleğinden — ilk kare doğru şablonla çizilir.
+    final ilk = await musteriEkraniOnbellegi(args.firstWhere((a) => a.startsWith('--onbellek='), orElse: () => '').replaceFirst('--onbellek=', ''));
+    runApp(MusteriEkraniUygulamasi(port: port, ilkVeri: ilk));
     return;
   }
 
