@@ -1810,7 +1810,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       _stokAcik && ((context.durum.oturum?.yetki('stock.waste') ?? false) || (context.durum.oturum?.yetki('stock.adjust') ?? false));
   bool get _fiyatYetkisi => context.durum.oturum?.yetki('catalog.change_price') ?? false;
   // web duzenleYetki = fiyatYetkisi || duzenYetkisi
-  bool get _duzenleYetki => _duzenYetkisi || _fiyatYetkisi;
+  /// 2026-12-22 geçici kapalı (kullanıcı isteği): Düzenle (kalem) düğmesi gizli.
+  static final bool _duzenleAcik = false;
+  bool get _duzenleYetki => _duzenleAcik && (_duzenYetkisi || _fiyatYetkisi);
 
   Future<void> _urunDokun(Urun u) async {
     if (_duzenleModu) {
@@ -4293,10 +4295,117 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
   String? _ornekEtiket;
   double _ornekOran = 384 / 224;
 
+  /// ETİKET TEMASI (2026-12-22): tek kaynak sunucu (tenants.settings.etiket_tema);
+  /// web tezgâh + konsol aynı uç. Önizleme = gerçek çıktının PNG'si.
+  Map<String, dynamic>? _tema;
+  String _temaSecili = 'standart';
+  bool _temaYukleniyor = false;
+  bool _temaKaydediliyor = false;
+  int _temaSira = 0;
+
   @override
   void initState() {
     super.initState();
     _yukle();
+    _temaYukle();
+  }
+
+  Future<void> _temaYukle([String? tema]) async {
+    final n = ++_temaSira;
+    setState(() => _temaYukleniyor = true);
+    try {
+      final r = (await widget.api.get('/api/v1/tezgah/etiket-tema${tema != null ? '?tema=${Uri.encodeQueryComponent(tema)}' : ''}') as Map).cast<String, dynamic>();
+      if (!mounted || n != _temaSira) return;
+      setState(() {
+        _tema = r;
+        if (tema == null) _temaSecili = '${r['kip'] ?? 'standart'}';
+      });
+    } catch (_) {
+      // Eski sunucuda uç yok: bölüm görünmez.
+    } finally {
+      if (mounted && n == _temaSira) setState(() => _temaYukleniyor = false);
+    }
+  }
+
+  Future<void> _temaKaydet() async {
+    setState(() => _temaKaydediliyor = true);
+    try {
+      final r = (await widget.api.post('/api/v1/tezgah/etiket-tema', {'kip': _temaSecili}) as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() {
+        _tema = {...?_tema, ...r};
+        _temaSecili = '${r['kip'] ?? _temaSecili}';
+      });
+      context.bildir2('Etiket teması kaydedildi', 'Bugün: ${r['etkin_ad'] ?? ''}');
+    } on ApiHata catch (e) {
+      if (mounted) context.bildir2('Etiket teması kaydedilemedi', e.mesaj, hata: true);
+    } finally {
+      if (mounted) setState(() => _temaKaydediliyor = false);
+    }
+  }
+
+  Widget _temaBolumu() {
+    final t = _tema!;
+    final secenekler = (t['secenekler'] as List? ?? const []).whereType<Map>().toList();
+    final onz = (t['onizleme'] as Map?) ?? const {};
+    final oran = (onz['oran'] as num?)?.toDouble() ?? 384 / 224;
+    final gorseller = (onz['gorseller'] as List? ?? const []).whereType<Map>().toList();
+    final yetki = t['ayarYetkisi'] == true;
+    final bugun = '${t['bugun'] ?? 'standart'}';
+    final bugunAd = secenekler.where((x) => x['k'] == bugun).firstOrNull?['ad'];
+    final kayitli = '${t['kip'] ?? 'standart'}';
+    return _bolum(Icons.auto_awesome_outlined, 'Etiket tasarımı',
+        'Özel günlere göre süs · bugün basılan: ${t['etkin_ad'] ?? 'Standart'}${bugun != 'standart' && kayitli == 'standart' && bugunAd != null ? ' · Otomatik seçilirse bugün: $bugunAd' : ''}', [
+      _izgara([
+        for (final x in secenekler)
+          (
+            ad: '${x['ad']}',
+            alt: '${x['tarih'] ?? ''}',
+            on: _temaSecili == x['k'],
+            bas: yetki
+                ? () {
+                    setState(() => _temaSecili = '${x['k']}');
+                    _temaYukle('${x['k']}');
+                  }
+                : null,
+          ),
+      ]),
+      const SizedBox(height: 14),
+      AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: _temaYukleniyor ? .5 : 1,
+        child: LayoutBuilder(builder: (_, k) {
+          final sutun = k.maxWidth < 420 ? 2 : 3;
+          final gen = (k.maxWidth - (sutun - 1) * 10) / sutun;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final g in gorseller)
+              SizedBox(
+                width: gen,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _etiketYazi('${g['ad'] ?? ''}'),
+                  EtiketGorseli('${g['gorsel'] ?? ''}', oran: oran, genislik: gen),
+                ]),
+              ),
+          ]);
+        }),
+      ),
+      const SizedBox(height: 12),
+      Row(children: [
+        const Spacer(),
+        if (yetki)
+          SizedBox(
+            height: 46,
+            child: FilledButton.icon(
+              onPressed: _temaKaydediliyor || _temaSecili == kayitli ? null : _temaKaydet,
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 22), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: Text(_temaKaydediliyor ? 'Kaydediliyor…' : (_temaSecili == kayitli ? 'Kaydedildi' : 'Tasarımı kaydet')),
+            ),
+          )
+        else
+          Text('Tasarımı yalnız yönetici değiştirebilir.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+      ]),
+    ]);
   }
 
   Future<void> _yukle() async {
@@ -4597,6 +4706,7 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
             Text('Ayarları yalnız yönetici değiştirebilir.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
         ]),
       ],
+      if (_tema != null) _temaBolumu(),
       _bolum(Icons.visibility_outlined, 'Önizleme', 'Örnek sipariş — gerçek çıktı ile aynı', [
         Wrap(spacing: 14, runSpacing: 14, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.start, children: [
           if (_ornekEtiket != null)
