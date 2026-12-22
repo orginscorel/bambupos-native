@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../app/tema.dart';
 import '../core/api.dart';
+import 'cerceve.dart' show platformAdi;
+import 'giris_sahnesi.dart';
 import 'ortak.dart';
 
 /// "Telefonla oturum aç" — web PIN ekranındaki QR kartının birebiri
 /// (TerminalOperatorGate.vue). Cihaz bir giriş anahtarı alır, adresini kare
 /// olarak çizer; personel telefonuyla okutup onaylar, cihaz 3 sn'de bir
 /// sorar ve "açıldı" gelince o personel olarak devam eder. Kare ömrü dolmadan
-/// (~110 sn) yenilenir.
+/// (~110 sn) yenilenir. 1.2.180: PIN ile aynı beyaz panelin sağ bölmesi.
 class TelefonlaGiris extends StatefulWidget {
   const TelefonlaGiris({super.key});
 
@@ -59,7 +60,7 @@ class _TelefonlaGirisState extends State<TelefonlaGiris> {
       if (!mounted || adres == null) return;
       setState(() {
         _adres = adres;
-        _kare = RepaintBoundary(child: QrImageView(data: adres, padding: EdgeInsets.zero, gapless: true));
+        _kare = RepaintBoundary(child: QrImageView(data: adres, padding: EdgeInsets.zero, gapless: true, errorCorrectionLevel: QrErrorCorrectLevel.H));
         _toplam = (omur - 10).clamp(5, 600);
         _kalan.value = _toplam;
       });
@@ -104,98 +105,91 @@ class _TelefonlaGirisState extends State<TelefonlaGiris> {
   }
 
   static String _sureMetni(int kalan) {
-    if (kalan <= 0) return 'Kare yenileniyor…';
-    if (kalan < 60) return 'Kare $kalan sn sonra yenilenir';
-    return 'Kare ${kalan ~/ 60}:${(kalan % 60).toString().padLeft(2, '0')} sonra yenilenir';
+    if (kalan <= 0) return 'Yenileniyor…';
+    return '${kalan ~/ 60}:${(kalan % 60).toString().padLeft(2, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    // PIN ekranında yeni cihaz bağlama kodu gösterilmez (2026-12-21); yerine bu cihazın adı + işletme/şube.
+    // PIN ekranında yeni cihaz bağlama kodu gösterilmez (2026-12-21); yerine bu cihazın adı + işletme · şube · platform.
     final cihaz = context.durum.oturum;
-    final altSatir = [cihaz?.isletme ?? '', cihaz?.sube ?? ''].where((e) => e.trim().isNotEmpty).toSet().join(' · ');
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(8)),
-          child: Icon(Icons.qr_code_scanner_rounded, size: 17, color: Renk.marka),
-        ),
-        const SizedBox(width: 10),
-        const Text('Telefonla oturum aç', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      ]),
-      const SizedBox(height: 12),
+    final altSatir = [cihaz?.isletme ?? '', cihaz?.sube ?? '', platformAdi()].where((e) => e.trim().isNotEmpty).toSet().join(' · ');
+    return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const PanelBasligi(ikon: Icons.qr_code_scanner_rounded, baslik: 'Telefonla oturum aç', ortali: true),
+      const SizedBox(height: 14),
       Center(
         child: Container(
-          width: 150,
-          height: 150,
-          padding: const EdgeInsets.all(10),
+          width: 154,
+          height: 154,
+          padding: const EdgeInsets.all(11),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Renk.cizgi),
-            boxShadow: const [BoxShadow(color: Color(0x141C1917), blurRadius: 14, offset: Offset(0, 4))],
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: GirisRenk.cizgi),
+            boxShadow: const [BoxShadow(color: GirisRenk.cizgi, offset: Offset(0, 3))],
           ),
-          child: _kare ?? Center(child: Text(_mesaj, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Renk.soluk))),
+          child: _kare == null
+              ? Center(child: Text(_mesaj, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: GirisRenk.yazi3)))
+              : Stack(alignment: Alignment.center, children: [
+                  Positioned.fill(child: _kare!),
+                  // Ortadaki marka karosu: kare H düzeyi hata düzeltmeli (%30), okutmayı bozmaz.
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: GirisRenk.marka,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white, width: 3),
+                    ),
+                    child: const Icon(Icons.qr_code_2_rounded, size: 15, color: Colors.white),
+                  ),
+                ]),
         ),
       ),
-      ValueListenableBuilder<int>(
-        valueListenable: _kalan,
-        builder: (context, kalan, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const SizedBox(height: 8),
-          Text(_sureMetni(kalan), textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.ikinci)),
-          const SizedBox(height: 4),
-          Center(
-            child: SizedBox(
-              width: 140,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: _toplam > 0 ? kalan / _toplam : 0,
-                  minHeight: 3,
-                  backgroundColor: Renk.ic,
-                  color: Renk.ikinci,
-                ),
-              ),
-            ),
-          ),
-        ]),
-      ),
       const SizedBox(height: 10),
-      Text.rich(
-        TextSpan(children: [
-          TextSpan(text: 'Telefonunuzun kamerasıyla kareyi okutun. Telefonda '),
-          TextSpan(text: 'hangi hesapla giriş yaptıysanız', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi)),
-          TextSpan(text: ' bu cihazda o personel olarak devam edersiniz. Kare iki dakikada bir yenilenir.'),
-        ]),
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: Renk.ikinci, height: 1.45),
+      Center(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _kalan,
+          builder: (context, kalan, _) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: GirisRenk.alan, borderRadius: BorderRadius.circular(99)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.autorenew_rounded, size: 14, color: GirisRenk.marka),
+              const SizedBox(width: 5),
+              Text(
+                _adres == null ? 'Bekleniyor' : _sureMetni(kalan),
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: GirisRenk.yazi2, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+            ]),
+          ),
+        ),
       ),
       if (cihaz != null) ...[
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(10)),
-          child: Column(children: [
-            Text('BU CİHAZ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Renk.soluk, letterSpacing: .8)),
-            const SizedBox(height: 4),
-            Text(cihaz.cihazAd,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            if (altSatir.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(altSatir,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: Renk.ikinci)),
-            ],
-          ]),
-        ),
+        Text(cihaz.cihazAd,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: GirisRenk.yazi, letterSpacing: -.2)),
+        if (altSatir.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(altSatir,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: GirisRenk.yazi3)),
+        ],
       ],
+      const SizedBox(height: 12),
+      const Text.rich(
+        TextSpan(children: [
+          TextSpan(text: 'Telefonunuzun kamerasıyla kareyi okutun. Telefonda '),
+          TextSpan(text: 'hangi hesapla giriş yaptıysanız', style: TextStyle(fontWeight: FontWeight.w700, color: GirisRenk.yazi)),
+          TextSpan(text: ' bu cihazda o personel olarak devam edersiniz.'),
+        ]),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: GirisRenk.yazi2, height: 1.5),
+      ),
     ]);
   }
 }

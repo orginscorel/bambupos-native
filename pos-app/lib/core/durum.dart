@@ -19,6 +19,7 @@ import 'modeller.dart';
 import 'musteri_ekrani.dart';
 import 'uygulama_simgesi.dart';
 import 'senkron_merkezi.dart';
+import 'sistem_duyuru.dart';
 
 enum Asama { acilis, baglantiYok, aktivasyon, pin, calisma }
 
@@ -60,6 +61,9 @@ class UygulamaDurumu extends ChangeNotifier {
   /// Online sipariş / çağrı / kurye yoklaması — yalnız eklentisi açık
   /// işletmede kabuk açıkken çalışır (kapalıyken hiç istek yok).
   late final OnlineMerkezi online = OnlineMerkezi(api, _tercih);
+
+  /// Bakım duyurusu (1.2.180): PIN / tanımlama ekranı açıkken 60 sn'de bir yoklar.
+  late final SistemDuyuruMerkezi sistemDuyuru = SistemDuyuruMerkezi(api);
 
   /// Adisyon değişim akışı (uzun yoklama + bu cihazın yazmaları). Kabuk
   /// açıkken çalışır; pano/adisyon/kasa ekranları abone olur.
