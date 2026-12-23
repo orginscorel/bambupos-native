@@ -399,14 +399,13 @@ class _KlavyePayiState extends State<KlavyePayi> {
     if (EkranKlavyesi.yukseklik.value <= 0) return;
     // Yerleşim yenilendikten sonra odaktaki alanı görünür yap.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 220), () {
-        final c = FocusManager.instance.primaryFocus?.context;
-        if (c == null || !c.mounted) return;
-        if (c.findAncestorStateOfType<_KlavyePayiState>() != this) return;
-        try {
-          Scrollable.ensureVisible(c, alignment: .5, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
-        } catch (_) {}
-      });
+      // ANINDA (2026-12-23): bekleme / kaydırma animasyonu yok.
+      final c = FocusManager.instance.primaryFocus?.context;
+      if (c == null || !c.mounted) return;
+      if (c.findAncestorStateOfType<_KlavyePayiState>() != this) return;
+      try {
+        Scrollable.ensureVisible(c, alignment: .5);
+      } catch (_) {}
     });
   }
 
@@ -416,7 +415,8 @@ class _KlavyePayiState extends State<KlavyePayi> {
     // (odaktaki yazı alanı) yeniden kurulur ve klavye kendiliğinden kapanır.
     final h = EkranKlavyesi.yukseklik.value;
     if (widget.dolgu) {
-      return AnimatedPadding(padding: EdgeInsets.only(bottom: h), duration: const Duration(milliseconds: 160), curve: Curves.easeOut, child: widget.child);
+      // Klavye açılınca içerik ANINDA klavyenin üstüne daralır (animasyon yok, 2026-12-23).
+      return Padding(padding: EdgeInsets.only(bottom: h), child: widget.child);
     }
     final mq = MediaQuery.of(context);
     final alt = mq.viewInsets.bottom > h ? mq.viewInsets.bottom : h;
