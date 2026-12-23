@@ -16,6 +16,7 @@ import 'capraz_satis.dart';
 import 'cerceve.dart' show kabukTumuAc;
 import 'ekran_klavyesi.dart';
 import 'urun_gorseli.dart';
+import 'urun_izgarasi.dart';
 import 'tezgah_pencereleri.dart';
 import 'tezgah_secim.dart';
 import 'tezgah_indirim.dart';
@@ -49,6 +50,10 @@ class TezgahEkrani extends StatefulWidget {
   /// Ölçüm (akıcılık testi): ürün kartı kaç kez kuruldu.
   @visibleForTesting
   static int kartKurulum = 0;
+
+  /// Ölçüm (kategori biçimi testi): sepet paneli kaç kez kuruldu.
+  @visibleForTesting
+  static int sepetKurulum = 0;
 
   @override
   State<TezgahEkrani> createState() => _TezgahEkraniState();
@@ -281,6 +286,28 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   final Map<int, GlobalKey> _bolumAnahtari = {};
   DateTime _altKaydirma = DateTime(2000);
   static const double _altSeritY = 46; // web .tz-altkat (38 + 6 alt boşluk + 2)
+
+  /* KATEGORİ BİÇİMİ (2026-12-23): işletme ayarı ayarlar.tezgah_kategori_bicimi
+     "sol" (varsayılan, sol kenar menü — aşağıdaki çizim AYNEN) | "ust" (üstte kategori +
+     alt kategori şeridi, ürünler masa sipariş ekranının ortak ızgarasıyla) | "yok" (kategori
+     sütunu yok, tüm ürünler sık satılana göre tek ızgarada). Kategori/alt seçimi yalnız ürün
+     alanını ([_urunAlani]) yeniden kurar; sepet paneli ve üst çubuk kurulmaz. */
+  String get _bicim => _d.tezgahKategoriBicimi.value;
+  final _urunAlani = ValueNotifier<int>(0);
+  int _ustAna = 0;
+  int _ustAlt = 0;
+
+  /// Yalnız ürün alanını tazele; arama kutusu doluyken (temizlenecekse) bütün ekran.
+  void _urunTazele(VoidCallback f, {bool araTemizle = false}) {
+    final araDolu = araTemizle && _ara.text.isNotEmpty;
+    f();
+    if (araTemizle) _ara.clear();
+    araDolu ? setState(() {}) : _urunAlani.value++;
+  }
+
+  void _bicimDegisti() {
+    if (mounted) setState(() {});
+  }
 
   List<({String k, String ad})> _yontemler = const [];
   bool _odemeYetkisi = false;
@@ -697,6 +724,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     super.initState();
     _sqr = SadakatQrDenetci(_api, bagli: _sqrBagli);
     _sqr.kod.addListener(_musteriYayinla);
+    _d.tezgahKategoriBicimi.addListener(_bicimDegisti);
     _musteri.acik.addListener(_musteriYayinla);
     _geriYukle();
     _esBaslat();
@@ -719,6 +747,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   @override
   void dispose() {
     _musteri.acik.removeListener(_musteriYayinla);
+    _d.tezgahKategoriBicimi.removeListener(_bicimDegisti);
+    _urunAlani.dispose();
     _sqr.kapat();
     _musteri.bosalt();
     _siparisSurum.dispose();
@@ -752,6 +782,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           if (_kat is int && _kokOf(k, _kat as int) != _kat) _kat = _kokOf(k, _kat as int);
           if (_secAlt != null && !_seciliAltlar(k).any((c) => c.id == _secAlt)) _secAlt = null;
         }
+        if (_ustAna != 0 && !_anaKategoriler(k).any((c) => c.id == _ustAna)) _ustAna = 0;
+        if (_ustAlt != 0 && (_ustAna == 0 || !_seciliAltlar(k, _ustAna).any((c) => c.id == _ustAlt))) _ustAlt = 0;
       }
     });
   }
@@ -1429,6 +1461,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (k == null) return const [];
     final q = aramaAnahtari(_ara.text.trim());
     if (q.isNotEmpty) return _posUrunleri(k.urunler).where((u) => u.arama.contains(q)).toList();
+    if (_bicim == 'yok') return _sikSirali(k);
     if (_kat == 'sik') return _posUrunleri(k.sikKullanilan).take(24).toList();
     if (_altVar(k)) return [for (final b in _bolumler(k, _kat as int)) ...b.urunler];
     return _posUrunleri(k.kategoriUrunleri(_kat as int));
@@ -1480,9 +1513,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     return k.kategoriler.where((c) => _kokOf(k, c.id) == c.id && dolu.contains(c.id)).toList();
   }
 
-  List<Kategori> _seciliAltlar(Katalog k) {
-    if (!_altVar(k) || _kat is! int) return const [];
-    final kok = _kat as int;
+  List<Kategori> _seciliAltlar(Katalog k, [int? ana]) {
+    final kok = ana ?? (_kat is int ? _kat as int : null);
+    if (!_altVar(k) || kok == null) return const [];
     final dolu = {for (final u in _posTumu(k)) if (u.kategoriId != null && _kokOf(k, u.kategoriId!) == kok) _altOf(k, u.kategoriId)};
     return k.kategoriler.where((c) => c.id != kok && dolu.contains(c.id)).toList();
   }
@@ -1502,12 +1535,47 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   }
 
   /// Web izgaraBolumleri: ananın kendi ürünleri (başlık = ana adı) sonra alt kategoriler kendi sırasıyla.
+  /// Tüm POS ürünleri sık satılana göre: sunucu `sik_sira` (1 = en çok; null sonda), alan
+  /// yoksa yerel "Sık satılan" sırası ([Katalog.sikKullanilan]); ikisi de yoksa / eşitse ada göre.
+  List<Urun> _sikSirali(Katalog k) {
+    if (identical(_sikKatalog, k)) return _sikListe;
+    final tum = _posTumu(k);
+    final sunucu = tum.any((u) => u.ham.containsKey('sik_sira'));
+    final yerel = {for (final (i, u) in k.sikKullanilan.indexed) u.id: i};
+    int? sira(Urun u) => sunucu ? u.sikSira : yerel[u.id];
+    final ad = {for (final u in tum) u.id: aramaAnahtari(u.ad)};
+    _sikKatalog = k;
+    return _sikListe = [...tum]..sort((a, b) {
+        final x = sira(a), y = sira(b);
+        if (x != y) {
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return x.compareTo(y);
+        }
+        return ad[a.id]!.compareTo(ad[b.id]!);
+      });
+  }
+
+  Katalog? _sikKatalog;
+  List<Urun> _sikListe = const [];
+
+  /// "Üstte kategori" biçimi ürünleri: Tümü = sık satılana göre; ana = bölüm sırası; alt = o dal.
+  List<Urun> _ustUrunler(Katalog k) {
+    final q = aramaAnahtari(_ara.text.trim());
+    if (q.isNotEmpty) return _posUrunleri(k.urunler).where((u) => u.arama.contains(q)).toList();
+    if (_ustAna == 0) return _sikSirali(k);
+    if (!_altVar(k)) return _posUrunleri(k.kategoriUrunleri(_ustAna));
+    final b = _bolumler(k, _ustAna);
+    if (_ustAlt != 0) return b.where((x) => x.id == _ustAlt).expand((x) => x.urunler).toList();
+    return [for (final x in b) ...x.urunler];
+  }
+
   List<({int id, String ad, List<Urun> urunler})> _bolumler(Katalog k, int kok) {
     final ur = _posTumu(k).where((u) => u.kategoriId != null && _kokOf(k, u.kategoriId!) == kok).toList();
     final b = <({int id, String ad, List<Urun> urunler})>[];
     final kendi = ur.where((u) => _altOf(k, u.kategoriId) == null).toList();
     if (kendi.isNotEmpty) b.add((id: kok, ad: k.kategoriler.where((c) => c.id == kok).firstOrNull?.ad ?? '', urunler: kendi));
-    for (final a in _seciliAltlar(k)) {
+    for (final a in _seciliAltlar(k, kok)) {
       final l = ur.where((u) => _altOf(k, u.kategoriId) == a.id).toList();
       if (l.isNotEmpty) b.add((id: a.id, ad: a.ad, urunler: l));
     }
@@ -1524,10 +1592,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   }
 
   void _altSec(int? id) {
-    setState(() {
-      _secAlt = id;
-      _ara.clear();
-    });
+    _urunTazele(() => _secAlt = id, araTemizle: true);
     if (!_izKay.hasClients) return;
     _altKaydirma = DateTime.now();
     final p = _izKay.position;
@@ -1552,7 +1617,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       if (o != null && o - _altSeritY - 8 <= y) akt = b.id;
     }
     if (y < 4 || akt == _kat) akt = null;
-    if (akt != _secAlt) setState(() => _secAlt = akt);
+    if (akt != _secAlt) _urunTazele(() => _secAlt = akt);
     return false;
   }
 
@@ -2274,11 +2339,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     ].join(' · ');
   }
 
-  void _katSec(Object id) => setState(() {
+  void _katSec(Object id) => _urunTazele(() {
         _kat = id;
         _secAlt = null;
-        _ara.clear();
-      });
+      }, araTemizle: true);
 
   /// Kategori düğmesi simgesi: sabit öğe IconData, kategori ise sunucunun `simge`
   /// anahtarı (İşletme yönetimi › Kategoriler'de seçilir, 2026-12-15).
@@ -2305,17 +2369,25 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final orta = g.width < 1100; // web @media (max-width: 1100px)
     final alcak = !dar && g.height <= 760; // web (max-height: 760px) and (min-width: 761px)
 
-    final govde = orta
-        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _katYatay(),
-            const SizedBox(height: 10),
-            Expanded(child: _izgara(alcak)),
-          ])
-        : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 236, child: _katDikey()),
-            const SizedBox(width: 10),
-            Expanded(child: _izgara(alcak)),
-          ]);
+    // Kategori seçimi yalnız bu alanı kurar (sepet paneli / üst çubuk yeniden kurulmaz).
+    final Widget govde = ValueListenableBuilder<int>(
+      valueListenable: _urunAlani,
+      builder: (_, _, _) => switch (_bicim) {
+        'ust' => _ustGovde(g.width),
+        'yok' => _izgara(alcak),
+        _ => orta
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _katYatay(),
+                const SizedBox(height: 10),
+                Expanded(child: _izgara(alcak)),
+              ])
+            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(width: 236, child: _katDikey()),
+                const SizedBox(width: 10),
+                Expanded(child: _izgara(alcak)),
+              ]),
+      },
+    );
 
     final sol = ColoredBox(
       color: Renk.ic,
@@ -2671,7 +2743,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         ? 'Eşleşen ürün yok.'
         : _katalog == null
             ? 'Menü yüklenemedi.'
-            : _kat == 'sik'
+            : _bicim == 'yok'
+                ? 'Menüde ürün yok.'
+                : _kat == 'sik'
                 ? 'Henüz satış yok — bir kategori seçin.'
                 : 'Bu kategoride ürün yok.';
     // Ekran yönetimi (İşletme yönetimi): bu ekran türünde sütun sayısı seçildiyse o geçer.
@@ -2684,7 +2758,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       final hhA = _katalog?.hhAktif ?? const [];
       final ust = <Widget>[if (_duzenleModu) _duzenBandi(), if (hhA.isNotEmpty) _hhBandi(hhA)];
       final kt = _katalog;
-      if (kt != null && _kat is int && _ara.text.trim().isEmpty && _altVar(kt)) {
+      if (kt != null && _bicim == 'sol' && _kat is int && _ara.text.trim().isEmpty && _altVar(kt)) {
         final altlar = _seciliAltlar(kt);
         if (altlar.isNotEmpty) return _izgaraBolumlu(kt, altlar, [hhA.isNotEmpty ? _hhBandi(hhA) : null, _duzenleModu ? _duzenBandi() : null].whereType<Widget>().toList(), n, bosluk, alcak);
       }
@@ -2711,6 +2785,51 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         },
       );
     });
+  }
+
+  /// "Üstte kategori" biçimi: masa sipariş ekranının ORTAK kategori şeritleri + ürün ızgarası
+  /// (urun_izgarasi.dart). Arama, Happy Hour ve düzenleme bandı tezgâhınki.
+  Widget _ustGovde(double ekranG) {
+    if (_yukleniyor) return Center(child: Text('Menü yükleniyor…', style: TextStyle(color: Renk.soluk)));
+    final k = _katalog;
+    final ara = _ara.text.trim().isNotEmpty;
+    final tur = _ekranTuru;
+    final hhA = k?.hhAktif ?? const [];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (k != null)
+        KategoriSeritleri(
+          anaKategoriler: _anaKategoriler(k),
+          altKategoriler: ara || _ustAna == 0 ? const [] : _seciliAltlar(k, _ustAna),
+          ana: ara ? -1 : _ustAna,
+          alt: _ustAlt,
+          yatay: 0,
+          tekSatir: true,
+          simge: (c, r) => KategoriSimgesi(_anaSimge(k, c), boyut: 18, renk: r),
+          anaSec: (id) => _urunTazele(() {
+            _ustAna = id;
+            _ustAlt = 0;
+          }, araTemizle: true),
+          altSec: (id) => _urunTazele(() => _ustAlt = id),
+        ),
+      const SizedBox(height: 8),
+      Expanded(
+        child: UrunIzgarasi(
+          key: ValueKey('ust-$_ustAna-$_ustAlt'),
+          urunler: k == null ? const [] : _ustUrunler(k),
+          katalogVar: k != null,
+          ekranGenisligi: ekranG,
+          sutun: tur?.sutun ?? 0,
+          kanal: 'pickup',
+          gorselli: tur?.gorsel != 'gizle',
+          boyut: (tur == null || tur.boyut == 'oto') ? null : tur.boyut,
+          renkler: {for (final c in k?.kategoriler ?? const <Kategori>[]) c.id: c.renk},
+          hepEtkin: _duzenleModu,
+          yatay: 0,
+          ust: [if (_duzenleModu) _duzenBandi(), if (hhA.isNotEmpty) _hhBandi(hhA, ince: true)],
+          bas: _urunDokun,
+        ),
+      ),
+    ]);
   }
 
   /// Web tasarım C: yapışkan alt kategori çip şeridi + başlıklı bölümler (yapışkan başlıklar).
@@ -2811,8 +2930,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       );
 
   /// Web .tz-hh: geçerli Happy Hour kuralları (sunucu katalog katmanı).
-  Widget _hhBandi(List<Map<String, dynamic>> l) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+  /// [ince]: "Üstte kategori" biçiminde ~29 px (web ile aynı).
+  Widget _hhBandi(List<Map<String, dynamic>> l, {bool ince = false}) => Container(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: ince ? 5 : 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           gradient: const LinearGradient(colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)]),
@@ -2920,7 +3040,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
               if (i > 0) Container(width: 1, color: Renk.cizgi),
               alt(
                 _boySimgesi(boylar[i].ad) == null
-                    ? Text(_kisaBoy(boylar[i].ad), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi))
+                    // 4+ boy dar kartta ("Adaç" kırılıyordu): tek satır, sığmazsa küçülür.
+                    ? FittedBox(fit: BoxFit.scaleDown, child: Text(_kisaBoy(boylar[i].ad), maxLines: 1, softWrap: false, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Renk.yazi)))
                     // Bardak / Fincan: kısaltma ("Bard") yerine simge + tam ad; sığmazsa küçülür.
                     : Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -3041,6 +3162,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   /* ── sağ panel: sepetler (web .tz-sag) ── */
 
   Widget _sepetPaneli({VoidCallback? yenile, bool alcak = false}) {
+    assert(() {
+      TezgahEkrani.sepetKurulum++;
+      return true;
+    }());
     final s = _aktif;
     void tazele(VoidCallback f) {
       _degis(f);

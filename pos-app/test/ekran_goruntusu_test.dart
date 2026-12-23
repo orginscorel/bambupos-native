@@ -33,6 +33,7 @@ import 'package:bambumpos_pos/ekranlar/muhasebe_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/raporlar_ekrani.dart';
 import 'package:bambumpos_pos/app/hareket.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_ekrani.dart';
+import 'package:bambumpos_pos/ekranlar/urun_gorseli.dart' show UrunGorseli;
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -1633,6 +1634,106 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(seconds: 30));
     }, skip: _dizin == null);
+  }
+
+  // TEZGÂH KATEGORİ BİÇİMİ (2026-12-23): sol (varsayılan) / ust (adisyon şeritleri + ızgarası) /
+  // yok (tek ızgara, sık satılana göre). Gerçek Cofil kataloğu (ZEMIN_KATALOG) + 3 kalemli sepet;
+  // görseller ZEMIN_GORSEL'den. Çıktı: tezgah-{bicim}-{G}x{Y}.png
+  // + tezgah-ust-altkat-1366x768: Espresso Bar'a iki alt kategori ve Happy Hour bandı eklenmiş hali.
+  for (final (bicim, boyut, altkat) in const [
+    ('sol', Size(1366, 768), false), ('sol', Size(1920, 1080), false),
+    ('ust', Size(1366, 768), false), ('ust', Size(1920, 1080), false),
+    ('yok', Size(1366, 768), false), ('yok', Size(1920, 1080), false),
+    ('ust', Size(1366, 768), true),
+  ]) {
+    {
+      final ad = 'tezgah-$bicim${altkat ? '-altkat' : ''}-${boyut.width.toInt()}x${boyut.height.toInt()}';
+      testWidgets(ad, (t) async {
+        final dosya = Platform.environment['ZEMIN_KATALOG'];
+        if (dosya == null) return;
+        await _boyut(t, boyut);
+        Map<String, dynamic> satir(String anahtar, int id, String ad, int birim, String gorsel, String detay) => {
+              'anahtar': anahtar, 'urunId': id, 'ad': ad, 'gorsel': gorsel, 'varyantId': null, 'secenekIdler': <int>[],
+              'detay': detay, 'adet': 1, 'not': '', 'birim': birim, 'kisi': null,
+            };
+        // Sunucu sözleşmesi: her ürüne sik_sira (1 = en çok satılan; ilk 18 ürün dışı null).
+        final kat = (jsonDecode(File(dosya).readAsStringSync()) as Map).cast<String, dynamic>();
+        final urunler = (kat['products'] as List).cast<Map<String, dynamic>>();
+        final sira = [...urunler]..sort((a, b) => ((a['id'] as int) * 37 % 61).compareTo((b['id'] as int) * 37 % 61));
+        for (final (i, u) in sira.indexed) {
+          u['sik_sira'] = i < 18 ? i + 1 : null;
+        }
+        if (altkat) {
+          (kat['categories'] as List).addAll([
+            {'id': 9001, 'name': 'Sade', 'parent_id': 375, 'icon': 'espresso'},
+            {'id': 9002, 'name': 'Sütlü', 'parent_id': 375, 'icon': 'espresso'},
+          ]);
+          for (final u in urunler.where((u) => u['category_id'] == 375)) {
+            u['category_id'] = const {'Americano', 'Espresso', 'Cortado'}.contains(u['name']) ? 9001 : 9002;
+          }
+          kat['happy_hour'] = {
+            'aktif': [{'ad': 'İkindi kahvesi', 'bitis': '17:00', 'bitis_ts': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000}],
+            'fiyatlar': {},
+          };
+        }
+        const g = 'https://qrmenu.bambumpos.com/storage/tenants/29/demo';
+        final d = await _durum(oturumDegis: {
+          'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+          'ayarlar': {'tezgah_kategori_bicimi': bicim},
+        }, ek: {
+          '/api/v1/orders/catalog': jsonEncode(kat),
+          '/api/v1/tezgah/ayarlar': jsonEncode({
+            'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}, {'k': 'meal_card', 'ad': 'Yemek kartı'}],
+            'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+          }),
+          '/api/v1/tezgah/hesapla': jsonEncode({
+            'kalemler': [
+              {'i': 0, 'birim_minor': 18500, 'liste_birim_minor': 18500, 'toplam_minor': 18500, 'ikram': false, 'hh': null},
+              {'i': 1, 'birim_minor': 17000, 'liste_birim_minor': 17000, 'toplam_minor': 17000, 'ikram': false, 'hh': null},
+              {'i': 2, 'birim_minor': 26000, 'liste_birim_minor': 26000, 'toplam_minor': 26000, 'ikram': false, 'hh': null},
+            ],
+            'ara_minor': 61500, 'hh_minor': 0, 'indirim_minor': 0, 'iskonto_minor': 0, 'ikram_minor': 0, 'odul': null, 'puan_minor': 0, 'toplam_minor': 61500,
+          }),
+          '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Cofil'}),
+          '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': []}),
+          '/api/v1/tezgah/sepetler': jsonEncode({'surum': 1, 'max': 3, 'sepetler': [
+            {'no': 1, 'surum': 1, 'veri': {'id': 1, 'musteri': 'Elif', 'nerede': 'burada', 'satirlar': [
+              satir('a1', 2642, 'Caffè Latte', 18500, '$g/caffe-latte-tzll.webp', 'Fincanda · Yulaf sütü'),
+              satir('a2', 2661, 'Iced Americano', 17000, '$g/iced-americano-fhml.webp', 'Plastik bardakta'),
+              satir('a3', 2686, 'San Sebastian Cheesecake', 26000, '$g/san-sebastian-cheesecake-qaeh.webp', ''),
+            ]}},
+          ]}),
+        });
+        final gd = Platform.environment['ZEMIN_GORSEL'];
+        if (gd != null) {
+          final resimler = <String, ui.Image>{};
+          await t.runAsync(() async {
+            for (final f in Directory(gd).listSync().whereType<File>()) {
+              final k = await ui.instantiateImageCodec(f.readAsBytesSync());
+              resimler[f.uri.pathSegments.last] = (await k.getNextFrame()).image;
+            }
+          });
+          UrunGorseli.testCizici = (url, fit) {
+            final r = resimler[url.split('/').last];
+            return r == null ? null : RawImage(image: r, fit: fit, width: double.infinity, height: double.infinity);
+          };
+          addTearDown(() => UrunGorseli.testCizici = null);
+        }
+        await t.runAsync(d.oturumuYenile);
+        expect(d.tezgahKategoriBicimi.value, bicim);
+        await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+        await _bekle(t);
+        if (bicim != 'yok') {
+          await t.tap(find.text('Espresso Bar').first);
+          await _bekle(t);
+        }
+        await _yaz(t, ad);
+        await t.pumpWidget(const SizedBox());
+        d.ajan?.dispose();
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await t.pump(const Duration(seconds: 30));
+      }, skip: _dizin == null, timeout: const Timeout(Duration(minutes: 3)));
+    }
   }
 
   // TEZGAH › FİRE (2026-12-11): stok eklentisi açık + stock.waste → üst çubukta Fire, çekmece açılır.

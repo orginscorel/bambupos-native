@@ -473,6 +473,9 @@ class Urun {
 
   bool get mevcut => ham['is_available'] != false;
   int get kullanim => tamSayi(ham['eklenme_adedi']);
+
+  /// Sunucu sık satılan sırası (1 = en çok satılan; null = satışı yok). Eski sunucuda alan yok.
+  int? get sikSira => ham['sik_sira'] == null ? null : tamSayi(ham['sik_sira']);
   String? get gorsel => _metin(ham['image_thumb_url']) ?? _metin(ham['image_url']);
   late final List<Varyant> varyantlar = _liste(ham['variants']).map(Varyant.new).toList();
   late final List<SecenekGrubu> gruplar = _liste(ham['option_groups']).map(SecenekGrubu.new).toList();
