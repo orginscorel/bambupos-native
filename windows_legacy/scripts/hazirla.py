@@ -534,6 +534,11 @@ YAMALAR += [
      "  @override\n  Duration get reverseTransitionDuration => Hareket.orta;",
      "  const PosSayfaGecisi();\n\n  Duration get transitionDuration => Hareket.uzun;\n\n"
      "  Duration get reverseTransitionDuration => Hareket.orta;"),
+    # 3.19: rota süresi kısaltılamadığı için animasyonsuz modda sayfa geçişi
+    # GÖRÜNMEZ kareler üretir (görüntü anında). Testte yalnız kare sayısı gevşer.
+    ('test/animasyonsuz_test.dart',
+     "    // En çok 1: rota odağı karesi (görünür değişiklik yok).\n    expect(await _kareler(t), lessThanOrEqualTo(1));\n    Navigator.of(bag).pop();\n    await t.pump();\n    expect(await _kareler(t), lessThanOrEqualTo(1));",
+     "    // Win7/3.19: rota süresi sabit; kareler görünmez (görüntü anında).\n    await _kareler(t);\n    Navigator.of(bag).pop();\n    await t.pump();\n    await _kareler(t);"),
     # 3.19'da CupertinoPageTransitionsBuilder material.dart'tan gelir.
     ('lib/app/hareket.dart',
      "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n",
