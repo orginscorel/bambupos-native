@@ -25,6 +25,7 @@ import 'urun_gorseli.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
+import '../app/dokun.dart';
 
 /// ADİSYON — web /panel/siparisler/{id} (Detail.vue) birebiri.
 /// Şartname: /root/work/spec/adisyon-detay.md (bölüm numaraları ona göre).
@@ -1221,7 +1222,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     }
     final renkler = {for (final c in kategoriler) c.id: c.renk};
 
-    Widget sekme(String ad, bool secili, VoidCallback bas, {IconData? ikon, bool alt = false}) => InkWell(
+    Widget sekme(String ad, bool secili, VoidCallback bas, {IconData? ikon, bool alt = false}) => Dokun(
           onTap: bas,
           child: Container(
             padding: EdgeInsets.symmetric(vertical: alt ? 4 : 6),
@@ -1385,7 +1386,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           child: Material(
             color: zemin,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: kenar == null ? BorderSide.none : BorderSide(color: kenar)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(10),
               onTap: _oyunBusy || !a.acik ? null : () => _oyunEylem(eylem),
               child: SizedBox(
@@ -1591,7 +1592,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     final aktif = a.aktifKalemler;
     Widget sekme(IconData ikon, String ad, int sayi, bool secili, VoidCallback bas) => Tooltip(
           message: '$ad — $sayi ${ad == 'Sepet' ? 'kalem' : 'kayıt'}',
-          child: InkWell(
+          child: Dokun(
             onTap: bas,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1625,7 +1626,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
             child: Material(
               color: (zemin ?? Renk.ic),
               shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: (kenar ?? Renk.cizgi))),
-              child: InkWell(
+              child: Dokun(
                 customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
                 onTap: bas,
                 child: SizedBox(width: 34, height: 34, child: Icon(ikon, size: 18, color: (renk ?? Renk.ikinci))),
@@ -1871,7 +1872,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text('$no. parti', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: acik ? Renk.marka : Renk.yazi)),
         if (_can('orders.update'))
-          InkWell(
+          Dokun(
             borderRadius: BorderRadius.circular(999),
             onTap: () => _partiAdi(no, ad),
             child: Container(
@@ -2060,7 +2061,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           Expanded(
             child: Tooltip(
               message: acik ? 'Dökümü kapat' : 'Kim, kaçta sipariş etti?',
-              child: InkWell(
+              child: Dokun(
                 onTap: parca ? null : () => setState(() => _acikDokum = acik ? null : k.id),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text.rich(
@@ -2202,7 +2203,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   Widget _kucukDugme(IconData ikon, VoidCallback? bas, String ipucu) => Tooltip(
         message: ipucu,
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: bas,
           child: SizedBox(width: 32, height: 32, child: Icon(ikon, size: 16, color: bas == null ? Renk.cizgiKoyu : Renk.yazi)),
@@ -2583,7 +2584,7 @@ class _UrunKarti extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           shadowColor: const Color(0x140F172A),
           elevation: 1,
-          child: InkWell(onTap: u.mevcut ? bas : null, child: icerik),
+          child: Dokun(onTap: u.mevcut ? bas : null, child: icerik),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import 'kasa_pencereleri.dart' show paraCoz;
 import 'ekran_klavyesi.dart';
 import 'hazir_not_cipleri.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// Adisyon ekranının pencereleri (web Detail.vue §4). Belge:
 /// /root/work/spec/adisyon-detay.md.
@@ -624,7 +625,7 @@ class _IndirimState extends State<_Indirim> {
               child: Material(
                 color: Renk.yuzey,
                 shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Renk.cizgi)),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: koseYuvarlak,
                   onTap: _mesgul || kilitli ? null : () => _hazir(t),
                   child: Opacity(
@@ -739,7 +740,7 @@ class _Sekmeler extends StatelessWidget {
       child: Row(children: [
         for (var i = 0; i < ogeler.length; i++)
           Expanded(
-            child: InkWell(
+            child: Dokun(
               key: ValueKey('indirim-sekme-$i'),
               onTap: () => degisti(i),
               child: Container(
@@ -775,7 +776,7 @@ class _KipDugmesi extends StatelessWidget {
     return Material(
       color: secili ? Renk.markaAcik : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Renk.marka : Renk.cizgiKoyu)),
-      child: InkWell(
+      child: Dokun(
         borderRadius: koseYuvarlak,
         onTap: bas,
         child: Padding(

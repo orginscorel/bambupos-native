@@ -4,6 +4,7 @@ import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'urun_gorseli.dart';
+import '../app/dokun.dart';
 
 /// ÇAPRAZ SATIŞ (2026-12-20, eklenti capraz_satis — web 0.38.81 birebir).
 /// Seçenek penceresindeki "Çapraz satış önerileri" bölümü ile sepet altındaki öneri
@@ -133,7 +134,7 @@ class CaprazKarti extends StatelessWidget {
       child: Material(
         color: ek ? Color.alphaBlend(basari.withValues(alpha: .07), Renk.yuzey) : Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kenar)),
-        child: InkWell(
+        child: Dokun(
           customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           onTap: bas,
           child: ConstrainedBox(

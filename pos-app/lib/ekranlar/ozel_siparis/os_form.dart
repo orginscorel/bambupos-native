@@ -12,6 +12,7 @@ import '../hizli_satis/hs_form.dart';
 import '../hizli_satis/hs_modeller.dart' show hsKurusOku, hsTutarYaz;
 import '../hizli_satis/hs_ortak.dart';
 import 'os_api.dart';
+import '../../app/dokun.dart';
 
 typedef OsFormSonuc = ({OzelSiparis siparis, int kapora});
 
@@ -201,7 +202,7 @@ class _OsFormState extends State<_OsForm> {
       child: Material(
         color: secili ? Renk.markaAcik : Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: secili ? Renk.marka : Renk.cizgi, width: secili ? 1.5 : 1)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: r,
           onTap: bas,
           child: Padding(

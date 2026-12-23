@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../app/tema.dart';
 import 'ust_bildirim.dart';
+import '../app/dokun.dart';
 
 /// Web'deki hazır neden listeleri (resources/js/lib/reasons.ts).
 const nedenListeleri = <String, List<String>>{
@@ -54,7 +55,7 @@ class _NedenSeciciState extends State<NedenSecici> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final n in _liste.take(6))
-          InkWell(
+          Dokun(
             borderRadius: BorderRadius.circular(999),
             onTap: () => _sec(n),
             child: Container(

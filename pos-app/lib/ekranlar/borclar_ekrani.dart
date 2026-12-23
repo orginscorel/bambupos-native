@@ -9,6 +9,7 @@ import '../core/bicim.dart';
 import 'kabuk.dart';
 import 'kasa_ekrani.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// BORÇLAR / ŞAHISLAR — web /panel/borclar (Receivables/Index.vue) birebiri.
 /// Şartname: /root/work/spec/borclar.md.
@@ -258,7 +259,7 @@ class _BorclarEkraniState extends State<BorclarEkrani> {
         child: Material(
           color: secili ? Renk.marka : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(6),
             onTap: () => setState(() => _sekme = k),
             child: Padding(
@@ -409,7 +410,7 @@ class _BorclarEkraniState extends State<BorclarEkrani> {
     return [
       Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          InkWell(
+          Dokun(
             onTap: () => _detayAc(id, r),
             child: Text('${r['name'] ?? ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           ),
@@ -532,7 +533,7 @@ class _TarihliListeState extends State<_TarihliListe> {
             Material(
               color: _hazir == k ? Renk.markaAcik : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: BorderRadius.circular(6),
                 onTap: () => _hazirSec(k),
                 child: Padding(
@@ -571,7 +572,7 @@ class _TarihliListeState extends State<_TarihliListe> {
   Widget _tarihDugmesi(String? ymd, VoidCallback bas, String etiket) => Semantics(
         label: etiket,
         button: true,
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: bas,
           child: Container(
@@ -689,7 +690,7 @@ class _TarihliListeState extends State<_TarihliListe> {
             for (final s in satirlar)
               [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  InkWell(
+                  Dokun(
                     onTap: () => widget.kisiAc(tamSayi(s['receivable_id'])),
                     child: Text('${s['name'] ?? ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   ),
@@ -760,7 +761,7 @@ class _TarihliListeState extends State<_TarihliListe> {
           satirlar: [
             for (final k in kisiler)
               [
-                InkWell(
+                Dokun(
                   onTap: () => widget.kisiAc(tamSayi(k['receivable_id'])),
                   child: Text('${k['name'] ?? ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 ),
@@ -785,7 +786,7 @@ class _TarihliListeState extends State<_TarihliListe> {
             for (final s in satirlar)
               [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  InkWell(
+                  Dokun(
                     onTap: () => widget.kisiAc(tamSayi(s['receivable_id'])),
                     child: Text('${s['name'] ?? ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   ),
@@ -1066,7 +1067,7 @@ class _Katlanir extends StatelessWidget {
         decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          InkWell(
+          Dokun(
             onTap: degistir,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),

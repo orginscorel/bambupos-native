@@ -32,6 +32,7 @@ import 'fire_ekrani.dart' show fireGirisiAc;
 import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'ust_bildirim.dart';
+import '../app/dokun.dart';
 
 /// KAFE TEZGÂHI (web Panel/Tezgah/Index.vue) — yalnız işletme türü
 /// self servis kafe olan işletmede (oturum isletme_turu.tezgah == true).
@@ -593,7 +594,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final diger = TextEditingController();
     final pin = TextEditingController();
     String? hata;
-    final sonuc = await showDialog<({String sebep, String? pin})>(
+    final sonuc = await pencereAc<({String sebep, String? pin})>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, yaz) {
         void onayla() {
@@ -1531,12 +1532,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     _altKaydirma = DateTime.now();
     final p = _izKay.position;
     if (id == null) {
-      _izKay.animateTo(0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+      Hareket.kaydir(_izKay, 0);
       return;
     }
     final o = _bolumOfseti(id);
     if (o == null) return;
-    _izKay.animateTo((o - _altSeritY).clamp(0.0, p.maxScrollExtent), duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    Hareket.kaydir(_izKay, (o - _altSeritY).clamp(0.0, p.maxScrollExtent));
   }
 
   /// Web izgaraKaydi: kaydırdıkça görünen bölümün çipi seçili olur.
@@ -2344,7 +2345,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       Expanded(child: sol),
       Material(
         color: Renk.yuzey,
-        child: InkWell(
+        child: Dokun(
           onTap: () => cekmeceAc<void>(context, baslik: _etiket(s), icerik: (_) => ValueListenableBuilder<int>(valueListenable: _hesapBildirim, builder: (_, _, _) => StatefulBuilder(builder: (_, yen) => _sepetPaneli(yenile: () => yen(() {}))))),
           child: Container(
             height: 60,
@@ -2488,7 +2489,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           child: Material(
             color: zemin,
             borderRadius: yuvarlak,
-            child: InkWell(
+            child: Dokun(
               borderRadius: yuvarlak,
               onTap: bas,
               child: ConstrainedBox(
@@ -2586,7 +2587,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         return Material(
           color: on ? Renk.markaAcik : Renk.yuzey,
           shape: sekil,
-          child: InkWell(
+          child: Dokun(
             customBorder: sekil,
             onTap: () => _katSec(o.id),
             child: ConstrainedBox(
@@ -2638,7 +2639,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           return Material(
             color: on ? Renk.markaAcik : Renk.yuzey,
             shape: sekil,
-            child: InkWell(
+            child: Dokun(
               customBorder: sekil,
               onTap: () => _katSec(o.id),
               child: Padding(
@@ -2772,7 +2773,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
               child: Material(
                 color: on ? Renk.yazi : Colors.transparent,
                 shape: sekil,
-                child: InkWell(
+                child: Dokun(
                   customBorder: sekil,
                   onTap: () => _altSec(o.id),
                   child: Padding(
@@ -2899,7 +2900,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     Widget alt(Widget icerik, VoidCallback? bas) => Expanded(
           child: Material(
             color: Renk.yuzey,
-            child: InkWell(onTap: pasif ? null : bas, child: Center(child: icerik)),
+            child: Dokun(onTap: pasif ? null : bas, child: Center(child: icerik)),
           ),
         );
 
@@ -2944,7 +2945,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         Expanded(
           child: Material(
             color: Colors.transparent,
-            child: InkWell(
+            child: Dokun(
               onTap: pasif ? null : () => _urunDokun(u),
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 7),
@@ -3064,7 +3065,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           child: Material(
             color: on ? Renk.markaAcik : Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(12),
               onTap: f,
               child: SizedBox(
@@ -3118,7 +3119,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         shape: RoundedRectangleBorder(borderRadius: yk, side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
-          InkWell(
+          Dokun(
             key: ValueKey('sepet-sekme-${s.id}'),
             onTap: () => tazele(() => _aktifId = s.id),
             child: ConstrainedBox(
@@ -3142,7 +3143,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
                   message: 'Sepeti kapat',
                   child: Material(
                     color: Colors.transparent,
-                    child: InkWell(
+                    child: Dokun(
                       key: ValueKey('sepet-kapat-${s.id}'),
                       borderRadius: BorderRadius.circular(6),
                       onTap: () async {
@@ -3169,7 +3170,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         borderRadius: yk,
         side: BorderSide(color: yesil ? Renk.basari : Color.lerp(Renk.cizgi, Renk.marka, .45)!),
       ),
-      child: InkWell(
+      child: Dokun(
         key: const ValueKey('sepet-siparisler'),
         borderRadius: yk,
         onTap: _siparislerCekmecesi,
@@ -3228,7 +3229,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           child: Material(
             color: Renk.markaAcik,
             borderRadius: yk,
-            child: InkWell(
+            child: Dokun(
               borderRadius: yk,
               onTap: () {
                 _yeniSepet();
@@ -3283,7 +3284,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         child: Material(
           color: var_ ? Renk.markaAcik : Renk.ic,
           shape: StadiumBorder(side: BorderSide(color: var_ ? Renk.markaKenar : Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             key: ValueKey('kisi-${x.anahtar}'),
             customBorder: const StadiumBorder(),
             onTap: () => _kisiAc(x, tazele),
@@ -3417,7 +3418,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           borderRadius: BorderRadius.circular(9),
           boxShadow: on ? const [BoxShadow(color: Color(0x1F000000), blurRadius: 3, offset: Offset(0, 1))] : null,
         ),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(9),
           onTap: () => tazele(() => s.nerede = k),
           child: SizedBox(
@@ -3469,7 +3470,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           child: Material(
             color: Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Renk.cizgi)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(10),
               onTap: bas,
               child: SizedBox(width: 38, height: 38, child: Icon(ikon, size: 15, color: Renk.yazi)),
@@ -3487,7 +3488,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         final secN = _secim[x.anahtar] ?? 0;
         return Column(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
+            duration: Hareket.sure(const Duration(milliseconds: 300)),
             padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
             decoration: BoxDecoration(
               color: _sonEklenen == x.anahtar || secN > 0 ? Renk.markaAcik : Colors.transparent,
@@ -3496,7 +3497,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
             ),
             child: Row(children: [
               Expanded(
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(8),
                   // Satıra dokun = SEÇ (seçerek ödeme); düzenleme kalem düğmesinde.
                   onTap: () => _secDegis(x, tazele),
@@ -3751,7 +3752,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         child: Material(
           color: kapali ? Renk.ic : zemin,
           shape: RoundedRectangleBorder(borderRadius: yuvarlak, side: BorderSide(color: kapali ? Renk.cizgi : Colors.transparent)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: yuvarlak,
             onTap: kapali ? null : bas,
             child: SizedBox(
@@ -3821,7 +3822,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           Text('Toplam', style: TextStyle(fontSize: 14, color: Renk.yazi)),
           if (!bos) ...[
             const SizedBox(width: 8),
-            InkWell(
+            Dokun(
               borderRadius: BorderRadius.circular(8),
               onTap: () async {
                 if (s.alinan > 0 && !await onayla(context, 'Sepet boşaltılsın mı?', _odemeUyarisi(s), onay: 'Devam', tehlikeli: true)) return;
@@ -4387,7 +4388,7 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
       ]),
       const SizedBox(height: 14),
       AnimatedOpacity(
-        duration: const Duration(milliseconds: 150),
+        duration: Hareket.sure(const Duration(milliseconds: 150)),
         opacity: _temaYukleniyor ? .5 : 1,
         child: LayoutBuilder(builder: (_, k) {
           final sutun = k.maxWidth < 420 ? 2 : 3;
@@ -4561,7 +4562,7 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
               child: Material(
                 color: x.on ? Renk.markaAcik : Renk.ic,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: x.on ? Renk.marka : Renk.cizgi, width: x.on ? 2 : 1)),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(12),
                   onTap: x.bas,
                   child: Padding(
@@ -4591,13 +4592,13 @@ class _YaziciPaneliState extends State<_YaziciPaneli> {
           for (final x in l)
             Expanded(
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: Hareket.sure(const Duration(milliseconds: 150)),
                 decoration: BoxDecoration(
                   color: x.on ? Renk.yuzey : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                   boxShadow: x.on ? const [BoxShadow(color: Color(0x1A0F172A), blurRadius: 4, offset: Offset(0, 1))] : null,
                 ),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(9),
                   onTap: x.bas,
                   child: SizedBox(
@@ -4765,11 +4766,11 @@ class _IptalPenceresiState extends State<_IptalPenceresi> {
 
   Widget _cip(String etiket, String deger, {IconData? ikon}) {
     final on = _secili == deger;
-    return InkWell(
+    return Dokun(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _secili = deger),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: Hareket.sure(const Duration(milliseconds: 150)),
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
@@ -5035,7 +5036,7 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
                   height: 14,
                   child: ClipRect(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 450),
+                      duration: Hareket.sure(const Duration(milliseconds: 450)),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (c, a) {

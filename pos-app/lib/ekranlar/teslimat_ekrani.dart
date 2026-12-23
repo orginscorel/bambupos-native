@@ -6,6 +6,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// TESLİMAT PANOSU — web /panel/teslimat (Delivery/Board.vue) birebiri.
 /// Şartname: /root/work/spec/teslimat.md.
@@ -252,7 +253,7 @@ class _TeslimatEkraniState extends State<TeslimatEkrani> {
           if (tel != null && tel.isNotEmpty)
             bilgi(
               Icons.person_outline_rounded,
-              InkWell(
+              Dokun(
                 onTap: () => launchUrl(Uri.parse('tel:${tel.replaceAll(' ', '')}')),
                 child: Text(tel, style: kucuk.copyWith(color: Renk.marka)),
               ),

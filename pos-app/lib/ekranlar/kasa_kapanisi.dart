@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import 'cerceve.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// KASA KAPANIŞI — web /panel/kasa/yonetim (CashDesk.vue) birebiri.
 /// Şartname: /root/work/spec/kasa-kapanisi.md. Sayım KÖR: beklenen tutar
@@ -693,7 +694,7 @@ class _KasaKapanisiEkraniState extends State<KasaKapanisiEkrani> {
                         Expanded(
                           flex: 2,
                           child: hucre(_yonetebilir
-                              ? InkWell(
+                              ? Dokun(
                                   onTap: () => _geriAl(h),
                                   child: Text('Geri al', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Kabuk.negative)),
                                 )
@@ -714,7 +715,7 @@ class _KasaKapanisiEkraniState extends State<KasaKapanisiEkrani> {
     return Material(
       color: sabit ? Kabuk.sunken : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: ac ? Kabuk.brand : Kabuk.line, width: ac ? 2 : 1)),
-      child: InkWell(
+      child: Dokun(
         borderRadius: koseYuvarlak,
         onTap: sabit ? null : (bas ?? () => setState(() => _odak = anahtar!)),
         child: ConstrainedBox(
@@ -810,7 +811,7 @@ class _KasaKapanisiEkraniState extends State<KasaKapanisiEkrani> {
   Widget _banknotHucresi(int b, {bool sag = false}) {
     final secili = _odak == 'b$b';
     final adet = int.tryParse(_adet[b]!) ?? 0;
-    return InkWell(
+    return Dokun(
       onTap: () => setState(() => _odak = 'b$b'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -845,7 +846,7 @@ class _KasaKapanisiEkraniState extends State<KasaKapanisiEkrani> {
               child: Material(
                 color: Renk.yuzey,
                 shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Kabuk.line)),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: koseYuvarlak,
                   onTap: () => _tus(tuslar[j]),
                   child: Center(

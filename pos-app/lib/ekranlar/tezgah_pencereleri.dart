@@ -20,6 +20,7 @@ import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
 import 'urun_gorseli.dart';
+import '../app/dokun.dart';
 
 /* ───────── ortak: web .tzp merkez penceresi ───────── */
 
@@ -40,7 +41,7 @@ Future<T?> tezgahPencere<T>(
     barrierDismissible: kapatilabilir,
     barrierLabel: baslik,
     barrierColor: const Color(0x8C0F172A),
-    transitionDuration: const Duration(milliseconds: 140),
+    transitionDuration: Hareket.sure(const Duration(milliseconds: 140)),
     pageBuilder: (ctx, _, _) {
       final g = MediaQuery.sizeOf(ctx);
       final dar = g.width < 700;
@@ -379,7 +380,7 @@ class _UrunFormuState extends State<_UrunFormu> {
                     color: const Color(0xEBFFFFFF),
                     borderRadius: BorderRadius.circular(10),
                     elevation: 2,
-                    child: InkWell(
+                    child: Dokun(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => setState(() {
                         _yeniGorsel = null;
@@ -402,7 +403,7 @@ class _UrunFormuState extends State<_UrunFormu> {
       Material(
         color: Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(12),
           onTap: widget.duzen ? () => setState(() => _satista = !_satista) : null,
           child: Padding(
@@ -516,7 +517,7 @@ class _UrunFormuState extends State<_UrunFormu> {
             child: Material(
               color: Renk.yuzey,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => widget.ekAc(g.id),
                 child: ConstrainedBox(

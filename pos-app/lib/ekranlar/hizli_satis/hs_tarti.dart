@@ -17,6 +17,7 @@ import 'hs_modeller.dart';
 import 'hs_gorsel.dart';
 import 'hs_ortak.dart';
 import 'hs_terazi.dart';
+import '../../app/dokun.dart';
 
 typedef HsTartiSonuc = ({int gram, HsDara? dara, int? tutar});
 
@@ -428,7 +429,7 @@ class _HsTartiState extends State<HsTarti> {
           child: Material(
             color: Renk.yuzey,
             shape: kenar,
-            child: InkWell(
+            child: Dokun(
               customBorder: kenar,
               onTap: () => setState(() => _daraAcik = !_daraAcik),
               child: Padding(
@@ -616,7 +617,7 @@ class _HsTartiState extends State<HsTarti> {
 
   Widget _ipucu() {
     final st = TextStyle(fontSize: 12.5, color: Renk.ikinci);
-    Widget bag(String e, IconData? i, VoidCallback bas) => InkWell(
+    Widget bag(String e, IconData? i, VoidCallback bas) => Dokun(
           onTap: bas,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (i != null) ...[Icon(i, size: 14, color: Renk.marka), const SizedBox(width: 4)],

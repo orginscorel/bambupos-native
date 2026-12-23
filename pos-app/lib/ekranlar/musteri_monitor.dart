@@ -11,6 +11,7 @@ import '../core/ekran_bilgisi.dart';
 import '../core/monitor_windows.dart';
 import '../core/musteri_ekrani.dart';
 import 'cerceve.dart' show SeritCihaz;
+import '../app/hareket.dart' show pencereAc;
 
 SeritCihaz? musteriMonitorOgesi(BuildContext context) {
   final me = MusteriEkrani.ornek;
@@ -48,7 +49,7 @@ Future<void> yerelCozunurlugeAyarla(BuildContext context) async {
   final me = MusteriEkrani.ornek;
   final m = me.monitor.value;
   if (m == null || !m.yerelFarkli || m.cihaz.isEmpty) return;
-  final onay = await showDialog<bool>(
+  final onay = await pencereAc<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Müşteri ekranı çözünürlüğü'),
@@ -69,14 +70,14 @@ Future<void> yerelCozunurlugeAyarla(BuildContext context) async {
   }
   await me.yenidenAc();
   if (!context.mounted) return;
-  final koru = await showDialog<bool>(context: context, barrierDismissible: false, builder: (_) => const _GeriSayim());
+  final koru = await pencereAc<bool>(context: context, barrierDismissible: false, builder: (_) => const _GeriSayim());
   if (koru != true) {
     MonitorWindows.coz(m.cihaz, m.pxW, m.pxH);
     await me.yenidenAc();
   }
 }
 
-void _bilgi(BuildContext context, String baslik, String metin) => showDialog<void>(
+void _bilgi(BuildContext context, String baslik, String metin) => pencereAc<void>(
       context: context,
       builder: (c) => AlertDialog(title: Text(baslik), content: Text(metin), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))]),
     );

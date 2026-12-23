@@ -25,6 +25,7 @@ import 'capraz_satis.dart';
 import 'hazir_not_cipleri.dart';
 import 'urun_gorseli.dart';
 import 'urun_secimi.dart' show UrunSecimi;
+import '../app/dokun.dart';
 
 /// Seçim penceresinin (gövde) build sayısı — test: ekran klavyesi tuşunda artmamalı.
 @visibleForTesting
@@ -54,7 +55,7 @@ Future<UrunSecimi?> tezgahSecimiAc(
     barrierDismissible: true,
     barrierLabel: urun.ad,
     barrierColor: const Color(0x8C0F172A),
-    transitionDuration: const Duration(milliseconds: 140),
+    transitionDuration: Hareket.sure(const Duration(milliseconds: 140)),
     pageBuilder: (ctx, _, _) {
       final g = MediaQuery.sizeOf(ctx);
       final dar = g.width < 860;
@@ -373,7 +374,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     // "nearest": önce altta kalıyorsa alta, sonra üstte kalıyorsa üste hizalar; görünürse kımıldamaz.
     if (c != null) {
       Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-      Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      Scrollable.ensureVisible(c, duration: Hareket.sure(const Duration(milliseconds: 280)), curve: Curves.easeOutCubic, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
     }
   }
 
@@ -384,7 +385,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         : TweenAnimationBuilder<double>(
             key: ValueKey('nabiz-$_nabizSayac'),
             tween: Tween(begin: 0, end: 2),
-            duration: const Duration(milliseconds: 1300),
+            duration: Hareket.sure(const Duration(milliseconds: 1300)),
             builder: (_, t, c) {
               final f = t >= 2 ? 1.0 : t % 1;
               final a = f < .7 ? .45 * (1 - f / .7) : 0.0;
@@ -1373,7 +1374,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           elevation: kenarsiz && zemin == null ? 1 : 0,
           shadowColor: const Color(0x330F172A),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: kenarsiz ? BorderSide.none : BorderSide(color: Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(r),
             onTap: bas,
             child: SizedBox(width: boyut, height: boyut, child: Icon(ikon, size: 22, color: Renk.yazi)),
@@ -1428,7 +1429,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             ),
             child: Material(
               color: Colors.transparent,
-              child: InkWell(
+              child: Dokun(
                 key: const ValueKey('tz-secim-ekle'),
                 borderRadius: BorderRadius.circular(16),
                 onTap: eksik != null ? _eksikGoster : _onayla,
@@ -1661,7 +1662,7 @@ class _ServisKaroDurum extends State<_ServisKaro> {
           },
           child: AnimatedScale(
             scale: _basili ? .975 : 1,
-            duration: CizimModu.zayif ? Duration.zero : const Duration(milliseconds: 60),
+            duration: Hareket.sure(CizimModu.zayif ? Duration.zero : const Duration(milliseconds: 60)),
             child: Container(
               height: w.yukseklik,
               padding: EdgeInsets.symmetric(horizontal: w.kucuk ? 4 : 8),
@@ -1853,15 +1854,33 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> {
   }
 
   void _git(double t, double f) {
-    if ((t - _t).abs() >= .5) setState(() => _t = t);
-    if ((f - serit.value).abs() >= .5) serit.value = f;
+    var degisti = false;
+    if ((t - _t).abs() >= .5) {
+      setState(() => _t = t);
+      degisti = true;
+    }
+    if ((f - serit.value).abs() >= .5) {
+      serit.value = f;
+      degisti = true;
+    }
+    // Kare dışında kaydırıldı: bir sonraki kare çizilene kadar ölçüler kaymayı içermez.
+    if (degisti && SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      _cizilmedi = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _cizilmedi = false);
+    }
   }
+
+  bool _cizilmedi = false;
 
   void _planla() {
     if (!mounted || _planli) return;
     // Klavye paneli ölçüsünü kare sonunda (post-frame) yazar: yerleşim o an temiz, hemen
     // hesaplanır → kayma bir SONRAKİ karede (klavyenin ilk göründüğü karenin ardından) oturur.
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.postFrameCallbacks) {
+    // 2026-12-23: kare dışında (idle: dokunuş/odak olayı, klavye yüksekliği önceden biliniyor)
+    // yerleşim bir önceki kareden temiz — hemen hesapla: kayma klavyeyle AYNI karede.
+    // Bu karede zaten kaydırıldıysa (henüz çizilmedi) ölçüler eski: kare sonuna bırak.
+    final faz = SchedulerBinding.instance.schedulerPhase;
+    if (faz == SchedulerPhase.postFrameCallbacks || (faz == SchedulerPhase.idle && !_cizilmedi)) {
       _uygula();
       return;
     }
@@ -1892,9 +1911,12 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> {
   }
 
   BuildContext? _odaktaki() {
+    bool bende(BuildContext? c) => c != null && c.mounted && c.findAncestorStateOfType<_TezgahKlavyeKaymasiState>() == this;
     final c = FocusManager.instance.primaryFocus?.context;
-    if (c == null || !c.mounted) return null;
-    return c.findAncestorStateOfType<_TezgahKlavyeKaymasiState>() == this ? c : null;
+    if (bende(c)) return c;
+    // Odak henüz uygulanmadı (dokunuşun mikro görevi): klavyenin bağlandığı alan.
+    final b = EkranKlavyesi.bagliAlan;
+    return bende(b) ? b : null;
   }
 
   void _hesapla() {

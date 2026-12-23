@@ -5,6 +5,7 @@ import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// Bir satırın tek adedi: saat · siparişi giren · devir/aktarım mı.
 typedef BirimDokum = ({String? saat, String? kisi, bool devir});
@@ -101,7 +102,7 @@ class AdetKartlari extends StatelessWidget {
         child: Material(
           color: sec ? Renk.markaAcik.carp(.6) : (odendi ? Renk.ic : Renk.yuzey),
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: sec ? Renk.marka : Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             key: ValueKey('$anahtar-${k.id}-$i'),
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: bas,

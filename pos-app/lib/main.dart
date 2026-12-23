@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app/hareket.dart';
 import 'app/tema.dart';
+import 'core/animasyonsuz.dart';
 import 'core/cizim_modu.dart';
 import 'core/durum.dart';
 import 'core/eski_windows.dart';
@@ -52,6 +53,8 @@ Future<void> main([List<String> args = const []]) async {
   // Kasa/mutfak ekranı uykuya geçmesin.
   WakelockPlus.enable().ignore();
 
+  // "Tüm animasyonlar kapalı" (yalnız ana uygulama; müşteri ekranı süreci yukarıda döndü).
+  await Animasyonsuz.kur();
   await eskiWindowsHazirla();
   // Tema tercihi ve durum kurulumu birbirini beklemez (açılış süresi).
   final tema = temaYukle();
@@ -168,23 +171,23 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
   Widget build(BuildContext context) {
     return DurumKapsami(
       durum: widget.durum,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: koyuTema,
-        builder: (context, _, _) => MaterialApp(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([koyuTema, Animasyonsuz.etkin]),
+        builder: (context, _) => MaterialApp(
           navigatorKey: _gezgin,
           title: 'BamBumPOS',
           debugShowCheckedModeBanner: false,
-          theme: temaKur(),
+          themeAnimationDuration: Hareket.sure(kThemeAnimationDuration),
+          theme: Animasyonsuz.acik ? Animasyonsuz.temaUyarla(temaKur()).copyWith(pageTransitionsTheme: posSayfaGecisleri(aninda: true)) : temaKur(),
           locale: const Locale('tr', 'TR'),
           supportedLocales: const [Locale('tr', 'TR')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           // Bildirim baloncukları her ekranın (adisyon dahil) üstünde.
           // Dinleyici her dokunuşu "etkinlik" sayar (boşta kilit sayacı).
+          // ANİMASYONSUZ (2026-12-23): kapsam + disableAnimations; ağaç açık/kapalı aynı.
           builder: (context, child) => ValueListenableBuilder<bool>(
             valueListenable: CizimModu.hafif,
-            builder: (context, hafif, _) => hafif
-                ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: _kok(child))
-                : _kok(child),
+            builder: (context, hafif, _) => AnimasyonsuzKapsami.sar(context, acik: Animasyonsuz.acik, hafif: hafif, child: _kok(child)),
           ),
           // Açılış perdesi bütün aşamaların üstünde oynar, oturum denetimi
           // bitince açılır; aşamalar arası geçiş asamaGecisi ile.
@@ -194,8 +197,8 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
               hazir: widget.durum.asama != Asama.acilis,
               surum: widget.durum.surum,
               child: AnimatedSwitcher(
-              duration: Hareket.uzun,
-              reverseDuration: Hareket.uzun,
+              duration: Hareket.sure(Hareket.uzun),
+              reverseDuration: Hareket.sure(Hareket.uzun),
               switchInCurve: Curves.linear,
               transitionBuilder: asamaGecisi,
               child: switch (widget.durum.asama) {

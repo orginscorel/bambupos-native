@@ -13,6 +13,7 @@ import '../core/modeller.dart';
 import 'kabuk.dart';
 import 'urun_gorseli.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// HAZIRLIK (Mutfak / Barista / Nargile — web Kitchen.vue) ve KOMİ (Runner.vue)
 /// ekranları. Şartname: /root/work/spec/kds.md (bölüm numaraları ona göre).
@@ -474,7 +475,7 @@ class _KdsEkraniState extends State<KdsEkrani> {
             child: Material(
               color: _otoFis ? Renk.basariZemin : Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: _otoFis ? Renk.basari : Renk.cizgi)),
-              child: InkWell(
+              child: Dokun(
                 customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
                 onTap: _otoFisDegistir,
                 child: SizedBox(
@@ -693,7 +694,7 @@ class _KdsEkraniState extends State<KdsEkrani> {
         );
     Widget anahtar(IconData ikon, String ad, String ipucu, bool acik, VoidCallback bas) => Tooltip(
           message: ipucu,
-          child: InkWell(
+          child: Dokun(
             onTap: bas,
             child: Container(
               height: 32,
@@ -1062,7 +1063,7 @@ class _KdsEkraniState extends State<KdsEkrani> {
           ],
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (aciklama != null) InkWell(onTap: () => _recete(x), child: ad) else ad,
+              if (aciklama != null) Dokun(onTap: () => _recete(x), child: ad) else ad,
               if (_m(x['variant_name']) != null || secenekler.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -1088,7 +1089,7 @@ class _KdsEkraniState extends State<KdsEkrani> {
                         child: Text(asama.$1, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: asama.$2)),
                       ),
                     if (recete.isNotEmpty)
-                      InkWell(
+                      Dokun(
                         onTap: () => setState(() {
                           final id = tamSayi(x['id']);
                           _acikReceteler.contains(id) ? _acikReceteler.remove(id) : _acikReceteler.add(id);
@@ -1553,14 +1554,14 @@ class _KalemGorseli extends StatelessWidget {
     if (u == null) return yer;
     return Tooltip(
       message: '$ad — büyüt',
-      child: InkWell(
+      child: Dokun(
         borderRadius: koseYuvarlak,
         onTap: () => pencereAc<void>(
           context: context,
           builder: (ctx) => Dialog(
             backgroundColor: Colors.black,
             insetPadding: const EdgeInsets.all(12),
-            child: InkWell(onTap: () => Navigator.pop(ctx), child: InteractiveViewer(child: UrunGorseli(u, fit: BoxFit.contain))),
+            child: Dokun(onTap: () => Navigator.pop(ctx), child: InteractiveViewer(child: UrunGorseli(u, fit: BoxFit.contain))),
           ),
         ),
         child: Container(
@@ -1806,7 +1807,7 @@ class _IstasyonYonetimiState extends State<_IstasyonYonetimi> {
 
   @override
   Widget build(BuildContext context) {
-    Widget sekme(String ad, IconData? ikon, bool secili, VoidCallback bas) => InkWell(
+    Widget sekme(String ad, IconData? ikon, bool secili, VoidCallback bas) => Dokun(
           onTap: bas,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

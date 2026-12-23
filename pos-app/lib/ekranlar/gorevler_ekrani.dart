@@ -4,6 +4,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import 'cerceve.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// GÖREVLER — web /panel/gorevler (Staff/StaffTasks.vue) birebiri.
 ///
@@ -199,7 +200,7 @@ class _GorevlerEkraniState extends State<GorevlerEkrani> {
               child: Material(
                 color: _suzgec == k ? Kabuk.sunken : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(6),
                   onTap: () => setState(() => _suzgec = k),
                   child: SizedBox(

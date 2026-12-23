@@ -9,6 +9,7 @@ import '../app/tema.dart';
 import '../core/cizim_modu.dart';
 import '../core/durum.dart';
 import '../core/modeller.dart';
+import '../app/dokun.dart';
 
 /// DOĞUM GÜNÜ KUTLAMASI (1.2.178, onaylı görsel /root/work/dogum-gunu/onizleme.html).
 /// PIN ekranı girişi kabul edince — o gün ilk girişte sunucu `dogum_gunu.kutla:true`
@@ -271,7 +272,7 @@ class _Kart extends StatelessWidget {
                   decoration: BoxDecoration(gradient: _degrade, borderRadius: BorderRadius.circular(13)),
                   child: Material(
                     type: MaterialType.transparency,
-                    child: InkWell(
+                    child: Dokun(
                       key: const ValueKey('dogum-gunu-tamam'),
                       borderRadius: BorderRadius.circular(13),
                       onTap: tamam,

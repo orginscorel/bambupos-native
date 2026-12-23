@@ -17,6 +17,7 @@ import 'api.dart';
 import 'kalici_dosya.dart';
 import 'modeller.dart';
 import 'musteri_ekrani.dart';
+import 'animasyonsuz.dart';
 import 'uygulama_simgesi.dart';
 import 'senkron_merkezi.dart';
 import 'sistem_duyuru.dart';
@@ -268,6 +269,10 @@ class UygulamaDurumu extends ChangeNotifier {
     if (!ayni) _musteriEkraniTazele();
     // Özel gün simgesi (Yönetim › Uygulama simgesi); aynıysa hiçbir şey yapmaz.
     UygulamaSimgesi.iste(veri['uygulama_simgesi'] as String?);
+    // "Tüm animasyonlar kapalı" işletme ayarı (konsol › Cihaz ayarları › Akıcılık);
+    // cihazdaki elle seçim önceliklidir. Müşteri ekranına geçmez.
+    final ay = veri['ayarlar'];
+    if (ay is Map) Animasyonsuz.sunucudan(ay['animasyonsuz']);
     if (ajan == null) {
       ajan = YazdirmaAjani(api, surum);
       ajan!.baslat();

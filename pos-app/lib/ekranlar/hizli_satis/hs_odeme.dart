@@ -10,6 +10,7 @@ import '../../app/tema.dart';
 import '../../core/bicim.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
+import '../../app/dokun.dart';
 
 IconData hsYontemIkon(String k) => switch (k) {
       'cash' => Icons.payments_outlined,
@@ -152,7 +153,7 @@ class _NakitState extends State<_Nakit> {
         child: Material(
           color: zemin ?? Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Renk.cizgi)),
-          child: InkWell(borderRadius: BorderRadius.circular(10), onTap: bas, child: Center(child: c)),
+          child: Dokun(borderRadius: BorderRadius.circular(10), onTap: bas, child: Center(child: c)),
         ),
       );
 
@@ -188,7 +189,7 @@ class _NakitState extends State<_Nakit> {
         Material(
           color: Renk.basariZemin,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.basari, width: 2)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(12),
             onTap: () {
               _sifirla();
@@ -471,7 +472,7 @@ class _ParcaliState extends State<_Parcali> {
           child: Material(
             color: Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Renk.cizgi)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(10),
               onTap: bas,
               child: Center(child: DefaultTextStyle.merge(style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi), child: c)),
@@ -488,7 +489,7 @@ class _ParcaliState extends State<_Parcali> {
       child: Material(
         color: Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kenar, width: 2)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(12),
           onTap: etkin ? () => _ekle(y.k) : null,
           child: ConstrainedBox(

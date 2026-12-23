@@ -32,6 +32,7 @@ import 'kabuk.dart' show ekranIstegi, ozelSiparisAcik, PosEkrani;
 import 'ozel_siparis/os_api.dart';
 import 'ozel_siparis/os_panel.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// HIZLI SATIŞ (web Panel/HizliSatis/Index.vue birebir) — market / manav / bakkal,
 /// kuruyemişçi, tekel, büfe, tatlıcı. Yalnız işletme türünün akışı 'hizli_satis' ise.
@@ -369,7 +370,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   void _vurgula(String uid) {
     _sonEklenen = uid;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_satirKaydir.hasClients) _satirKaydir.animateTo(_satirKaydir.position.maxScrollExtent, duration: Hareket.kisa, curve: Curves.easeOut);
+      if (_satirKaydir.hasClients) Hareket.kaydir(_satirKaydir, _satirKaydir.position.maxScrollExtent, sure: Hareket.kisa, egri: Curves.easeOut);
     });
     Timer(const Duration(milliseconds: 900), () {
       if (mounted && _sonEklenen == uid) setState(() => _sonEklenen = null);
@@ -1088,7 +1089,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     await pencereAc<void>(
       context: context,
       builder: (ctx) => Dialog(
-        child: InkWell(
+        child: Dokun(
           onTap: () => Navigator.pop(ctx),
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -1182,7 +1183,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     return Material(
       color: sec ? Renk.marka : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+      child: Dokun(
         borderRadius: BorderRadius.circular(10),
         onTap: () => _katSec(o.id),
         child: Padding(
@@ -1224,7 +1225,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       child: Material(
         color: zemin ?? Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: kenar ?? Renk.cizgi)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: r,
           onTap: bas,
           child: ConstrainedBox(
@@ -1508,7 +1509,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         Material(
           color: acik ? Renk.yuzey : Renk.markaAcik,
           shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: acik ? Renk.cizgi : Renk.marka)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: r,
             onTap: () => setState(() => _katPanel = !acik),
             child: Container(
@@ -1528,7 +1529,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         Text('$adet ürün', style: TextStyle(fontSize: 12.5, color: Renk.ikinci)),
         if (_ayar.sonKullanma && _kat == 'skt' && !_aramaVar) ...[
           const Spacer(),
-          InkWell(
+          Dokun(
             onTap: () => ekranIstegi.value = PosEkrani.skt,
             child: const Row(mainAxisSize: MainAxisSize.min, children: [
               Text('Barkod, lot ve satılanlar', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF5047CE))),
@@ -1723,7 +1724,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         child: Material(
         color: Renk.marka,
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(14),
           onTap: _sepetCekmecesi,
           child: SizedBox(
@@ -1749,7 +1750,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: Hareket.sure(const Duration(milliseconds: 250)),
       transitionBuilder: (_, a, _, c) => SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOut)), child: c),
       pageBuilder: (ctx, _, _) => Material(
         color: Renk.yuzey,
@@ -1809,7 +1810,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
         color: Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: kose, side: BorderSide(color: _duzenle ? Renk.marka : Renk.cizgi)),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: Dokun(
           onTap: () => _urunTikla(u),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(
@@ -1941,7 +1942,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
   Widget _satir(HsSatir x, int i) {
     final vurgu = _sonEklenen == x.uid;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
+      duration: Hareket.sure(const Duration(milliseconds: 400)),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
       decoration: BoxDecoration(color: vurgu ? Renk.markaAcik : Renk.markaAcik.withValues(alpha: 0), border: Border(bottom: BorderSide(color: Renk.cizgi))),
       child: Row(children: [
@@ -1972,7 +1973,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                   child: Material(
                     color: Renk.bilgiZemin,
                     borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
+                    child: Dokun(
                       borderRadius: BorderRadius.circular(8),
                       onTap: () => _tartiAc(x.urun, satir: x),
                       child: Padding(
@@ -2029,7 +2030,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     Widget dugme(IconData i, String ipucu, int d) => SizedBox(
           width: 28,
           height: 28,
-          child: InkWell(onTap: () => _adet(x, d), child: Tooltip(message: ipucu, child: Icon(i, size: 14, color: Renk.yazi))),
+          child: Dokun(onTap: () => _adet(x, d), child: Tooltip(message: ipucu, child: Icon(i, size: 14, color: Renk.yazi))),
         );
     return Container(
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: Renk.cizgi)),
@@ -2105,7 +2106,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
           child: Material(
             color: sec ? Renk.markaAcik : Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: sec ? Renk.marka : Renk.cizgi)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: r,
               onTap: bas,
               child: Stack(children: [
@@ -2148,7 +2149,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       child: Material(
         color: zemin,
         shape: RoundedRectangleBorder(borderRadius: r, side: tur == 'diger' ? BorderSide(color: Renk.cizgi) : BorderSide.none),
-        child: InkWell(
+        child: Dokun(
           borderRadius: r,
           onTap: bas,
           child: SizedBox(
@@ -2190,7 +2191,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
       child: Material(
         color: zemin,
         shape: StadiumBorder(side: BorderSide(color: kenar)),
-        child: InkWell(
+        child: Dokun(
           customBorder: const StadiumBorder(),
           onTap: () => _degis(() => _aktifId = x.id),
           child: Container(
@@ -2212,7 +2213,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
               ],
               if (_sepetler.length > 1) ...[
                 const SizedBox(width: 4),
-                InkWell(
+                Dokun(
                   customBorder: const CircleBorder(),
                   onTap: () => _sepetiKapat(x),
                   child: SizedBox(width: 18, height: 18, child: Center(child: Text('×', style: TextStyle(fontSize: 14, height: 1, color: sec ? Colors.white : Renk.soluk)))),
@@ -2245,7 +2246,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: Renk.cizgi)),
-              child: InkWell(borderRadius: BorderRadius.circular(9), onTap: bas, child: SizedBox(width: 32, height: 32, child: Icon(i, size: 16, color: renk ?? Renk.hata))),
+              child: Dokun(borderRadius: BorderRadius.circular(9), onTap: bas, child: SizedBox(width: 32, height: 32, child: Icon(i, size: 16, color: renk ?? Renk.hata))),
             ),
           ),
         );
@@ -2258,7 +2259,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
             elevation: bas == null ? 0 : 3,
             shadowColor: const Color(0x59101828),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(14),
               onTap: bas,
               child: SizedBox(
@@ -2324,7 +2325,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                   for (final x in _sepetler) _sepetHapi(x),
                   Tooltip(
                     message: 'Yeni sepet — müşteriyi beklet',
-                    child: InkWell(
+                    child: Dokun(
                       customBorder: const CircleBorder(),
                       onTap: _yeniSepet,
                       child: CustomPaint(
@@ -2389,7 +2390,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                     if (_kampanyaBekliyor) Padding(padding: const EdgeInsets.only(left: 8), child: SizedBox(width: 11, height: 11, child: CircularProgressIndicator(strokeWidth: 2, color: Renk.soluk))),
                     const Spacer(),
                     if (_indirimMinor > 0)
-                      InkWell(
+                      Dokun(
                         onTap: () => eylem(_indirim),
                         child: Text.rich(TextSpan(children: [
                           TextSpan(text: 'İndirim${s.indirim?.yuzde == true ? ' %${s.indirim!.deger.toString().replaceAll('.', ',')}' : ''} '),
@@ -2410,7 +2411,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
                   if (s.kupon != null && kmp?['kupon_gecersiz'] == true)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: InkWell(
+                      child: Dokun(
                         onTap: () => eylem(_kupon),
                         child: Text('Kupon “${s.kupon}” geçersiz — değiştir', style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600)),
                       ),

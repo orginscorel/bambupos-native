@@ -5,6 +5,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// ÖNCEKİ ADİSYONLAR — web /panel/siparisler/gecmis (Gecmis.vue) birebiri.
 /// Şartname: /root/work/spec/onceki-adisyonlar.md.
@@ -306,7 +307,7 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
             2,
             Tooltip(
               message: urunler.join(', ') + (ek > 0 ? ' — tümü için tıklayın' : ''),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: koseYuvarlak,
                 onTap: () => _detayAc(id),
                 child: Padding(
@@ -371,7 +372,7 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
 
   Widget _islemDugmesi(IconData ikon, String ipucu, VoidCallback? bas) => Tooltip(
         message: ipucu,
-        child: InkWell(
+        child: Dokun(
           onTap: bas,
           child: SizedBox(width: 40, height: 34, child: Icon(ikon, size: 18, color: bas == null ? Renk.cizgiKoyu : Renk.yazi)),
         ),
@@ -424,7 +425,7 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
           Expanded(
             child: Material(
               color: Colors.transparent,
-              child: InkWell(
+              child: Dokun(
                 highlightColor: Renk.ic,
                 onTap: () => _detayAc(id),
                 child: Padding(
@@ -481,7 +482,7 @@ class _GecmisEkraniState extends State<GecmisEkrani> {
               opacity: basiliyor ? .5 : 1,
               child: Tooltip(
                 message: 'Fişi yeniden bas',
-                child: InkWell(onTap: basiliyor ? null : () => _fisBas(id), child: Icon(Icons.print_outlined, size: 17, color: Renk.ikinci)),
+                child: Dokun(onTap: basiliyor ? null : () => _fisBas(id), child: Icon(Icons.print_outlined, size: 17, color: Renk.ikinci)),
               ),
             ),
           ),
@@ -533,7 +534,7 @@ class _TarihKutusu extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: 'İş günü',
         button: true,
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: bas,
           child: Container(
@@ -575,7 +576,7 @@ class _Sayfalama extends StatelessWidget {
             child: Material(
               color: secili ? Renk.ic : Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: secili ? BorderSide(color: Renk.cizgi) : BorderSide.none),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: BorderRadius.circular(6),
                 onTap: secili ? null : f,
                 child: ConstrainedBox(

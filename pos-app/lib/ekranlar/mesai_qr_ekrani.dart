@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/durum.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// MESAİ / MOLA QR — web /mesai-ekran/{token} (mesai/ekran.blade.php) birebiri.
 /// Tüm personel "Tümü" menüsünden açar (yetki aranmaz; kapı vardiya eklentisi).
@@ -166,7 +167,7 @@ class _MesaiQrEkraniState extends State<MesaiQrEkrani> {
         child: Material(
           color: secili ? Renk.marka : Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Renk.marka : Renk.cizgiKoyu)),
-          child: InkWell(
+          child: Dokun(
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: () => _kip(mola),
             child: SizedBox(

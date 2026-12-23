@@ -11,6 +11,7 @@ import '../ortak.dart';
 import 'os_api.dart';
 import 'os_form.dart';
 import 'os_kart.dart';
+import '../../app/dokun.dart';
 
 class OzelSiparisEkrani extends StatefulWidget {
   const OzelSiparisEkrani({super.key});
@@ -174,7 +175,7 @@ class _OzelSiparisEkraniState extends State<OzelSiparisEkrani> {
                 Material(
                   color: k == _kapsam ? Renk.markaAcik : Colors.transparent,
                   borderRadius: BorderRadius.circular(7),
-                  child: InkWell(
+                  child: Dokun(
                     borderRadius: BorderRadius.circular(7),
                     onTap: () => _kapsamSec(k),
                     child: Container(

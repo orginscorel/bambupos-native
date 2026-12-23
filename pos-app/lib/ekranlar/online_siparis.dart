@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/online_merkezi.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// ONLINE SİPARİŞLER (web OnlineSiparisHost.vue): şeritte "Online" düğmesi,
 /// sipariş çekmecesi (Yeni / Aktif / Geçmiş), yeni sipariş penceresi (kabul
@@ -59,7 +60,7 @@ class OnlineDugmesi extends StatelessWidget {
             child: Material(
               color: yeni > 0 ? Renk.hata : Renk.markaAcik,
               borderRadius: BorderRadius.circular(999),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: BorderRadius.circular(999),
                 onTap: () => onlineCekmeceAc(context, merkez, sekme: yeni > 0 ? 'yeni' : 'aktif'),
                 child: Container(
@@ -368,7 +369,7 @@ class _CekmeceState extends State<_Cekmece> {
         Row(children: [
           Expanded(child: Text(_m(s['musteri']) ?? 'Müşteri', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Renk.yazi))),
           if (_m(s['tel']) != null)
-            InkWell(
+            Dokun(
               onTap: () => launchUrl(Uri.parse('tel:${'${s['tel']}'.replaceAll(' ', '')}')),
               child: Text('${s['tel']}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
             ),

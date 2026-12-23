@@ -7,6 +7,7 @@ import '../core/bicim.dart';
 import 'cerceve.dart';
 import 'kasa_kapanisi.dart' show kisaTarihSaat, syDugme;
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// GİDERLER — web /panel/gelir-gider (GelirGider/Index.vue) birebiri.
 /// Şartname: /root/work/spec/giderler.md. Tüm hesap sunucuda; istemci
@@ -187,8 +188,8 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
                 onChanged: (h) => _hazirSec(h ?? 'bugun'),
               )),
               if (_hazir == 'ozel') ...[
-                _kutu(InkWell(onTap: () => _tarihSec(true), child: Text(_from.isEmpty ? 'Başlangıç' : _from))),
-                _kutu(InkWell(onTap: () => _tarihSec(false), child: Text(_to.isEmpty ? 'Bitiş' : _to))),
+                _kutu(Dokun(onTap: () => _tarihSec(true), child: Text(_from.isEmpty ? 'Başlangıç' : _from))),
+                _kutu(Dokun(onTap: () => _tarihSec(false), child: Text(_to.isEmpty ? 'Bitiş' : _to))),
                 syDugme('Getir', _yukleniyor ? null : _yukle, yukseklik: 32),
               ],
             ]),
@@ -566,7 +567,7 @@ class _GiderlerEkraniState extends State<GiderlerEkrani> {
 
         final sag = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Et('Tutar'),
-          InkWell(
+          Dokun(
             onTap: () => yenile(() => numpad = true),
             child: Container(
               height: 52,
@@ -817,7 +818,7 @@ class _Secim extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: secili ? Color.alphaBlend(Kabuk.brand.withValues(alpha: .10), Renk.yuzey) : Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Kabuk.brand : Kabuk.line)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: bas,
           child: ConstrainedBox(
@@ -873,7 +874,7 @@ class _Numpad extends StatelessWidget {
                 child: Material(
                   color: Renk.yuzey,
                   shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Kabuk.line)),
-                  child: InkWell(
+                  child: Dokun(
                     borderRadius: koseYuvarlak,
                     onTap: () => bas(tuslar[j]),
                     child: Center(

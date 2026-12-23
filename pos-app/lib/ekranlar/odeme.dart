@@ -9,6 +9,7 @@ import '../core/modeller.dart';
 import 'ortak.dart';
 import 'ust_bildirim.dart';
 import 'mali_bekleme.dart';
+import '../app/dokun.dart';
 
 /// Ödeme al: nakit / kart. Nakitte alınan tutar kalandan fazlaysa sunucuya
 /// KALAN gönderilir, fark para üstü olarak gösterilir.
@@ -152,7 +153,7 @@ class _OdemeState extends State<_Odeme> {
           child: Material(
             color: _yontem == k ? Renk.marka : Renk.yuzey,
             borderRadius: koseYuvarlak,
-            child: InkWell(
+            child: Dokun(
               borderRadius: koseYuvarlak,
               onTap: () => setState(() => _yontem = k),
               child: Container(

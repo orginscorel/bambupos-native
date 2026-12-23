@@ -10,6 +10,7 @@ import 'cerceve.dart';
 import 'giderler_ekrani.dart' show isGunuAraligi;
 import 'gun_sonu_ekrani.dart' show GunSonuEkrani;
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// RAPORLAR (1.2.16, 2026-10-27) — işletmenin verdiği REFERANS düzeni
 /// (personelin alıştığı Kardo POS › Raporlar ekranı), bizim renk/yazı/8 px
@@ -731,6 +732,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
     if (tel) {
       await showModalBottomSheet<void>(
         context: context,
+        transitionAnimationController: Hareket.altPencere(context),
         isScrollControlled: true,
         showDragHandle: true,
         backgroundColor: Kabuk.surface,
@@ -771,7 +773,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
         );
     Widget satir(String k, String ad, VoidCallback dokun, {required bool grupIci}) {
       final sec = k == secili;
-      return InkWell(
+      return Dokun(
         onTap: dokun,
         child: Container(
           height: tel ? 48 : 40,
@@ -787,6 +789,7 @@ class _RaporlarEkraniState extends State<RaporlarEkrani> {
 
     return showModalBottomSheet<String>(
       context: context,
+      transitionAnimationController: Hareket.altPencere(context),
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: Kabuk.surface,
@@ -1882,7 +1885,7 @@ class _SecimKutusu extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: Kabuk.surface,
         shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Kabuk.line)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: onTap,
           child: Container(
@@ -1917,7 +1920,7 @@ class _TarihKutusu extends StatelessWidget {
         child: Material(
           color: Kabuk.surface,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Kabuk.line)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: koseYuvarlak,
             onTap: onTap,
             child: Container(
@@ -1957,7 +1960,7 @@ class _Dugme extends StatelessWidget {
       child: Material(
         color: ana ? Kabuk.brand : (secili ? Kabuk.sunken : Kabuk.surface),
         shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: ana ? Kabuk.brand : (secili ? Kabuk.ink : Kabuk.line))),
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: onTap,
           child: Container(
@@ -2435,7 +2438,7 @@ class _TabloKart extends StatelessWidget {
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _Tablo(sutunlar: sutunlar, satirlar: fazla ? satirlar.take(_onizleme).toList() : satirlar, toplamSatirlar: toplam ? satirlar : null, vurgu: vurgu),
               if (fazla)
-                InkWell(
+                Dokun(
                   onTap: () => _tumu(context),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 11),
@@ -2451,6 +2454,7 @@ class _TabloKart extends StatelessWidget {
   void _tumu(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      transitionAnimationController: Hareket.altPencere(context),
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: _W.raised,
@@ -2866,7 +2870,7 @@ class _AdisyonSatiri extends StatelessWidget {
     return Material(
       color: _W.raised,
       borderRadius: koseYuvarlak,
-      child: InkWell(
+      child: Dokun(
         borderRadius: koseYuvarlak,
         onTap: dokun,
         child: Container(

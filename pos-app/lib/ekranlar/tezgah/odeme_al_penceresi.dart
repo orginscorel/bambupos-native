@@ -23,6 +23,7 @@ import '../../app/hareket.dart';
 import '../../app/tema.dart';
 import '../../core/bicim.dart';
 import '../ortak.dart';
+import '../../app/dokun.dart';
 
 /// Sunucu: tamamla gövdesinde `odemeler` en çok 12.
 const odemeAlMax = 12;
@@ -737,7 +738,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: Dokun(
             key: anahtar ?? ValueKey('tus-$etiket'),
             borderRadius: r,
             canRequestFocus: false,
@@ -820,7 +821,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
           borderRadius: BorderRadius.circular(9),
           elevation: on ? 1 : 0,
           shadowColor: const Color(0x330F172A),
-          child: InkWell(
+          child: Dokun(
             key: ValueKey('mod-${m.name}'),
             borderRadius: BorderRadius.circular(9),
             canRequestFocus: false,
@@ -924,7 +925,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
           child: Material(
             color: Renk.ic,
             borderRadius: BorderRadius.circular(10),
-            child: InkWell(
+            child: Dokun(
               key: anahtar,
               borderRadius: BorderRadius.circular(10),
               onTap: bas,
@@ -1090,7 +1091,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
           child: Text(t, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: y)),
         );
     final kutuRenk = od ? _yesil : (on ? Renk.marka : null);
-    final satir = InkWell(
+    final satir = Dokun(
       key: ValueKey('urun-${x.anahtar}'),
       onTap: hep || kilit ? null : () => _satirSec(x),
       child: Opacity(
@@ -1179,7 +1180,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
         child: Material(
           color: Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             key: anahtar,
             borderRadius: BorderRadius.circular(9),
             onTap: bas,
@@ -1253,7 +1254,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
           child: Material(
             color: Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Renk.cizgi)),
-            child: InkWell(
+            child: Dokun(
               key: ValueKey('odeme-sil-$i'),
               borderRadius: BorderRadius.circular(10),
               onTap: _bitti ? null : () => _geriVer(i),
@@ -1321,7 +1322,7 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
           child: Material(
             color: bas == null ? Renk.ic : zemin,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: bas == null ? BorderSide.none : (kenar ?? BorderSide.none)),
-            child: InkWell(
+            child: Dokun(
               key: anahtar,
               borderRadius: BorderRadius.circular(16),
               onTap: bas,

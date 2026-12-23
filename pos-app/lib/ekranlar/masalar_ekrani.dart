@@ -11,6 +11,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// MASALAR — web'deki /panel/masalar (Venue/Tables.vue) birebiri.
 /// Belge: /root/work/spec/masalar.md. Yoklama yok (web'de de yok); liste
@@ -339,7 +340,7 @@ class _MasalarEkraniState extends State<MasalarEkrani> {
               const SizedBox(height: 8),
               Row(children: [
                 if (_canBulk)
-                  InkWell(
+                  Dokun(
                     onTap: () => setState(() {
                       final hepsi = _satirlar.isNotEmpty && _satirlar.every((m) => _secili.contains(tamSayi(m['id'])));
                       for (final m in _satirlar) {

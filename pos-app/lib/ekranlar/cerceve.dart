@@ -5,14 +5,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../app/hareket.dart' show pencereGecisi;
+import '../app/hareket.dart' show Hareket, pencereAc, pencereGecisi;
 import '../app/tema.dart';
 import '../core/bicim.dart';
+import '../core/animasyonsuz.dart';
 import '../core/cizim_modu.dart';
 import '../core/bildirim_merkezi.dart';
 import 'ortak.dart';
 import 'performans_gostergesi.dart';
 import 'surum_notlari.dart';
+import '../app/dokun.dart';
 
 /// WEB POS KABUĞU — resources/css/pos-kabuk.css + PosUst.vue + PanelSerit.vue
 /// birebiri. Ölçüler tarayıcıdan okundu (2026-10-26, 390 / 820 / 1280 px):
@@ -390,7 +392,7 @@ class _BildirimZiliState extends State<BildirimZili> {
       barrierDismissible: true,
       barrierLabel: 'Kapat',
       barrierColor: Colors.black.withValues(alpha: .12),
-      transitionDuration: const Duration(milliseconds: 180),
+      transitionDuration: Hareket.sure(const Duration(milliseconds: 180)),
       transitionBuilder: (_, a, _, child) => pencereGecisi(a, child, (a, child) {
         final e = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return FadeTransition(
@@ -763,7 +765,7 @@ class AltCubuk extends StatelessWidget {
         if (g > 1100 && surum != null) ...[
           const SizedBox(width: 8),
           // Web: sürüme dokununca sürüm notları açılır.
-          InkWell(
+          Dokun(
             borderRadius: BorderRadius.circular(8),
             onTap: () => surumNotlariAc(context),
             child: Tooltip(
@@ -871,7 +873,7 @@ class _Kunye extends StatelessWidget {
     if (!genis || _basHarf.isEmpty) return govde;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Builder(
-        builder: (ctx) => InkWell(
+        builder: (ctx) => Dokun(
           customBorder: const CircleBorder(),
           onTap: kisiMenusu == null ? null : () => _kisiMenusuAc(ctx),
           child: Container(
@@ -917,7 +919,7 @@ class _Kunye extends StatelessWidget {
         ),
         if (kisi != null)
           Builder(
-            builder: (ctx) => InkWell(
+            builder: (ctx) => Dokun(
               borderRadius: BorderRadius.circular(8),
               onTap: kisiMenusu == null ? null : () => _kisiMenusuAc(ctx),
               child: Padding(
@@ -977,6 +979,7 @@ class _Kunye extends StatelessWidget {
       barrierDismissible: true,
       barrierLabel: 'Kişi menüsü',
       barrierColor: Colors.transparent,
+      transitionDuration: Hareket.sure(const Duration(milliseconds: 200)),
       pageBuilder: (dctx, _, _) => Stack(
         children: [
           Positioned(
@@ -1069,7 +1072,7 @@ class KisiMenusuIci extends StatelessWidget {
         ),
         Divider(height: 1, color: Kabuk.line),
         const SizedBox(height: 4),
-        InkWell(
+        Dokun(
           borderRadius: BorderRadius.circular(8),
           onTap: () {
             Navigator.pop(context);
@@ -1092,9 +1095,10 @@ class KisiMenusuIci extends StatelessWidget {
             ),
           ),
         ),
-        // ÇİZİM (2026-12-16): yalnız Windows'ta — zayıf / ekran kartsız bilgisayar ayarı.
-        if (!kIsWeb && Platform.isWindows)
-          InkWell(
+        // ÇİZİM (2026-12-16): zayıf / ekran kartsız bilgisayar ayarı (yalnız Windows);
+        // 2026-12-23: "Tüm animasyonlar kapalı" her cihazda.
+        if (!kIsWeb)
+          Dokun(
             borderRadius: BorderRadius.circular(8),
             onTap: () {
               final kok = Navigator.of(context, rootNavigator: true).context;
@@ -1112,7 +1116,7 @@ class KisiMenusuIci extends StatelessWidget {
                     Text('Akıcılık', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kabuk.ink)),
                     const Spacer(),
                     Text(
-                      switch (CizimModu.tercih) { 'hafif' => 'Hafif', 'tam' => 'Tam', _ => 'Otomatik' },
+                      Animasyonsuz.acik ? 'Efektsiz' : (!Platform.isWindows ? 'Tam' : switch (CizimModu.tercih) { 'hafif' => 'Hafif', 'tam' => 'Tam', _ => 'Otomatik' }),
                       style: TextStyle(fontSize: 12, color: Kabuk.soft),
                     ),
                   ],
@@ -1129,7 +1133,7 @@ class KisiMenusuIci extends StatelessWidget {
 /// Hafif (animasyonsuz, yeniden açılınca) · Tam (her zaman tam çizim).
 Future<void> cizimAyariAc(BuildContext context) {
   var secim = CizimModu.tercih;
-  return showDialog<void>(
+  return pencereAc<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, yen) {
@@ -1146,10 +1150,41 @@ Future<void> cizimAyariAc(BuildContext context) {
               dense: true,
             );
         return AlertDialog(
+          scrollable: true,
           title: const Text('Akıcılık'),
           content: SizedBox(
             width: 420,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // 2026-12-23 (Cofil): uygulamanın tamamında efekt yok; anında uygulanır.
+              // Müşteri ekranı (ikinci ekran) bu ayardan hiç etkilenmez.
+              ValueListenableBuilder<bool>(
+                valueListenable: Animasyonsuz.etkin,
+                builder: (_, acik, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SwitchListTile(
+                    key: const ValueKey('akicilik-animasyonsuz'),
+                    value: acik,
+                    onChanged: (v) => Animasyonsuz.elleAyarla(v),
+                    title: const Text('Tüm animasyonlar kapalı', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Ekran geçişleri, pencereler ve tıklamalar efektsiz, anında. Müşteri ekranı etkilenmez.', style: TextStyle(fontSize: 12.5)),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                  ),
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        Animasyonsuz.elle == null
+                            ? 'İşletme ayarı izleniyor (${Animasyonsuz.sunucu ? 'açık' : 'kapalı'}).'
+                            : 'Bu cihazda elle seçildi · işletme ayarı ${Animasyonsuz.sunucu ? 'açık' : 'kapalı'}.',
+                        style: TextStyle(fontSize: 12, color: Kabuk.soft),
+                      ),
+                    ),
+                    if (Animasyonsuz.elle != null)
+                      TextButton(onPressed: () => Animasyonsuz.elleAyarla(null), child: const Text('İşletme ayarına dön')),
+                  ]),
+                ]),
+              ),
+              if (Platform.isWindows) ...[
+              const Divider(height: 20),
               satir('oto', 'Otomatik (önerilen)',
                   CizimModu.otomatikHafif ? 'Bu bilgisayar zayıf algılandı: süs animasyonları daha az karede, resimler küçük boyutta çizilir. Animasyonlar açık.' : 'Bu bilgisayar yeterli algılandı: tam çizim.'),
               satir('hafif', 'Hafif', 'Animasyonlar kapanır, en az işlemci kullanılır. Çok yavaş bilgisayarlar için.'),
@@ -1157,6 +1192,7 @@ Future<void> cizimAyariAc(BuildContext context) {
               if (CizimModu.donanim.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(CizimModu.donanim, style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+              ],
               ],
               // 1.2.185: gizli tanı — sağ altta kare/sn ve etkin süs döngüsü (boşta 0'a yakın olmalı).
               const Divider(height: 20),
@@ -1283,7 +1319,7 @@ class _Sekme extends StatelessWidget {
         child: Material(
           color: secili ? Kabuk.sunken : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(8),
             onTap: bas,
             child: SizedBox(
@@ -1291,7 +1327,7 @@ class _Sekme extends StatelessWidget {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 AnimatedScale(
                   scale: secili ? 1.08 : 1,
-                  duration: const Duration(milliseconds: 180),
+                  duration: Hareket.sure(const Duration(milliseconds: 180)),
                   child: Icon(ikon, size: 22, color: renk),
                 ),
                 const SizedBox(height: 3),
@@ -1322,7 +1358,7 @@ class _KisayolDugmesi extends StatelessWidget {
       child: Material(
         color: k.secili ? Kabuk.sunken : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(10),
           onTap: k.bas,
           child: Container(
@@ -1353,7 +1389,7 @@ class _TumuDugmesi extends StatelessWidget {
   final VoidCallback bas;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Dokun(
     borderRadius: BorderRadius.circular(8),
     onTap: bas,
     child: SizedBox(
@@ -1421,7 +1457,7 @@ class _CihazSimgesi extends StatelessWidget {
     final renk = _durumRengi(x.durum);
     return Tooltip(
       message: '${x.ad} — ${x.balon}',
-      child: InkWell(
+      child: Dokun(
         borderRadius: BorderRadius.circular(8),
         onTap: () => cihazAyrintiAc(context, c),
         child: SizedBox(
@@ -1460,7 +1496,7 @@ Future<void> cihazAyrintiAc(BuildContext context, SeritCihaz c) {
     barrierDismissible: true,
     barrierLabel: c.ad,
     barrierColor: const Color(0x730F172A),
-    transitionDuration: const Duration(milliseconds: 140),
+    transitionDuration: Hareket.sure(const Duration(milliseconds: 140)),
     pageBuilder: (ctx, _, _) {
       final mq = MediaQuery.of(ctx);
       final dar = mq.size.width <= 640;
@@ -1655,7 +1691,7 @@ Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler) {
     barrierDismissible: true,
     barrierLabel: 'Tüm bölümler',
     barrierColor: const Color(0x730F172A),
-    transitionDuration: const Duration(milliseconds: 140),
+    transitionDuration: Hareket.sure(const Duration(milliseconds: 140)),
     pageBuilder: (ctx, _, _) {
       final mq = MediaQuery.of(ctx);
       final dar = mq.size.width <= 640;
@@ -1714,7 +1750,7 @@ Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler) {
                               child: Material(
                                 color: o.secili ? Kabuk.sunken : Colors.transparent,
                                 borderRadius: BorderRadius.circular(8),
-                                child: InkWell(
+                                child: Dokun(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -1775,7 +1811,7 @@ class KilitDugmesi extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             side: BorderSide(color: Kabuk.negative.withValues(alpha: .35)),
           ),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(8),
             hoverColor: Kabuk.negative.withValues(alpha: .16),
             onTap: d.kilitle,
@@ -1793,7 +1829,7 @@ class TemaDugmesi extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: koyuTema.value ? 'Açık temaya geç' : 'Koyu temaya geç',
-    child: InkWell(
+    child: Dokun(
       borderRadius: BorderRadius.circular(8),
       onTap: temaDegistir,
       child: SizedBox(

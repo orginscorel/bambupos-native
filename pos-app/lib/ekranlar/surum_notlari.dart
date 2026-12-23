@@ -4,6 +4,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// Alt şeritteki sürüm rozetine dokununca açılan "Sürüm notları" penceresi
 /// (web: /panel/surum-notlari). Kaynak sunucuda config/native_changelog.php
@@ -52,7 +53,7 @@ class _SurumNotlariState extends State<_SurumNotlari> {
     final girdiler = (kume is Map ? kume['entries'] as List? : null) ?? const [];
 
     Widget sekme(String ad, bool panel) => Expanded(
-          child: InkWell(
+          child: Dokun(
             onTap: () => setState(() => _panel = panel),
             child: Container(
               height: 42,

@@ -9,6 +9,7 @@ import '../core/bicim.dart';
 import 'adisyon_ekrani.dart';
 import 'gecmis_ekrani.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// SELF SATIŞ (2026-10-30) — web /panel/self (Panel/Self/Index.vue) birebiri.
 /// Gel-al / telefon siparişleri: masasız, aynı anda birden çok açık self.
@@ -172,7 +173,7 @@ class _SelfEkraniState extends State<SelfEkrani> {
     Widget sekme(bool kapaliMi, IconData ikon, String ad, int sayi) {
       final secili = _kapaliSekme == kapaliMi;
       return Expanded(
-        child: InkWell(
+        child: Dokun(
           onTap: () => setState(() => _kapaliSekme = kapaliMi),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
@@ -312,7 +313,7 @@ class _SelfEkraniState extends State<SelfEkrani> {
           child: Material(
             color: zemin,
             borderRadius: kartYuvarlak,
-            child: InkWell(
+            child: Dokun(
               borderRadius: kartYuvarlak,
               onTap: bas,
               child: Container(
@@ -418,7 +419,7 @@ class _SelfEkraniState extends State<SelfEkrani> {
           ? Material(
               color: Renk.yuzey,
               borderRadius: koseYuvarlak,
-              child: InkWell(
+              child: Dokun(
                 borderRadius: koseYuvarlak,
                 onTap: _basiliyor == id ? null : () => _etiketBas(k),
                 child: Tooltip(
