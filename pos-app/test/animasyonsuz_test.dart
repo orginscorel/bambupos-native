@@ -203,6 +203,8 @@ void main() {
     final bag = await _uygulama(t, acik: true);
     Navigator.of(bag).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('ikinci'))));
     await t.pump();
+    // Flutter 3.19 (Win7 derlemesi) yeni rotayı ilk karede sahne dışı kurar; bir kare daha.
+    if (find.text('ikinci').evaluate().isEmpty) await t.pump();
     expect(find.text('ikinci'), findsOneWidget);
     // En çok 1: rota odağı karesi (görünür değişiklik yok).
     expect(await _kareler(t), lessThanOrEqualTo(1));
@@ -237,6 +239,9 @@ void main() {
     // Kökü animasyonsuz modda yeniden kur (aynı ağaç).
     Animasyonsuz.testIcin(elle: true);
     await t.pumpWidget(MaterialApp(
+      locale: const Locale('tr', 'TR'),
+      supportedLocales: const [Locale('tr', 'TR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: Animasyonsuz.temaUyarla(ThemeData(pageTransitionsTheme: posSayfaGecisleri(aninda: true))),
       builder: (c, child) => AnimasyonsuzKapsami.sar(c, acik: true, child: child!),
       home: Scaffold(body: Builder(builder: (c) => Column(children: [
