@@ -7,6 +7,7 @@ import '../core/modeller.dart';
 import 'urun_gorseli.dart';
 import 'hazir_not_cipleri.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 class UrunSecimi {
   UrunSecimi({required this.varyantId, required this.secenekler, required this.adet, this.not, required this.birimFiyat, required this.etiket, this.kisi, this.kisiler});
@@ -132,10 +133,10 @@ class _UrunSecimiState extends State<_UrunSecimi> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 4, 20, 12), children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (gorsel != null) ...[
-              InkWell(
+              Dokun(
                 onTap: () => pencereAc<void>(
                   context: context,
-                  builder: (ctx) => Dialog(child: InkWell(onTap: () => Navigator.pop(ctx), child: UrunGorseli(u.ham['image_url']?.toString() ?? gorsel, fit: BoxFit.contain))),
+                  builder: (ctx) => Dialog(child: Dokun(onTap: () => Navigator.pop(ctx), child: UrunGorseli(u.ham['image_url']?.toString() ?? gorsel, fit: BoxFit.contain))),
                 ),
                 child: ClipRRect(borderRadius: koseYuvarlak, child: UrunGorseli(gorsel, genislik: 64, yukseklik: 64)),
               ),
@@ -193,7 +194,7 @@ class _UrunSecimiState extends State<_UrunSecimi> {
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final s in g.secenekler)
-                InkWell(
+                Dokun(
                   borderRadius: BorderRadius.circular(999),
                   onTap: () => _dokun(g, s),
                   child: Container(

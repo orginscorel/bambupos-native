@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/animasyonsuz.dart';
 import '../core/cizim_modu.dart';
 import '../ekranlar/ekran_klavyesi.dart' show KlavyePayi;
 
@@ -38,6 +39,41 @@ abstract final class Hareket {
 
   /// Cihazda "animasyonları azalt" açıksa geçişler kapanır.
   static bool kapali(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// Animasyonsuz mod (Akıcılık › Tüm animasyonlar kapalı) ya da elle 'Hafif'.
+  static bool get yok => Animasyonsuz.acik || CizimModu.hafif.value;
+
+  /// Merkezi süre: animasyonsuz modda 0 (geçiş aynı karede biter).
+  static Duration sure(Duration d) => yok ? Duration.zero : d;
+
+  /// Programatik kaydırma: animasyonsuz modda jumpTo.
+  static Future<void> kaydir(ScrollController c, double hedef, {Duration sure = const Duration(milliseconds: 320), Curve egri = Curves.easeOutCubic}) {
+    if (!c.hasClients) return Future.value();
+    if (yok) {
+      c.jumpTo(hedef);
+      return Future.value();
+    }
+    return c.animateTo(hedef, duration: sure, curve: egri);
+  }
+
+  /// showModalBottomSheet(transitionAnimationController:) — animasyonsuz modda
+  /// 0 ms denetleyici (alt pencere aynı karede açılır/kapanır); değilse null (varsayılan).
+  static AnimationController? altPencere(BuildContext context) {
+    if (!yok) return null;
+    final c = AnimationController(vsync: Navigator.of(context), duration: Duration.zero, reverseDuration: Duration.zero);
+    // Rota denetleyiciyi kendisi bırakmaz: kapanınca (dismissed) bir süre sonra bırak.
+    var acildi = false;
+    void durum(AnimationStatus s) {
+      if (s == AnimationStatus.completed) acildi = true;
+      if (s == AnimationStatus.dismissed && acildi) {
+        c.removeStatusListener(durum);
+        Future.delayed(const Duration(seconds: 2), c.dispose);
+      }
+    }
+
+    c.addStatusListener(durum);
+    return c;
+  }
 }
 
 /// SAYFA GEÇİŞİ: yeni sayfa hafifçe büyüyerek ve yukarı kayarak belirir,
@@ -55,7 +91,8 @@ class PosSayfaGecisi extends PageTransitionsBuilder {
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
-    if (Hareket.kapali(context)) return child;
+    // Animasyonsuz: aynı ağaç, bitmiş animasyonla (çalışırken açılıp kapanınca sayfa korunur).
+    if (Hareket.kapali(context)) return _SayfaGecisi(animation: kAlwaysCompleteAnimation, arka: kAlwaysDismissedAnimation, child: child);
     return _SayfaGecisi(animation: animation, arka: secondaryAnimation, child: child);
   }
 }
@@ -141,14 +178,40 @@ class _Karartma extends CustomPainter {
   bool shouldRepaint(_Karartma eski) => eski.a != a;
 }
 
-PageTransitionsTheme posSayfaGecisleri() => const PageTransitionsTheme(builders: {
-      TargetPlatform.android: PosSayfaGecisi(),
-      TargetPlatform.windows: PosSayfaGecisi(),
-      TargetPlatform.macOS: PosSayfaGecisi(),
-      TargetPlatform.linux: PosSayfaGecisi(),
-      TargetPlatform.fuchsia: PosSayfaGecisi(),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-    });
+/// ANİMASYONSUZ (2026-12-23): sayfa aynı karede (süre 0); ağaç PosSayfaGecisi ile aynı
+/// (_SayfaGecisi, bitmiş animasyon) — mod çalışırken değişince açık sayfalar korunur.
+class AnindaSayfaGecisi extends PosSayfaGecisi {
+  const AnindaSayfaGecisi();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+          Animation<double> secondaryAnimation, Widget child) =>
+      _SayfaGecisi(animation: kAlwaysCompleteAnimation, arka: kAlwaysDismissedAnimation, child: child);
+}
+
+PageTransitionsTheme posSayfaGecisleri({bool aninda = false}) => aninda
+    ? const PageTransitionsTheme(builders: {
+        TargetPlatform.android: AnindaSayfaGecisi(),
+        TargetPlatform.windows: AnindaSayfaGecisi(),
+        TargetPlatform.macOS: AnindaSayfaGecisi(),
+        TargetPlatform.linux: AnindaSayfaGecisi(),
+        TargetPlatform.fuchsia: AnindaSayfaGecisi(),
+        TargetPlatform.iOS: AnindaSayfaGecisi(),
+      })
+    : const PageTransitionsTheme(builders: {
+        TargetPlatform.android: PosSayfaGecisi(),
+        TargetPlatform.windows: PosSayfaGecisi(),
+        TargetPlatform.macOS: PosSayfaGecisi(),
+        TargetPlatform.linux: PosSayfaGecisi(),
+        TargetPlatform.fuchsia: PosSayfaGecisi(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      });
 
 /// PENCERE: showDialog'un yerine. Pencere ortadan hafifçe büyüyerek ve
 /// yumuşak bir yaylanmayla açılır, kapanırken hızla söner.
@@ -182,17 +245,19 @@ class _PencereRotasi<T> extends DialogRoute<T> {
       KlavyePayi(child: super.buildPage(context, animation, secondaryAnimation));
 
   @override
-  Duration get transitionDuration => Hareket.ucuz ? const Duration(milliseconds: 160) : Hareket.orta;
+  Duration get transitionDuration => Hareket.sure(Hareket.ucuz ? const Duration(milliseconds: 160) : Hareket.orta);
 
   @override
-  Duration get reverseTransitionDuration => Hareket.ucuz ? const Duration(milliseconds: 80) : Hareket.kisa;
+  Duration get reverseTransitionDuration => Hareket.sure(Hareket.ucuz ? const Duration(milliseconds: 80) : Hareket.kisa);
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    if (Hareket.kapali(context)) return child;
+    final kapali = Hareket.kapali(context);
+    if (kapali && !Hareket.ucuz) return child;
     if (Hareket.ucuz) {
       // Saydamlıksız: pencere kısa bir kaymayla yerine oturur, kapanırken anında kalkar.
-      final k = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      // Animasyonsuz: aynı ağaç, kayma yok (çalışırken açılıp kapanınca pencere korunur).
+      final Animation<double> k = kapali ? kAlwaysCompleteAnimation : CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
       return AnimatedBuilder(
         animation: k,
         child: RepaintBoundary(child: child),
@@ -306,12 +371,14 @@ class EkranGecisi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Hareket.kapali(context)) return KeyedSubtree(key: ValueKey(anahtar), child: child);
+    // Animasyonsuz: aynı ağaç, süre 0 (sekme aynı karede gelir; çalışırken açılıp
+    // kapanınca açık ekran korunur).
+    final sure = Hareket.kapali(context) ? Duration.zero : Hareket.orta;
     // Eski ekran sönmez: yenisi (tek saydamlık katmanı) onun üstünde belirir,
     // giriş bitince eskisi kaldırılır.
     return AnimatedSwitcher(
-      duration: Hareket.orta,
-      reverseDuration: Hareket.orta,
+      duration: sure,
+      reverseDuration: sure,
       switchInCurve: Hareket.giris,
       layoutBuilder: (simdiki, oncekiler) => Stack(fit: StackFit.expand, children: [...oncekiler, ?simdiki]),
       transitionBuilder: (cocuk, a) => _GirenCikan(
@@ -423,7 +490,7 @@ class _BasilirState extends State<Basilir> {
         onPointerCancel: (_) => _ayarla(false),
         child: AnimatedScale(
           scale: _basili ? .965 : 1,
-          duration: const Duration(milliseconds: 110),
+          duration: Hareket.sure(const Duration(milliseconds: 110)),
           curve: Curves.easeOut,
           child: widget.child,
         ),
@@ -518,7 +585,15 @@ class OrtamDongusu {
   /// Sahibi görünür mü (TickerMode; [baglan] çağrılmadıysa hep true).
   bool get gorunur => _gorunur;
 
-  bool get _etkin => _istendi && _gorunur && !_beklet && !_gizli;
+  bool get _etkin => _istendi && _gorunur && !_beklet && !_gizli && !_durgun;
+
+  /// ANİMASYONSUZ (2026-12-23): sahibin ağacında "Tüm animasyonlar kapalı" açıksa süs
+  /// durağan çizilir (kaldığı karede durur). Kapsam [baglan] ile okunur — müşteri
+  /// ekranı ağacında kapsam yoktur, orada süsler her modda döner.
+  bool _durgun = false;
+
+  /// .repeat() ile dönen (Windows dışı, sınırsız kare) döngü.
+  bool _tekrar = false;
 
   /// Ekran kendi bilgisiyle bekletir (ör. müşteri ekranında reklam tam ekranı örterken
   /// arkadaki sahne). Görünüm değişmez: döngü görünmeyen yerde durur.
@@ -531,6 +606,15 @@ class OrtamDongusu {
   /// Döngüyü sahibinin TickerMode'una bağlar (didChangeDependencies'te çağrılır):
   /// üstünde tam sayfa ekran açıkken / Offstage'deyken kare istenmez.
   void baglan(BuildContext context) {
+    final durgun = Animasyonsuz.of(context);
+    if (durgun != _durgun) {
+      _durgun = durgun;
+      if (_tekrar && _istendi) {
+        durgun ? c.stop() : c.repeat(reverse: gidisDonus);
+      } else {
+        _yenidenKur();
+      }
+    }
     _tmBirak?.call();
     final n = TickerMode.getValuesNotifier(context);
     void degisti() {
@@ -550,7 +634,8 @@ class OrtamDongusu {
     _istendi = true;
     final k = kare;
     if (k == null) {
-      c.repeat(reverse: gidisDonus); // Ticker: TickerMode'u kendisi uygular
+      _tekrar = true;
+      if (!_durgun) c.repeat(reverse: gidisDonus); // Ticker: TickerMode'u kendisi uygular
       return;
     }
     _bas = c.value;
@@ -575,6 +660,7 @@ class OrtamDongusu {
     _tmBirak?.call();
     _tmBirak = null;
     _istendi = false;
+    _tekrar = false;
     _sure.stop();
     c.stop();
     if (_kayit.remove(this)) _yenidenKur();

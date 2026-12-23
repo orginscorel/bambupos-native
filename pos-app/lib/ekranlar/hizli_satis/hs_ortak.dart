@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
 import '../../core/ses.dart';
+import '../../app/dokun.dart';
 
 /// Okuma sesi: iyi = kısa onay, kötü = uyarı (web bip 1320/220 Hz).
 void hsBip(bool iyi) {
@@ -44,7 +45,7 @@ class HsTusTakimi extends StatelessWidget {
               child: Material(
                 color: Renk.ic,
                 borderRadius: BorderRadius.circular(10),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(10),
                   onTap: () => bas(t),
                   child: Center(
@@ -180,7 +181,7 @@ Future<T?> hsPencere<T>(
       barrierDismissible: kapatilabilir,
       barrierLabel: baslik,
       barrierColor: const Color(0x8C0F172A),
-      transitionDuration: const Duration(milliseconds: 140),
+      transitionDuration: Hareket.sure(const Duration(milliseconds: 140)),
       pageBuilder: (ctx, _, _) {
         final g = MediaQuery.sizeOf(ctx);
         final dar = g.width < 640;
@@ -312,7 +313,7 @@ class HsTuslar extends StatelessWidget {
                   : Material(
                       color: Renk.yuzey,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kose), side: BorderSide(color: Renk.cizgi)),
-                      child: InkWell(
+                      child: Dokun(
                         borderRadius: BorderRadius.circular(kose),
                         onTapDown: etkin ? (_) => bas(t) : null, // değdiği an işler
                         child: Center(
@@ -415,7 +416,7 @@ Widget hsSecCip({required Widget child, required bool secili, VoidCallback? bas,
   final w = Material(
     color: secili ? Renk.markaAcik : Renk.yuzey,
     shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: secili ? Renk.marka : Renk.cizgi, width: 1.5)),
-    child: InkWell(
+    child: Dokun(
       borderRadius: r,
       onTap: bas,
       child: ConstrainedBox(

@@ -6,6 +6,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/durum.dart';
 import 'ust_bildirim.dart';
+import '../app/dokun.dart';
 
 /// Durum nesnesini ağaca taşır (ek paket gerekmeden).
 class DurumKapsami extends InheritedWidget {
@@ -118,7 +119,7 @@ class BaglantiSeridi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 160),
+      duration: Hareket.sure(const Duration(milliseconds: 160)),
       child: gorunur
           ? Container(
               width: double.infinity,
@@ -223,6 +224,7 @@ Future<T?> cekmeceAc<T>(BuildContext context, {required String baslik, required 
   if (!genis) {
     return showModalBottomSheet<T>(
       context: context,
+      transitionAnimationController: Hareket.altPencere(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
@@ -234,7 +236,7 @@ Future<T?> cekmeceAc<T>(BuildContext context, {required String baslik, required 
     barrierDismissible: true,
     barrierLabel: baslik,
     barrierColor: const Color(0x8C0F172A),
-    transitionDuration: const Duration(milliseconds: 180),
+    transitionDuration: Hareket.sure(const Duration(milliseconds: 180)),
     pageBuilder: (ctx, _, _) => Align(
       alignment: Alignment.centerRight,
       child: SizedBox(width: genislik, height: double.infinity, child: KlavyePayi(dolgu: true, child: cerceve(ctx))),
@@ -351,7 +353,7 @@ class SecimHapi extends StatelessWidget {
     return Material(
       color: secili ? r : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999), side: BorderSide(color: secili ? r : Renk.cizgi)),
-      child: InkWell(
+      child: Dokun(
         customBorder: const StadiumBorder(),
         onTap: bas,
         child: Container(
@@ -361,7 +363,7 @@ class SecimHapi extends StatelessWidget {
             if (ikon != null) ...[Icon(ikon, size: 16, color: yazi), const SizedBox(width: 6)],
             Text(etiket, style: TextStyle(fontSize: 13.5, fontWeight: secili ? FontWeight.w800 : FontWeight.w600, color: yazi)),
             if (kapat != null)
-              InkWell(
+              Dokun(
                 customBorder: const CircleBorder(),
                 onTap: kapat,
                 child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.close_rounded, size: 15, color: yazi)),

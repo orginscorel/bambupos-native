@@ -9,6 +9,7 @@ import '../../app/tema.dart';
 import '../../core/bicim.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
+import '../../app/dokun.dart';
 
 /// [kilo] true → tartı penceresi açılmalı; değilse [adet] porsiyon eklenir.
 typedef HsPorsiyonSonuc = ({bool kilo, int adet});
@@ -74,7 +75,7 @@ class _PorsiyonSecimiState extends State<_PorsiyonSecimi> {
     return Material(
       color: Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: Renk.cizgi, width: 1.5)),
-      child: InkWell(
+      child: Dokun(
         key: const ValueKey('porsiyon-kilo'),
         borderRadius: r,
         onTap: _kilo,
@@ -110,7 +111,7 @@ class _PorsiyonSecimiState extends State<_PorsiyonSecimi> {
           child: Material(
             color: Renk.yuzey,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi, width: 1.5)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(12),
               onTap: (d < 0 && _adet <= 1) || (d > 0 && _adet >= hsEnCokPorsiyon) ? null : () => _degis(_adet + d),
               child: Icon(ikon, size: 22, color: Renk.yazi),

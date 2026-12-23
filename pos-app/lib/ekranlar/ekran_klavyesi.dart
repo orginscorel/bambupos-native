@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../app/tema.dart';
+import '../core/animasyonsuz.dart';
 
 /// EKRAN KLAVYESİ — web'deki EkranKlavyesi.vue'nun karşılığı.
 ///
@@ -40,11 +41,25 @@ abstract final class EkranKlavyesi {
     if (_giris == null) {
       _giris = OverlayEntry(builder: (_) => const _Panel());
       Overlay.of(context, rootOverlay: true).insert(_giris!);
+      // AYNI KARE (2026-12-23): panel yüksekliği bir önceki açılıştan biliniyorsa pencereler
+      // panel çizildiği karede yerine oturur (ölçüm için bir kare beklenmez).
+      if (_sonYukseklik > 0 && yukseklik.value <= 0) yukseklik.value = _sonYukseklik;
     } else {
       _giris!.markNeedsBuild();
     }
     acik.value = true;
   }
+
+  /// Klavyenin bağlı olduğu yazı alanının bağlamı (odak henüz uygulanmamış olsa da).
+  static BuildContext? get bagliAlan {
+    final s = _bag?.sahip;
+    if (s is State) return s.mounted ? s.context : null;
+    if (s is FocusNode) return s.context;
+    return null;
+  }
+
+  /// Son ölçülen panel yüksekliği (aynı pencere boyunda değişmez).
+  static double _sonYukseklik = 0;
 
   /* ───── GENEL BAĞLAMA (2026-12-14) ─────
      Web'deki gibi: dokunmatik kasada (Windows/macOS/Linux — sistem klavyesi
@@ -297,6 +312,7 @@ class _PanelState extends State<_Panel> {
     final satirlar = _sembol ? _semboller : _satirlar;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final h = _olcu.currentContext?.size?.height ?? 0;
+      if (h > 0) EkranKlavyesi._sonYukseklik = h;
       if (EkranKlavyesi._giris != null && (EkranKlavyesi.yukseklik.value - h).abs() > .5) EkranKlavyesi.yukseklik.value = h;
     });
     return Positioned(
@@ -419,7 +435,14 @@ class _KlavyePayiState extends State<KlavyePayi> {
       return Padding(padding: EdgeInsets.only(bottom: h), child: widget.child);
     }
     final mq = MediaQuery.of(context);
+    // ANİMASYONSUZ (2026-12-23): Dialog viewInsets değişince 100 ms kayar (insetAnimationDuration);
+    // efektsiz modda pay viewInsets yerine doğrudan alt boşluk — pencere AYNI karede yerinde.
+    // Ağaç her iki modda aynı (Padding + MediaQuery).
+    final anlik = Animasyonsuz.of(context);
     final alt = mq.viewInsets.bottom > h ? mq.viewInsets.bottom : h;
-    return MediaQuery(data: mq.copyWith(viewInsets: mq.viewInsets.copyWith(bottom: alt)), child: widget.child);
+    return Padding(
+      padding: EdgeInsets.only(bottom: anlik ? alt : 0),
+      child: MediaQuery(data: anlik ? mq.removeViewInsets(removeBottom: true) : mq.copyWith(viewInsets: mq.viewInsets.copyWith(bottom: alt)), child: widget.child),
+    );
   }
 }

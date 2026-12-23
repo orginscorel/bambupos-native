@@ -5,6 +5,7 @@ import '../app/tema.dart';
 import '../core/ajan.dart';
 import '../core/usb.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// USB CİHAZLAR: bu cihaza USB ile takılı fiş yazıcıları ve kart POS
 /// cihazları. Liste kendiliğinden yenilenir ve sunucuya bildirilir
@@ -349,7 +350,7 @@ class UsbBulunduSeridi extends StatelessWidget {
               Icon(usbSimgesi(c.tur), color: Renk.marka, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: InkWell(
+                child: Dokun(
                   onTap: () => usbCihazlarAc(context, ajan),
                   child: Text(
                     '${yazici ? 'Yeni USB yazıcı bulundu' : 'Yeni kart POS bulundu'}: ${c.ad}${c.ipucu != null ? ' (${c.ipucu})' : ''}',

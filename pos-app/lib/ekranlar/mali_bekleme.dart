@@ -456,7 +456,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
           constraints: const BoxConstraints(maxWidth: 560),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              AnimatedContainer(duration: const Duration(milliseconds: 250), height: 6, color: renk),
+              AnimatedContainer(duration: Hareket.sure(const Duration(milliseconds: 250)), height: 6, color: renk),
               Padding(
                 padding: EdgeInsets.fromLTRB(dar ? 18 : 30, 18, dar ? 18 : 30, dar ? 20 : 26),
                 child: Column(children: [
@@ -516,7 +516,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
                       else
                         TweenAnimationBuilder<double>(
                           tween: Tween(begin: .4, end: 1),
-                          duration: const Duration(milliseconds: 350),
+                          duration: Hareket.sure(const Duration(milliseconds: 350)),
                           curve: Curves.easeOutBack,
                           builder: (_, v, c) => Transform.scale(scale: v, child: c),
                           child: Icon(

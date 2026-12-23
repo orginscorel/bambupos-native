@@ -5,6 +5,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// MASAYI BİRLEŞTİR — ONAY + BEKLEME (1.2.36, web BirlestirOnay.vue ile aynı).
 ///
@@ -81,7 +82,7 @@ class _OnayPenceresiState extends State<_OnayPenceresi> {
         child: Material(
           color: secili ? Renk.markaAcik : Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Renk.marka : Renk.cizgi, width: secili ? 1.5 : 1)),
-          child: InkWell(
+          child: Dokun(
             key: ValueKey('birlestir-yon-$yon'),
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: () => setState(() => _yon = yon),

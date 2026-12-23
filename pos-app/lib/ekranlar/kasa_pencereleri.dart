@@ -13,6 +13,7 @@ import 'nedenler.dart';
 import 'ekran_klavyesi.dart';
 import 'urun_gorseli.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// Kasa ekranının pencereleri (web Cashier.vue §5). Şartname:
 /// /root/work/spec/kasa.md.
@@ -223,7 +224,7 @@ class _BorcNedeniState extends State<_BorcNedeni> {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final n in borcNedenleri)
-            InkWell(
+            Dokun(
               borderRadius: koseYuvarlak,
               onTap: () => _sec(n),
               child: Container(
@@ -1102,7 +1103,7 @@ class _UrunSecPenceresiState extends State<_UrunSecPenceresi> {
         child: Material(
           color: secili ? Renk.markaAcik : Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Renk.marka : Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: () => _kategoriSec(id),
             child: Padding(
@@ -1195,7 +1196,7 @@ class _UrunSatiri extends StatelessWidget {
       alignment: Alignment.center,
       child: Icon(Icons.restaurant_menu_rounded, size: 20, color: Renk.soluk),
     );
-    return InkWell(
+    return Dokun(
       onTap: u.mevcut ? bas : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),

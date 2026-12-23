@@ -8,6 +8,7 @@ import '../core/bicim.dart';
 import 'cerceve.dart';
 import 'kasa_kapanisi.dart' show syDugme, syPencere;
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// GÜN SONU — web /panel/gun-sonu (EndOfDay.vue + tabs/EodTab.vue) birebiri.
 /// Şartname: /root/work/spec/gun-sonu.md. Gün takvimle değil kasa
@@ -1119,7 +1120,7 @@ class _Dugme extends StatelessWidget {
       child: Material(
         color: ana ? Kabuk.brand : Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: ana ? Kabuk.brand : Renk.cizgi)),
-        child: InkWell(
+        child: Dokun(
           borderRadius: koseYuvarlak,
           onTap: onTap,
           child: Container(

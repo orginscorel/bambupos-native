@@ -7,6 +7,7 @@ import 'cerceve.dart';
 import 'kasa_kapanisi.dart' show syDugme;
 import 'ortak.dart';
 import 'urun_gorseli.dart';
+import '../app/dokun.dart';
 
 /// FİRE / ZAYİ (2026-12-11) — web Panel/Inventory/Fire.vue ve işletme yönetimi ile aynı uçlar.
 ///   GET  /api/v1/fire?range=today|yesterday|week|month|30d  (from/to)
@@ -618,7 +619,7 @@ class _FireGirisState extends State<_FireGiris> {
 
   Widget _dugme(String yazi, bool secili, VoidCallback bas, {String? alt, IconData? ikon, Color? renk, Color? zemin, double minW = 76}) => Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(12),
           onTap: bas,
           child: Container(
@@ -652,7 +653,7 @@ class _FireGirisState extends State<_FireGiris> {
             child: GestureDetector(
               onTap: () => _turSec(t),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: Hareket.sure(const Duration(milliseconds: 140)),
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
@@ -791,7 +792,7 @@ class _FireGirisState extends State<_FireGiris> {
     final boylar = _l(u['boylar']);
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: Dokun(
         borderRadius: BorderRadius.circular(14),
         onTap: () => _urunSec(u),
         child: Container(
@@ -833,7 +834,7 @@ class _FireGirisState extends State<_FireGiris> {
     final mal = m['maliyet_minor'];
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: Dokun(
         borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() {
           _malzeme = m;

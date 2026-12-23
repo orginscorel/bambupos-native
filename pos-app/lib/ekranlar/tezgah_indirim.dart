@@ -9,6 +9,7 @@ import '../app/tema.dart';
 import '../core/api.dart';
 import '../core/bicim.dart';
 import 'ust_bildirim.dart';
+import '../app/dokun.dart';
 
 typedef TzSadakatSecim = ({Map<String, dynamic>? uye, int? odulId, int puan});
 
@@ -264,7 +265,7 @@ class _SadakatPenceresiState extends State<_SadakatPenceresi> {
                 child: Material(
                   color: on ? Renk.markaAcik : Renk.yuzey,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi)),
-                  child: InkWell(
+                  child: Dokun(
                     borderRadius: BorderRadius.circular(12),
                     onTap: hazir ? () => setState(() => _odul = on ? null : id) : null,
                     child: Padding(
@@ -393,7 +394,7 @@ class _IndirimPenceresiState extends State<_IndirimPenceresi> {
                 child: Material(
                   color: widget.mevcut?['preset_id'] == p['id'] ? Renk.markaAcik : Renk.yuzey,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: widget.mevcut?['preset_id'] == p['id'] ? Renk.marka : Renk.cizgi)),
-                  child: InkWell(
+                  child: Dokun(
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => _hazir(p),
                     child: Padding(

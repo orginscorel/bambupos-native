@@ -20,6 +20,7 @@ import 'hs_form.dart';
 import 'hs_gorsel.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
+import '../../app/dokun.dart';
 
 /// Türkçe büyük harf (i → İ, ı → I).
 String hsBuyukHarf(String s) => s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
@@ -69,7 +70,7 @@ class _CesitliState extends State<_Cesitli> {
   Widget _tus(String t) => Material(
     color: Renk.yuzey,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi)),
-    child: InkWell(
+    child: Dokun(
       borderRadius: BorderRadius.circular(12),
       onTapDown: (_) => setState(() => _tutar.text = hsTusUygula(_tutar.text, t)), // değdiği an
       child: SizedBox(
@@ -587,7 +588,7 @@ class _VeresiyeState extends State<_Veresiye> {
     final sec = _secili?.id == c.id;
     return Material(
       color: sec ? Renk.markaAcik : Colors.transparent,
-      child: InkWell(
+      child: Dokun(
         onTap: () => setState(() => _secili = c),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -635,7 +636,7 @@ class _VeresiyeState extends State<_Veresiye> {
     );
   }
 
-  Widget _baglanti(String t, {bool arti = false}) => InkWell(
+  Widget _baglanti(String t, {bool arti = false}) => Dokun(
     onTap: _yeniAc,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1022,7 +1023,7 @@ class _DaraState extends State<_Dara> {
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(9),
                   onTap: () => setState(() => _s.add(_DaraSatir('', '', null))),
                   child: HsKesikKenar(

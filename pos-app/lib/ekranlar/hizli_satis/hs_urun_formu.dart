@@ -19,6 +19,7 @@ import 'hs_form.dart';
 import 'hs_gorsel.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
+import '../../app/dokun.dart';
 
 /// Yeni ürün ([urun] null) ya da düzenleme. Kaydedilen ürünü döndürür.
 Future<HsUrun?> hsUrunFormu(
@@ -407,7 +408,7 @@ class _UrunFormuState extends State<_UrunFormu> {
   Widget _onayKutusu(bool deger, ValueChanged<bool> degis, String baslik, String alt) => Material(
     color: Renk.ic,
     borderRadius: BorderRadius.circular(12),
-    child: InkWell(
+    child: Dokun(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => degis(!deger)),
       child: Padding(
@@ -498,7 +499,7 @@ class _UrunFormuState extends State<_UrunFormu> {
           ),
         Align(
           alignment: Alignment.centerLeft,
-          child: InkWell(
+          child: Dokun(
             onTap: () => setState(() => _ekler.add(_Ek('', 1))),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

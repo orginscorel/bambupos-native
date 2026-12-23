@@ -24,6 +24,7 @@ import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
 import 'ust_bildirim.dart';
+import '../app/dokun.dart';
 
 /// KASA — web /panel/kasa (Cashier.vue) birebiri. Şartname:
 /// /root/work/spec/kasa.md (bölüm numaraları ona göre).
@@ -1197,7 +1198,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           child: Material(
             color: zemin,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: kenar == null ? BorderSide.none : BorderSide(color: kenar)),
-            child: InkWell(
+            child: Dokun(
               borderRadius: BorderRadius.circular(10),
               onTap: _odeniyor || _mesgul ? null : () => _oyunEylem(eylem),
               child: SizedBox(height: 38, child: Center(child: Text(ad, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: yazi)))),
@@ -1227,7 +1228,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             : const SizedBox(width: 4);
     return Material(
       color: secili ? Renk.markaAcik : Renk.markaAcik.withValues(alpha: .45),
-      child: InkWell(
+      child: Dokun(
         onTap: secilebilir ? () => _kalemKutusu(k) : null,
         child: Container(
       padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
@@ -2268,7 +2269,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   Widget _secimKipi(double g) {
     final borcluListe = _gorunenBorclular;
     Widget sekme(String k, IconData ikon, String ad, {int? sayi, bool kilit = false}) => Expanded(
-          child: InkWell(
+          child: Dokun(
             onTap: () {
               setState(() => _sekme = k);
               // Sekmeye her girişte taze liste (önce yalnız boşken yükleniyordu).
@@ -2419,7 +2420,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kenar)),
         elevation: 1,
         shadowColor: const Color(0x140F172A),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(12),
           onTap: () => _sec(a),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2547,7 +2548,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       color: Renk.markaAcik.carp(.3),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: Renk.marka.withValues(alpha: .45))),
-      child: InkWell(
+      child: Dokun(
         key: ValueKey('borclu-${d['id']}'),
         onTap: () => _borcluSec(d),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2849,7 +2850,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       color: zemin,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: kenar)),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: Dokun(
         onTap: () {
           setState(() => _sekme = 'orders');
           _sec(a);
@@ -3222,7 +3223,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             if (etkin)
               Tooltip(
                 message: 'Kaldır',
-                child: InkWell(
+                child: Dokun(
                   borderRadius: koseYuvarlak,
                   onTap: kaldir,
                   child: SizedBox(width: 34, height: 34, child: Icon(Icons.close_rounded, size: 16, color: Renk.ikinci)),
@@ -3477,7 +3478,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     final kalan = odenmemis.fold<int>(0, (t, k) => t + k.tutar);
     return Tooltip(
       message: tamOdendi ? 'Bu parti ödendi' : '$no. parti${ad != null ? ' · $ad' : ''} — tahsil için seç',
-      child: InkWell(
+      child: Dokun(
         onTap: tamOdendi || _duzelt ? null : () => _secim.hepsiniSec(odenmemis),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -3535,7 +3536,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     } else if (secilebilir) {
       kutu = Tooltip(
         message: tam ? 'Seçimi kaldır' : 'Tamamını seç (${k.odenmemisAdet} adet)',
-        child: InkWell(
+        child: Dokun(
           key: ValueKey('kasa-kutu-${k.id}'),
           borderRadius: koseYuvarlak,
           onTap: () => _kalemKutusu(k),
@@ -3647,7 +3648,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           padding: const EdgeInsets.only(left: 4),
           child: AnimatedRotation(
             turns: acik ? .5 : 0,
-            duration: const Duration(milliseconds: 150),
+            duration: Hareket.sure(const Duration(milliseconds: 150)),
             child: Icon(Icons.expand_more_rounded, size: 20, color: acik ? Renk.marka : Renk.soluk),
           ),
         ),
@@ -3655,7 +3656,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
     return Material(
       color: secAdet > 0 ? Renk.markaAcik.carp(.55) : (_yeniKalemler.contains(k.id) ? Renk.markaAcik.carp(.35) : Renk.ic) /* gri zemin: adisyonla aynı */,
-      child: InkWell(
+      child: Dokun(
         onTap: secilebilir ? () => _kalemDokun(k) : null,
         child: Container(
           padding: EdgeInsets.fromLTRB(8, sikSatir ? 2 : 6, 12, sikSatir ? 2 : 6),
@@ -4128,7 +4129,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     return Material(
       color: secili ? t.zemin : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? t.kenar : Renk.cizgiKoyu, width: secili ? 2 : 1)),
-      child: InkWell(
+      child: Dokun(
         key: ValueKey('kasa-yontem-${y.$1}'),
         customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
         onTap: () => _yontemBas(y.$1),
@@ -4168,7 +4169,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     return Material(
       color: secili ? t.zemin : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? t.kenar : Renk.cizgiKoyu, width: secili ? 2 : 1)),
-      child: InkWell(
+      child: Dokun(
         key: ValueKey('kasa-yontem-${y.$1}'),
         customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
         onTap: () => _yontemBas(y.$1),
@@ -4370,7 +4371,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   Widget _girdiKutusu({required String etiket, required String hedef, required String metin, bool buyuk = false, Widget? sag, Color? vurgu}) {
     final aktif = _hedef == hedef;
     final renk = vurgu ?? Renk.marka;
-    return InkWell(
+    return Dokun(
       borderRadius: koseYuvarlak,
       onTap: () => setState(() {
         _hedef = hedef;
@@ -4410,7 +4411,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               child: Material(
                 color: hizli ? Renk.markaAcik : Renk.ic,
                 shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: hizli ? Renk.markaKenar : Renk.cizgi)),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: koseYuvarlak,
                   onTap: bas,
                   child: LayoutBuilder(
@@ -4444,7 +4445,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               child: Material(
                 color: hizli ? Renk.markaAcik : Renk.ic,
                 shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: hizli ? Renk.markaKenar : Renk.cizgi)),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: koseYuvarlak,
                   onTap: bas,
                   child: SizedBox(
@@ -4535,7 +4536,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       return Material(
         color: secili ? t.zemin : Renk.yuzey,
         shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? t.kenar : Renk.cizgi, width: secili ? 2 : 1)),
-        child: InkWell(
+        child: Dokun(
           key: ValueKey('kasa-yontem-$kod'),
           borderRadius: koseYuvarlak,
           onTap: bas,
@@ -4558,7 +4559,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     return Material(
       color: secili ? t.zemin : Renk.yuzey,
       shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? t.kenar : Renk.cizgi, width: secili ? 2 : 1)),
-      child: InkWell(
+      child: Dokun(
         borderRadius: koseYuvarlak,
         onTap: bas,
         child: Stack(children: [
@@ -4704,7 +4705,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
                 return Material(
                   color: secili ? Renk.markaAcik : Renk.ic,
                   shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: secili ? Renk.marka : Renk.cizgi)),
-                  child: InkWell(
+                  child: Dokun(
                     key: ValueKey('kasa-pos-cihaz-${c['id']}'),
                     customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
                     onTap: () => setState(() => _secilenPosCihazi = tamSayi(c['id'])),
@@ -4811,7 +4812,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     final toplam = basarili.where((p) => p['status'] == 'succeeded').fold<int>(0, (t, p) => t + tamSayi(p['amount_minor']));
     Widget kutuDugme(IconData ikon, String ipucu, Color renk, VoidCallback? f) => Tooltip(
           message: ipucu,
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(10),
             onTap: f,
             child: Container(
@@ -4917,7 +4918,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   Widget _borcDokumu() {
     final b = _borclu!;
     Widget segment(String k, String ad) => Expanded(
-          child: InkWell(
+          child: Dokun(
             borderRadius: koseYuvarlak,
             onTap: () => setState(() => _borcSag = k),
             child: Container(
@@ -5482,7 +5483,7 @@ class _AracDugmesi extends StatelessWidget {
         child: Material(
           color: zemin,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: kenar)),
-          child: InkWell(
+          child: Dokun(
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: bas == null ? null : (basBaglam != null ? () => basBaglam!(context) : bas),
             child: sik
@@ -5535,7 +5536,7 @@ class _DigerPenceresi extends StatelessWidget {
         child: Material(
           color: t.zemin,
           shape: RoundedRectangleBorder(borderRadius: koseYuvarlak, side: BorderSide(color: t.kenar, width: 2)),
-          child: InkWell(
+          child: Dokun(
             key: ValueKey('diger-$kod'),
             customBorder: RoundedRectangleBorder(borderRadius: koseYuvarlak),
             onTap: () => Navigator.of(context).pop(kod),

@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/bicim.dart';
 import 'cerceve.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// MESAİLER — web /panel/mesai (Panel/Shifts/Mesailer.vue) birebiri.
 /// Seçilen günün vardiya tablosu: tek uç GET /api/v1/shifts/day-board?gun=.
@@ -207,13 +208,13 @@ class _MesailerEkraniState extends State<MesailerEkrani> {
   Widget _gunGezinme({required bool genis}) {
     Widget ok(IconData i, String ipucu, VoidCallback bas) => Tooltip(
           message: ipucu,
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(6),
             onTap: bas,
             child: SizedBox(width: 32, height: 30, child: Icon(i, size: 16, color: Kabuk.soft)),
           ),
         );
-    final tarih = InkWell(
+    final tarih = Dokun(
       borderRadius: BorderRadius.circular(6),
       onTap: _tarihSec,
       child: SizedBox(

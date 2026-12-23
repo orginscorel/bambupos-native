@@ -8,6 +8,7 @@ import 'giris_sahnesi.dart';
 import 'guncelleme.dart';
 import 'ortak.dart';
 import 'telefonla_giris.dart';
+import '../app/dokun.dart';
 
 /// PERSONEL GİRİŞİ — 1.2.180 onaylı tasarım (öneri 15): mor çapraz zemin; üstte
 /// BamBumPOS + cihaz künyesi + yalnız tanımlı servisler; solda yuvarlak işletme
@@ -332,7 +333,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
             borderRadius: BorderRadius.circular(11),
             side: const BorderSide(color: GirisRenk.tusKenar),
           ),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(11),
             highlightColor: GirisRenk.markaAcik,
             splashColor: const Color(0x334F46E5),

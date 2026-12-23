@@ -462,7 +462,7 @@ class _YanipSonenNoktaState extends State<_YanipSonenNokta> {
   Widget build(BuildContext context) => RepaintBoundary(
         child: AnimatedOpacity(
           opacity: _acik ? 1 : .25,
-          duration: const Duration(milliseconds: 200),
+          duration: Hareket.sure(const Duration(milliseconds: 200)),
           child: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle)),
         ),
       );

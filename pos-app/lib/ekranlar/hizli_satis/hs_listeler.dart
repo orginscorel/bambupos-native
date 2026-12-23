@@ -13,6 +13,7 @@ import '../../core/api.dart';
 import '../../core/bicim.dart';
 import '../ortak.dart';
 import 'hs_modeller.dart';
+import '../../app/dokun.dart';
 
 /* ───────── ortak parçalar ───────── */
 
@@ -76,7 +77,7 @@ class _Seg<T> extends StatelessWidget {
               child: Material(
                 color: k == secili ? Renk.ic : Colors.transparent,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: k == secili ? BorderSide(color: Renk.cizgi) : BorderSide.none),
-                child: InkWell(
+                child: Dokun(
                   borderRadius: BorderRadius.circular(6),
                   onTap: () => sec(k),
                   child: Container(
@@ -1068,7 +1069,7 @@ class _HsStokListesiEkraniState extends State<HsStokListesiEkrani> {
 
   Widget _satirKutu({required Widget child, Color? zemin, double h = 52, VoidCallback? bas}) => Material(
         color: zemin ?? Renk.yuzey,
-        child: InkWell(
+        child: Dokun(
           onTap: bas,
           child: Container(
             constraints: BoxConstraints(minHeight: h),
@@ -1196,7 +1197,7 @@ class _HsStokListesiEkraniState extends State<HsStokListesiEkrani> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        InkWell(
+        Dokun(
           onTap: () => _reyonDegis(id),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),

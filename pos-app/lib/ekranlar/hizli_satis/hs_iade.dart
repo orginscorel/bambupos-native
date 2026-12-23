@@ -14,6 +14,7 @@ import 'hs_form.dart';
 import 'hs_modeller.dart';
 import 'hs_ortak.dart';
 import 'hs_onay.dart';
+import '../../app/dokun.dart';
 
 /// Son 24 saatin hızlı satışları (web "Son satışlar (24 saat)", md). Dönüş: bu
 /// pencerede yapılan iadelerin toplamı (hiç iade yapılmadıysa null) — çağıran
@@ -392,7 +393,7 @@ class _IadeState extends State<_Iade> {
                   ],
                 ),
               ),
-              InkWell(
+              Dokun(
                 onTap: _hepsi,
                 child: Text('Tümünü seç', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
               ),

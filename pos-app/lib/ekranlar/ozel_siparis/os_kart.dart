@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app/tema.dart';
 import '../../core/bicim.dart';
 import 'os_api.dart';
+import '../../app/dokun.dart';
 
 /// Durum → (zemin, yazı, kenar).
 (Color, Color, Color) osDurumRenk(String d) => switch (d) {
@@ -200,7 +201,7 @@ Widget osOzetCip(String ad, int n, {bool tehlike = false, bool secili = false, V
   return Material(
     color: zemin,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: kenar)),
-    child: InkWell(
+    child: Dokun(
       borderRadius: BorderRadius.circular(10),
       onTap: bas,
       child: Padding(

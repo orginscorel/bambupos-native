@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../../app/tema.dart';
 import 'hs_ortak.dart';
 import 'hs_terazi.dart';
+import '../../app/dokun.dart';
 
 /// Tercih anahtarı (web localStorage ile aynı ad).
 const hsTeraziAyarAnahtari = 'bbp_terazi_v1';
@@ -261,7 +262,7 @@ class _TeraziPenceresiState extends State<_TeraziPenceresi> {
             return Material(
               color: sec ? Renk.markaAcik : Renk.yuzey,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: sec ? Renk.marka : Renk.cizgi)),
-              child: InkWell(
+              child: Dokun(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => _degis(_a.kopya(baud: h.ayar.baud, veriBit: h.ayar.veriBit, parity: h.ayar.parity, stopBit: h.ayar.stopBit, istek: h.ayar.istek)),
                 child: Padding(
@@ -274,7 +275,7 @@ class _TeraziPenceresiState extends State<_TeraziPenceresi> {
           const SizedBox(height: 6),
         ],
         const SizedBox(height: 8),
-        InkWell(
+        Dokun(
           onTap: () => setState(() => _gelismis = !_gelismis),
           child: Row(children: [
             Icon(_gelismis ? Icons.arrow_drop_down_rounded : Icons.arrow_right_rounded, size: 20, color: Renk.yazi),

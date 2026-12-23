@@ -12,6 +12,7 @@ import '../core/senkron_merkezi.dart';
 import 'adisyon_ekrani.dart';
 import 'birlestir_onay.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// MASA PANOSU — web'deki /panel/siparisler (Board.vue) ile birebir:
 ///  • sekmeler: Boş Masalar · Açık Masalar · alanlar · Şahıslar · Paket & Kanal
@@ -221,6 +222,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
       if (m.adisyonlar.length == 1) return _adisyonuAc(m.adisyonlar.first.id);
       final secilen = await showModalBottomSheet<int>(
         context: context,
+        transitionAnimationController: Hareket.altPencere(context),
         builder: (ctx) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Padding(
@@ -776,7 +778,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
       child: Material(
         color: zemin,
         borderRadius: kartYuvarlak,
-        child: InkWell(
+        child: Dokun(
           borderRadius: kartYuvarlak,
           onTap: () => _masayaDokun(m),
           child: Container(
@@ -981,7 +983,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
       child: Material(
         color: r.zemin,
         borderRadius: kartYuvarlak,
-        child: InkWell(
+        child: Dokun(
           borderRadius: kartYuvarlak,
           onTap: () => _masayaDokun(m),
           child: Container(
@@ -1062,7 +1064,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
         return Material(
           color: r.zemin,
           borderRadius: kartYuvarlak,
-          child: InkWell(
+          child: Dokun(
             borderRadius: kartYuvarlak,
             onTap: () => _birlestirModu
                 ? _birlestirCariSec(c)
@@ -1143,6 +1145,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     // Bölünmüş adisyon: sessizce ilkine girmek yanlış hesabı açardı (web ile aynı).
     final secilen = await showModalBottomSheet<int>(
       context: context,
+      transitionAnimationController: Hareket.altPencere(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1278,7 +1281,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     return Material(
       color: acik ? Renk.hataZemin : Renk.markaAcik.withValues(alpha: .5),
       borderRadius: kartYuvarlak,
-      child: InkWell(
+      child: Dokun(
         borderRadius: kartYuvarlak,
         onTap: () => _cariDokun(c),
         child: Container(
@@ -1348,7 +1351,7 @@ class _Sekme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icerik = InkWell(
+    final icerik = Dokun(
       onTap: bas,
       child: Container(
         height: 40,
@@ -1441,7 +1444,7 @@ class _KanalKarti extends StatelessWidget {
     return Material(
       color: Renk.yuzey,
       borderRadius: kartYuvarlak,
-      child: InkWell(
+      child: Dokun(
         borderRadius: kartYuvarlak,
         onTap: dokun,
         child: Container(

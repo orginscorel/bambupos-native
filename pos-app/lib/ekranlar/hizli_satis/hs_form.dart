@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
+import '../../app/dokun.dart';
 
 /// Dar (telefon) düzen mi — web `sm:` kırılımı (640 px).
 bool hsDar(BuildContext c) => MediaQuery.sizeOf(c).width < 640;
@@ -96,7 +97,7 @@ Widget hsSecim({required Widget child, required bool secili, required VoidCallba
       borderRadius: BorderRadius.circular(kose),
       side: BorderSide(color: secili ? Renk.marka : Renk.cizgi, width: kenar),
     ),
-    child: InkWell(
+    child: Dokun(
       borderRadius: BorderRadius.circular(kose),
       onTap: bas,
       child: Container(
@@ -120,7 +121,7 @@ Widget hsKenarliDugme({required Widget child, VoidCallback? bas, double yuksekli
         child: Material(
           color: zemin ?? Renk.yuzey,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kose), side: BorderSide(color: kenar ?? Renk.cizgi)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(kose),
             onTap: bas,
             child: Container(

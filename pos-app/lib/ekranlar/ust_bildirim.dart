@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/tema.dart';
 import '../core/durum.dart';
+import '../app/hareket.dart';
 
 class UstBildirimVeri {
   UstBildirimVeri(this.baslik, this.metin, this.hata, this.sure, this.no, [this.eylem]);
@@ -88,7 +89,7 @@ class _UstBildirimState extends State<UstBildirim> {
         ignoring: v?.eylem == null,
         child: Center(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
+            duration: Hareket.sure(const Duration(milliseconds: 180)),
             transitionBuilder: (c, a) => FadeTransition(
               opacity: a,
               child: SlideTransition(position: Tween(begin: const Offset(0, -.25), end: Offset.zero).animate(a), child: c),

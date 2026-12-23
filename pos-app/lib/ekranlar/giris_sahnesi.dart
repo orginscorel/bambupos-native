@@ -11,7 +11,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/api.dart' show Api, sunucuBagli;
-import '../app/hareket.dart' show pencereAc;
+import '../app/hareket.dart' show Hareket, pencereAc;
 import '../core/cizim_modu.dart';
 import '../core/giris_bildirim.dart';
 import '../core/musteri_ekrani.dart';
@@ -20,6 +20,7 @@ import '../core/sistem_duyuru.dart';
 import 'cerceve.dart' show SaatTarih;
 import 'isletme_logosu.dart';
 import 'ortak.dart';
+import '../app/dokun.dart';
 
 /// Giriş sahnesinin sabit paleti (açık/koyu temadan bağımsız: zemin hep mor, panel hep beyaz).
 abstract final class GirisRenk {
@@ -240,7 +241,7 @@ class _KilitDugmesi extends StatelessWidget {
         child: Material(
           color: const Color(0xFFFEF2F2),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Color(0xFFFECACA))),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(10),
             onTap: bas,
             child: const SizedBox(width: 38, height: 38, child: Icon(Icons.lock_rounded, size: 19, color: GirisRenk.kirmizi)),
@@ -761,7 +762,7 @@ class _TumuDugmesi extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: const Color(0x24FFFFFF),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0x47FFFFFF))),
-        child: InkWell(
+        child: Dokun(
           borderRadius: BorderRadius.circular(12),
           onTap: bas,
           child: SizedBox(
@@ -893,7 +894,7 @@ class PanelDugmesi extends StatelessWidget {
         child: Material(
           color: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: GirisRenk.cizgi2)),
-          child: InkWell(
+          child: Dokun(
             borderRadius: BorderRadius.circular(12),
             onTap: bas,
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -952,7 +953,7 @@ class _BakimDuyurusuAlaniState extends State<BakimDuyurusuAlani> with WidgetsBin
         builder: (context, _) {
           final d = _m.duyuru;
           return AnimatedSize(
-            duration: const Duration(milliseconds: 260),
+            duration: Hareket.sure(const Duration(milliseconds: 260)),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: d == null
