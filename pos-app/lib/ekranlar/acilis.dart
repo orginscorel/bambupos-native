@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import '../app/hareket.dart';
 import '../app/tema.dart';
 
+/// Kurumsal lisans ibaresi: açılış perdesi + PIN ekranı altında (yıl ve ® yok).
+const lisansIbaresi = '© BamBumPOS lisanslı bir üründür. Kopyalanamaz, esinlenilemez.';
+
 /// AÇILIŞ PERDESİ (2026-10-27).
 ///
 /// Uygulama açılırken BamBumPOS işareti (QR biçimli logo) sahnede kurulur:
@@ -182,6 +185,17 @@ class _Sahne extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text('Sürüm $surum',
                       style: TextStyle(fontFamily: yaziTipi, color: Colors.white.withValues(alpha: .38), fontSize: 11)),
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      lisansIbaresi,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      // Zemine göre ≥ 4,5:1 karşıtlık (beyaz %66).
+                      style: TextStyle(fontFamily: yaziTipi, color: Colors.white.withValues(alpha: .66), fontSize: 11, height: 1.35, letterSpacing: .1),
+                    ),
+                  ),
                 ]),
               ),
             ),

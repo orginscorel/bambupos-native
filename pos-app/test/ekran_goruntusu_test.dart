@@ -1202,6 +1202,19 @@ void main() {
     _giris181(ad, boyut, bildirimli: false);
   }
 
+  // Lisans ibaresi (2026-12-24): PIN ekranı 1366×768 ve 1920×1080.
+  for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('1920', const Size(1920, 1080)), ('1024', const Size(1024, 600)), ('390', const Size(390, 844))]) {
+    testWidgets('pin lisans $ad', (t) async {
+      await _boyut(t, boyut);
+      final d = await _durum();
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const PinEkrani()));
+      await _bekle(t);
+      await _yaz(t, 'pin-lisans-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
   // Windows küçük / orta ekran (1.2.180 giriş sahnesi orantılı küçülür).
   for (final (ad, boyut) in [('kucuk', const Size(1024, 600)), ('genis', const Size(1366, 768))]) {
     _girisV2(ad, boyut);

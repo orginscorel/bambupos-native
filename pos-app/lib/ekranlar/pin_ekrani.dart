@@ -133,7 +133,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
         ),
         sol: (kompakt) => _kimlik(kompakt, isletme, sube, o?.isletmeLogo),
         panel: (dar) => GirisPaneli(dar: dar, sol: _kart(), sag: const TelefonlaGiris()),
-        alt: GirisAltCubuk(sol: (o?.isletmeKod ?? '').isEmpty ? null : 'İşletme kodu · ${o!.isletmeKod}', solIkon: Icons.storefront_rounded, sag: 'BamBumPOS ${d.surum} · Cihaz bu işletmeye tanımlı'),
+        alt: GirisAltCubuk(sol: (o?.isletmeKod ?? '').isEmpty ? null : 'İşletme kodu · ${o!.isletmeKod}', solIkon: Icons.storefront_rounded, sag: 'BamBumPOS ${d.surum} · Cihaz bu işletmeye tanımlı', lisans: true),
       ),
     );
   }
