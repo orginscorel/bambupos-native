@@ -64,6 +64,24 @@ class UygulamaDurumu extends ChangeNotifier {
   /// işletmede kabuk açıkken çalışır (kapalıyken hiç istek yok).
   late final OnlineMerkezi online = OnlineMerkezi(api, _tercih);
 
+  /// SELF KAFE TEZGÂHI KATEGORİ BİÇİMİ (2026-12-23): oturum yanıtı
+  /// `ayarlar.tezgah_kategori_bicimi` — "sol" (sol kenar menü, varsayılan) | "ust"
+  /// (üstte kategori + alt kategori şeridi, adisyon ızgarası) | "yok" (tek ızgara,
+  /// sık satılana göre). Cihazda önbelleklenir: açılışta ilk kare doğru biçimle çizilir.
+  late final ValueNotifier<String> tezgahKategoriBicimi = ValueNotifier(tezgahBicimiCoz(_tercih.getString(tezgahBicimiAnahtari)));
+
+  static const tezgahBicimiAnahtari = 'tezgah_kategori_bicimi';
+
+  /// Bilinmeyen / eksik değer → "sol".
+  static String tezgahBicimiCoz(Object? v) => (v == 'ust' || v == 'yok') ? v as String : 'sol';
+
+  void _tezgahBicimiAl(Object? v) {
+    final b = tezgahBicimiCoz(v);
+    if (b == tezgahKategoriBicimi.value) return;
+    tezgahKategoriBicimi.value = b;
+    _tercih.setString(tezgahBicimiAnahtari, b).ignore();
+  }
+
   /// Bakım duyurusu (1.2.180): PIN / tanımlama ekranı açıkken 60 sn'de bir yoklar.
   late final SistemDuyuruMerkezi sistemDuyuru = SistemDuyuruMerkezi(api);
 
@@ -273,6 +291,8 @@ class UygulamaDurumu extends ChangeNotifier {
     // cihazdaki elle seçim önceliklidir. Müşteri ekranına geçmez.
     final ay = veri['ayarlar'];
     if (ay is Map) Animasyonsuz.sunucudan(ay['animasyonsuz']);
+    // Tezgâh kategori biçimi; anahtar yoksa (eski sunucu) "sol".
+    _tezgahBicimiAl(ay is Map ? ay['tezgah_kategori_bicimi'] : null);
     if (ajan == null) {
       ajan = YazdirmaAjani(api, surum);
       ajan!.baslat();

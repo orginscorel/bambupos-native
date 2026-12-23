@@ -27,9 +27,14 @@ class UrunGorseli extends StatelessWidget {
   final double? yukseklik;
   final int? onbellekGenislik;
 
+  /// Yalnız ekran görüntüsü testleri: ağsız ortamda görseli dosyadan çizer (uygulamada hep null).
+  static Widget? Function(String url, BoxFit fit)? testCizici;
+
   @override
   Widget build(BuildContext context) {
     final alt = yedek ?? const SizedBox.shrink();
+    final test = testCizici?.call(url, fit);
+    if (test != null) return test;
     if (svgMi(url)) {
       return SizedBox(
         width: genislik,
