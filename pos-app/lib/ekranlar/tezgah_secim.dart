@@ -9,7 +9,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../app/hareket.dart';
 
@@ -94,7 +96,8 @@ Future<UrunSecimi?> tezgahSecimiAc(
                         ? const [BoxShadow(color: Color(0x660F172A), blurRadius: 28, spreadRadius: -10, offset: Offset(0, 16))]
                         : const [BoxShadow(color: Color(0x8C0F172A), blurRadius: 90, spreadRadius: -30, offset: Offset(0, 40))],
                   ),
-                  child: kutu,
+                  // İçerik ayrı katman: seçim/yazı boyaması büyük gölgeyi yeniden çizdirmez.
+                  child: RepaintBoundary(child: kutu),
                 ),
               ),
             ),
@@ -196,6 +199,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
   void dispose() {
     _not.dispose();
     _nabizZ?.cancel();
+    _secimN.dispose();
+    for (final n in _grupN.values) {
+      n.dispose();
+    }
     for (final k in _kisiler) {
       k.dispose();
     }
@@ -204,20 +211,69 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   bool _tekli(SecenekGrubu g) => g.tekli || g.enCok == 1;
 
-  void _dokun(SecenekGrubu g, Secenek s) => setState(() {
-        final l = _secim[g.id]!;
-        if (l.contains(s.id)) {
-          if (_tekli(g) && g.zorunlu) return;
-          l.remove(s.id);
-          return;
-        }
-        if (_tekli(g)) {
-          _secim[g.id] = [s.id];
-          return;
-        }
-        if (g.enCok != null && g.enCok! > 0 && l.length >= g.enCok!) return;
-        l.add(s.id);
-      });
+  /* HIZ (2026-12-23, Cofil zayıf Windows): seçim değişince pencere setState ile YENİDEN
+     KURULMAZ — yalnız ilgili grup kartı (+ eksik ipucu değişen grup) ve özet/toplam.
+     Gruplar [_grupDinle] ile kendi bildiricisini dinler; [_secimN] başlık özeti + alt şerit. */
+  final _secimN = ValueNotifier<int>(0);
+  final _grupN = <int, ValueNotifier<int>>{};
+  static const _boyId = -1;
+  ValueNotifier<int> _grupBildirici(int id) => _grupN.putIfAbsent(id, () => ValueNotifier<int>(0));
+
+  void _degisti(Iterable<int> gruplar) {
+    for (final id in gruplar) {
+      _grupN[id]?.value++;
+    }
+    _secimN.value++;
+  }
+
+  /// Grup kartı yalnız kendi seçimi değişince yeniden kurulur; boyaması da ayrı katmanda.
+  Widget _grupDinle(int id, Widget Function() kur) => ListenableBuilder(
+        listenable: _grupBildirici(id),
+        builder: (_, _) => RepaintBoundary(child: kur()),
+      );
+
+  /// Basışta uygulanan seçim: geri alma kapatması döner (parmak kaydırmaya geçerse).
+  VoidCallback _anlik(VoidCallback degis) {
+    final eski = {for (final e in _secim.entries) e.key: [...e.value]};
+    final v = _varyant;
+    degis();
+    return () {
+      if (!mounted) return;
+      _secim
+        ..clear()
+        ..addAll(eski);
+      _varyant = v;
+      _degisti([..._grupN.keys]);
+    };
+  }
+
+  void _varyantSec(int id) {
+    if (_varyant == id) return;
+    _varyant = id;
+    _degisti(const [_boyId]);
+  }
+
+  void _dokun(SecenekGrubu g, Secenek s) {
+    final eskiEksik = _eksik?.id;
+    bool uygula() {
+      final l = _secim[g.id]!;
+      if (l.contains(s.id)) {
+        if (_tekli(g) && g.zorunlu) return false;
+        l.remove(s.id);
+        return true;
+      }
+      if (_tekli(g)) {
+        _secim[g.id] = [s.id];
+        return true;
+      }
+      if (g.enCok != null && g.enCok! > 0 && l.length >= g.enCok!) return false;
+      l.add(s.id);
+      return true;
+    }
+
+    if (!uygula()) return;
+    _degisti({g.id, ?eskiEksik, ?_eksik?.id});
+  }
 
   /// Grup fiyatı: seçilen ücretli seçenekler pahalıdan ucuza; ilk free_limit ücretsiz.
   int _grupFiyati(SecenekGrubu g) {
@@ -570,43 +626,25 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     ]);
   }
 
-  Widget _isimSatiri(int i, {required bool buyuk}) => ListenableBuilder(
-        listenable: Listenable.merge(_kisiler.take(i + 1).toList()),
-        builder: (_, _) => _isimSatiriIc(i, buyuk: buyuk),
-      );
+  /// HIZ (2026-12-23): her tuşta yalnız çerçeve/rozet/sil düğmesi yeniden kurulur; yazı
+  /// alanı (TextField ağacı) önceki bardakların adı (ipucu) değişmedikçe aynı kalır.
+  Widget _isimSatiri(int i, {required bool buyuk}) {
+    Widget kur() => RepaintBoundary(
+          child: ListenableBuilder(
+            listenable: _kisiler[i],
+            child: _isimYazisi(i, buyuk: buyuk),
+            builder: (_, alan) => _isimSatiriIc(i, alan!, buyuk: buyuk),
+          ),
+        );
+    if (i == 0) return kur();
+    return ListenableBuilder(listenable: Listenable.merge(_kisiler.take(i).toList()), builder: (_, _) => kur());
+  }
 
-  Widget _isimSatiriIc(int i, {required bool buyuk}) {
-    final c = _kisiler[i];
-    final dolu = c.text.trim().isNotEmpty;
+  Widget _isimYazisi(int i, {required bool buyuk}) {
     final onceki = i > 0 ? _etkinAd(i - 1) : null; // ipucu: "Mehmet (aynı)"
-    final h = buyuk ? 52.0 : 44.0;
-    final rozet = buyuk ? 40.0 : 32.0;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      height: h,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: Renk.yuzey,
-        borderRadius: BorderRadius.circular(buyuk ? 16 : 13),
-        border: Border.all(color: dolu ? Renk.marka : Renk.cizgi, width: dolu ? 1.6 : 1),
-        boxShadow: const [BoxShadow(color: Color(0x0F0F172A), blurRadius: 10, offset: Offset(0, 3))],
-      ),
-      child: Row(children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: rozet,
-          height: rozet,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: dolu ? Renk.marka : Renk.markaAcik, borderRadius: BorderRadius.circular(buyuk ? 12 : 10)),
-          child: buyuk
-              ? Icon(Icons.person_outline_rounded, size: 23, color: dolu ? Colors.white : Renk.marka)
-              : Text('${i + 1}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: dolu ? Colors.white : Renk.marka)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: KlavyeliAlan(
+    return KlavyeliAlan(
             key: ValueKey(i == 0 ? 'tz-isim' : 'tz-isim-$i'),
-            controller: c,
+            controller: _kisiler[i],
             maxLength: 40,
             textCapitalization: TextCapitalization.words,
             style: TextStyle(fontSize: buyuk ? 16 : 15, fontWeight: FontWeight.w700, color: Renk.yazi),
@@ -625,8 +663,35 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                       : '${i + 1}. bardak',
               hintStyle: TextStyle(fontSize: buyuk ? 15 : 14, fontWeight: FontWeight.w500, color: Renk.soluk),
             ),
-          ),
+          );
+  }
+
+  Widget _isimSatiriIc(int i, Widget alan, {required bool buyuk}) {
+    final c = _kisiler[i];
+    final dolu = c.text.trim().isNotEmpty;
+    final h = buyuk ? 52.0 : 44.0;
+    final rozet = buyuk ? 40.0 : 32.0;
+    return Container(
+      height: h,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: Renk.yuzey,
+        borderRadius: BorderRadius.circular(buyuk ? 16 : 13),
+        border: Border.all(color: dolu ? Renk.marka : Renk.cizgi, width: dolu ? 1.6 : 1),
+        boxShadow: const [BoxShadow(color: Color(0x0F0F172A), blurRadius: 10, offset: Offset(0, 3))],
+      ),
+      child: Row(children: [
+        Container(
+          width: rozet,
+          height: rozet,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: dolu ? Renk.marka : Renk.markaAcik, borderRadius: BorderRadius.circular(buyuk ? 12 : 10)),
+          child: buyuk
+              ? Icon(Icons.person_outline_rounded, size: 23, color: dolu ? Colors.white : Renk.marka)
+              : Text('${i + 1}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: dolu ? Colors.white : Renk.marka)),
         ),
+        const SizedBox(width: 10),
+        Expanded(child: alan),
         if (dolu)
           IconButton(
             tooltip: 'Adı sil',
@@ -649,7 +714,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final boyAd = _icecek ? 'Boy' : 'Porsiyon';
     return [
       if (sg != null)
-        _v7Kart(
+        _grupDinle(sg.id, () => _v7Kart(
           grupId: sg.id,
           ikon: (r) => _TaSimge('burada', boyut: 16, renk: r),
           ad: 'Servis',
@@ -684,14 +749,14 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                     ikonBoy: ik,
                     yazi: yz,
                     kucuk: uc && k.maxWidth < 330,
-                    bas: () => _dokun(sg, o),
+                    bas: () => _anlik(() => _dokun(sg, o)),
                   ),
                 ),
             ]);
           }),
-        ),
+        )),
       if (u.varyantlar.length > 1)
-        _v7Kart(
+        _grupDinle(_boyId, () => _v7Kart(
           ikon: boyIkon,
           ad: boyAd,
           sag: 'birini seçin',
@@ -705,10 +770,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 ad: v.ad,
                 alt: para(v.fiyat),
                 on: _varyant == v.id,
-                bas: () => setState(() => _varyant = v.id),
+                bas: () => _varyantSec(v.id),
               ),
           ]),
-        )
+        ))
       else
         _v7Kart(
           ikon: boyIkon,
@@ -722,7 +787,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           dolu: true,
         ),
       if (b != null)
-        _v7Kart(
+        _grupDinle(b.id, () => _v7Kart(
           grupId: b.id,
           ikon: (r) => Icon(Icons.local_cafe_outlined, size: 15, color: r),
           ad: 'Bardak tipi',
@@ -741,9 +806,9 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 bas: () => _dokun(b, s),
               ),
           ]),
-        ),
+        )),
       for (final g in _solGruplar)
-        _v7Kart(
+        _grupDinle(g.id, () => _v7Kart(
           grupId: g.id,
           ikon: (r) => Icon(_grupIkon(g.ad), size: 15, color: r),
           ad: tezgahGrupAdi(g.ad),
@@ -762,7 +827,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 bas: () => _dokun(g, s),
               ),
           ]),
-        ),
+        )),
     ];
   }
 
@@ -797,8 +862,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   /// v7 grup kartı (web .v7-k): gömük zemin, 16 köşe; başlık 28 px simge + ad + sağda ipucu.
   Widget _v7Kart({int? grupId, required Widget Function(Color) ikon, required String ad, String? sag, Widget? sagW, Widget? child, bool dolu = false, bool eksik = false, double altBosluk = 10}) {
-    final kart = AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+    final kart = Container(
         padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
         decoration: BoxDecoration(
           color: Renk.ic,
@@ -807,8 +871,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+            Container(
               width: 28,
               height: 28,
               alignment: Alignment.center,
@@ -872,14 +935,14 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               ]),
             ),
           ]);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(10),
-        onTap: bas,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+    // HIZ (2026-12-23): seçim BASIŞTA (pointer down) uygulanır; dalga/geçiş animasyonu yok.
+    return _AnlikDokun(
+      key: key,
+      bas: () => _anlik(bas),
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: Container(
           constraints: BoxConstraints(minHeight: dik ? 58 : 52),
           padding: dik ? const EdgeInsets.symmetric(horizontal: 4, vertical: 6) : const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           alignment: Alignment.center,
@@ -1093,7 +1156,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   Widget _kart(Object x, _Olcu o) {
     if (x == 'boy') {
-      return _bolum(
+      return _grupDinle(_boyId, () => _bolum(
         o,
         ikon: _BoyIkon(boyut: o.baslikH * .55, renk: Colors.white),
         ad: 'Boy',
@@ -1101,11 +1164,12 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         dolu: true,
         cipler: [
           for (final v in u.varyantlar)
-            _cip(o, ValueKey('tz-boy-${v.id}'), v.ad, v.fiyat, arti: false, on: _varyant == v.id, bas: () => setState(() => _varyant = v.id)),
+            _cip(o, ValueKey('tz-boy-${v.id}'), v.ad, v.fiyat, arti: false, on: _varyant == v.id, bas: () => _varyantSec(v.id)),
         ],
-      );
+      ));
     }
     if (x is SecenekGrubu) {
+      return _grupDinle(x.id, () {
       final sec = _secim[x.id]!;
       final tek = _tekli(x);
       return _nabizli(x.id, o.kartR, _bolum(
@@ -1122,6 +1186,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             _cip(o, ValueKey('tz-sec-${s.id}'), s.ad, s.fiyat, on: sec.contains(s.id), kutu: !tek, bas: () => _dokun(x, s)),
         ],
       ));
+      });
     }
     // NOT (2026-12-17, işletme: "özel istek yerine NOT; seçmeli değil, yazmalı — önemli bir durum varsa").
     return ListenableBuilder(listenable: _not, builder: (_, _) => _bolum(
@@ -1161,8 +1226,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   Widget _bolum(_Olcu o, {required Widget ikon, required String ad, required String sag, required List<Widget> cipler, Widget? alt, bool dolu = false, bool eksik = false, bool sayac = false, double cipEnAz = _cipEnAz}) {
     final ikonZemin = dolu ? Renk.marka : Renk.yuzey;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
+    return Container(
       padding: EdgeInsets.fromLTRB(o.kartYan, o.kartUst, o.kartYan, o.kartAlt),
       decoration: BoxDecoration(
         color: Renk.ic,
@@ -1173,8 +1237,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         SizedBox(
           height: o.baslikH,
           child: Row(children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+            Container(
               width: o.baslikH,
               height: o.baslikH,
               alignment: Alignment.center,
@@ -1216,14 +1279,14 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     final h = hap ? o.notH : o.cipH;
     final r = hap ? h / 2 : o.cipR;
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(r),
-        onTap: bas,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+    // HIZ (2026-12-23): seçim BASIŞTA (pointer down) uygulanır; dalga/geçiş animasyonu yok.
+    return _AnlikDokun(
+      key: key,
+      bas: () => _anlik(bas),
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: Container(
           height: h,
           padding: EdgeInsets.symmetric(horizontal: o.cipYan),
           decoration: BoxDecoration(
@@ -1237,8 +1300,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (kutu) ...[
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+              Container(
                 width: 18,
                 height: 18,
                 decoration: BoxDecoration(
@@ -1293,7 +1355,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             Text(u.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 17 : 18, fontWeight: FontWeight.w800, letterSpacing: -.2, color: Renk.yazi)),
             const SizedBox(height: 1),
             ListenableBuilder(
-              listenable: _metinler,
+              listenable: Listenable.merge([_metinler, _secimN]),
               builder: (_, _) => Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
             ),
           ]),
@@ -1321,7 +1383,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
 
   Widget _alt(bool dar) {
     final kayma = _KlavyeKaymaBilgi.of(context);
-    final serit = _altSerit(dar, kayma?.seritAnahtari);
+    final serit = ListenableBuilder(
+      listenable: _secimN,
+      builder: (_, _) => RepaintBoundary(child: _altSerit(dar, kayma?.seritAnahtari)),
+    );
     if (kayma == null) return serit;
     // Ekran klavyesi açıkken şerit klavyenin hemen üstüne kayar (yalnız Transform).
     return ValueListenableBuilder<double>(
@@ -1353,8 +1418,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         ),
         const SizedBox(width: 14),
         Expanded(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+          child: Container(
             height: 54,
             decoration: BoxDecoration(
               color: eksik != null ? const Color(0xFF94A3B8) : null,
@@ -1566,7 +1630,8 @@ class _ServisKaro extends StatefulWidget {
   final String? fiyat;
   final bool on, kucuk;
   final double yukseklik, ikonBoy, yazi;
-  final VoidCallback bas;
+  /// Basışta seçer; geri alma kapatması döner (parmak kaydırmaya geçerse).
+  final VoidCallback Function() bas;
 
   @override
   State<_ServisKaro> createState() => _ServisKaroDurum();
@@ -1588,17 +1653,16 @@ class _ServisKaroDurum extends State<_ServisKaro> {
         button: true,
         selected: w.on,
         label: w.ad,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _basili = true),
-          onTapCancel: () => setState(() => _basili = false),
-          onTapUp: (_) => setState(() => _basili = false),
-          onTap: w.bas,
+        // HIZ (2026-12-23): seçim basışta; basılı küçülme ≤60 ms, zayıf cihazda anında.
+        child: _AnlikDokun(
+          bas: w.bas,
+          basili: (b) {
+            if (mounted && b != _basili) setState(() => _basili = b);
+          },
           child: AnimatedScale(
             scale: _basili ? .975 : 1,
-            duration: const Duration(milliseconds: 80),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+            duration: CizimModu.zayif ? Duration.zero : const Duration(milliseconds: 60),
+            child: Container(
               height: w.yukseklik,
               padding: EdgeInsets.symmetric(horizontal: w.kucuk ? 4 : 8),
               decoration: BoxDecoration(
@@ -1667,6 +1731,65 @@ class _SvSimge extends StatelessWidget {
       );
 }
 
+/// ANINDA DOKUNUŞ (2026-12-23, Cofil zayıf Windows: "seçili görünüm gecikmeli geliyor").
+/// InkWell.onTap parmak kalkınca, kaydırma içindeki GestureDetector.onTapDown 100 ms sonra
+/// çalışır; bu sarmalayıcı seçimi BASIŞ karesinde uygular. Parmak basılıyken kaydırma eşiğini
+/// aşarsa (kaydırma niyeti) ya da işaretçi iptal olursa seçim geri alınır.
+class _AnlikDokun extends StatefulWidget {
+  const _AnlikDokun({super.key, required this.bas, required this.child, this.basili});
+  /// Seçimi uygular, geri alma kapatmasını döndürür.
+  final VoidCallback Function() bas;
+  final ValueChanged<bool>? basili;
+  final Widget child;
+
+  @override
+  State<_AnlikDokun> createState() => _AnlikDokunDurum();
+}
+
+class _AnlikDokunDurum extends State<_AnlikDokun> {
+  int? _isaretci;
+  Offset _ilk = Offset.zero;
+  VoidCallback? _geri;
+
+  void _bitir() {
+    _isaretci = null;
+    _geri = null;
+    widget.basili?.call(false);
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) {
+            if (_isaretci != null) return;
+            if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryMouseButton) return;
+            _isaretci = e.pointer;
+            _ilk = e.position;
+            _geri = widget.bas();
+            widget.basili?.call(true);
+          },
+          onPointerMove: (e) {
+            if (e.pointer != _isaretci || _geri == null) return;
+            if ((e.position - _ilk).distance > (e.kind == PointerDeviceKind.mouse ? kPrecisePointerPanSlop : kTouchSlop)) {
+              _geri!();
+              _bitir();
+            }
+          },
+          onPointerUp: (e) {
+            if (e.pointer == _isaretci) _bitir();
+          },
+          onPointerCancel: (e) {
+            if (e.pointer != _isaretci) return;
+            _geri?.call();
+            _bitir();
+          },
+          child: widget.child,
+        ),
+      );
+}
+
 /* ───────── KLAVYE KAYMASI (2026-12-22, 1.2.183) ─────────
    Cofil: "seçenek penceresinde ekran klavyesi açılınca aşağıyı komple öldürüyor ve
    modalı küçültüyor". Eskiden pencere KlavyePayi(dolgu) ile klavyenin üstünde kalan
@@ -1678,7 +1801,9 @@ class _SvSimge extends StatelessWidget {
        en çok pencerenin altı klavyenin üstüne gelene kadar;
      • şerit (F = taşma − T): "Sepete ekle" şeridi klavyenin hemen üstünde, her zaman
        dokunulabilir.
-   Kaymalar yalnız Transform (yerleşim / build yok); klavye kapanınca eski hâl. */
+   Kaymalar yalnız Transform (yerleşim / build yok); klavye kapanınca eski hâl.
+   ANINDA (2026-12-23, Cofil): kayma animasyonsuz — klavye açılır açılmaz (aynı ölçüm
+   karesinde) pencere ve şerit yerine oturur; ara kare yok. */
 class TezgahKlavyeKaymasi extends StatefulWidget {
   const TezgahKlavyeKaymasi({super.key, required this.child});
   final Widget child;
@@ -1697,16 +1822,12 @@ class _KlavyeKaymaBilgi extends InheritedWidget {
   bool updateShouldNotify(_KlavyeKaymaBilgi eski) => !identical(eski.durum, durum);
 }
 
-class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTickerProviderStateMixin {
+class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> {
   /// "Sepete ekle" şeridinin ek yukarı kayması (px).
   final serit = ValueNotifier<double>(0);
   final seritAnahtari = GlobalKey(debugLabel: 'tz-alt');
 
-  // Tembel kurulur; dispose'da hiç kurulmadıysa YENİDEN kurulmasın (Flutter 3.19'da
-  // devre dışı ağaçta TickerMode araması assert atar).
-  AnimationController? _ac;
-  AnimationController get _a => _ac ??= AnimationController(vsync: this, duration: const Duration(milliseconds: 130))..addListener(_adim);
-  double _t = 0, _tBas = 0, _tHedef = 0, _fBas = 0, _fHedef = 0;
+  double _t = 0;
   bool _planli = false;
 
   /// Pencerenin şu anki yukarı kayması (test).
@@ -1723,7 +1844,6 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTi
   void dispose() {
     EkranKlavyesi.yukseklik.removeListener(_planla);
     FocusManager.instance.removeListener(_odak);
-    _ac?.dispose();
     serit.dispose();
     super.dispose();
   }
@@ -1732,47 +1852,42 @@ class _TezgahKlavyeKaymasiState extends State<TezgahKlavyeKaymasi> with SingleTi
     if (EkranKlavyesi.yukseklik.value > 0) _planla();
   }
 
-  void _adim() {
-    final k = Curves.easeOutCubic.transform(_a.value);
-    final t = _tBas + (_tHedef - _tBas) * k;
-    if (t != _t) setState(() => _t = t);
-    serit.value = _fBas + (_fHedef - _fBas) * k;
-  }
-
   void _git(double t, double f) {
-    if ((t - _tHedef).abs() < .5 && (f - _fHedef).abs() < .5) return;
-    _tBas = _t;
-    _fBas = serit.value;
-    _tHedef = t;
-    _fHedef = f;
-    if (Hareket.kapali(context)) {
-      _a.value = 1;
-      _adim();
-      return;
-    }
-    _a.forward(from: 0);
+    if ((t - _t).abs() >= .5) setState(() => _t = t);
+    if ((f - serit.value).abs() >= .5) serit.value = f;
   }
 
   void _planla() {
     if (!mounted || _planli) return;
+    // Klavye paneli ölçüsünü kare sonunda (post-frame) yazar: yerleşim o an temiz, hemen
+    // hesaplanır → kayma bir SONRAKİ karede (klavyenin ilk göründüğü karenin ardından) oturur.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.postFrameCallbacks) {
+      _uygula();
+      return;
+    }
     _planli = true;
-    // Klavye paneli ölçüsünü bir sonraki karede yazar; odak da o karede yerleşir.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _planli = false;
-      if (!mounted) return;
-      final h = EkranKlavyesi.yukseklik.value;
-      if (h <= 0) return _git(0, 0);
-      final c = _odaktaki();
-      // Önce alan kendi kaydırmasında görünür olsun (anında), ölçüm sonraki karede.
-      if (c != null) {
-        try {
-          Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-          Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-        } catch (_) {}
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _hesapla());
-      WidgetsBinding.instance.ensureVisualUpdate();
+      _uygula();
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _uygula() {
+    if (!mounted) return;
+    final h = EkranKlavyesi.yukseklik.value;
+    if (h <= 0) return _git(0, 0);
+    final c = _odaktaki();
+    // Alan kendi kaydırmasında görünür olsun (anında). Kaydırma olduysa alanın konumu bir
+    // sonraki karede kesinleşir: hemen hesap + sonraki karede (gerekirse) düzeltme.
+    if (c != null) {
+      try {
+        Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        Scrollable.ensureVisible(c, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      } catch (_) {}
+    }
+    _hesapla();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _hesapla());
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
