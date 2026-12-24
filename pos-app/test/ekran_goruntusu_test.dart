@@ -824,6 +824,66 @@ void main() {
     }, skip: _dizin == null);
   }
 
+  // ÖDEME PENCERESİ v2 (2026-12-24): mali bekleme penceresi durumları, 1366×768 + 1024×600, açık + koyu.
+  // Taşma olursa test düşer; pencere kaydırmasız sığmalı (düğmeler hep görünür).
+  //   GORUNTU_DIZINI=… flutter test test/ekran_goruntusu_test.dart --plain-name "mali-v2"
+  {
+    Map<String, dynamic> mali([Map<String, dynamic> ek = const {}]) => {
+          'asama': 'cihazda', 'talimat': 'Kartı POS cihazına okutun', 'fis': null, 'tutar_minor': 18500,
+          'cihaz_bagli': true, 'karar_gerekli': false, 'fis_tahmini': null, ...ek,
+        };
+    final bekleyen = jsonEncode({'payment': {'id': 77, 'status': 'pending', 'method_label': 'Kredi kartı'}, 'mali': mali()});
+    final durumlar = <(String, String, String)>[
+      ('bekliyor', bekleyen, 'Kartı POS cihazına okutun'),
+      ('iptal-onay', bekleyen, 'İşlemi iptal et:'),
+      ('karar-fisno', jsonEncode({'payment': {'id': 77, 'status': 'pending', 'method_label': 'Kredi kartı'},
+          'mali': mali({'asama': 'dogrulaniyor', 'talimat': null, 'karar_gerekli': true})}), 'Cihazın sonucu alınamadı'),
+      ('gecikti', bekleyen, 'Mali cihaz yanıtı gecikti'),
+      ('basarili', jsonEncode({'payment': {'id': 77, 'status': 'succeeded', 'method_label': 'Kredi kartı'},
+          'mali': mali({'asama': 'tamam', 'talimat': null, 'fis': 'Fiş 18'})}), 'Ödeme başarılı'),
+      ('red', jsonEncode({'payment': {'id': 77, 'status': 'failed', 'method_label': 'Kredi kartı'},
+          'provider_result': {'message': 'Mali cihaz işlemi reddetti; ödeme alınmadı.'}, 'mali': mali({'talimat': null})}), 'Ödeme alınamadı'),
+    ];
+    for (final (boyutAd, boyut) in [('1366x768', const Size(1366, 768)), ('1024x600', const Size(1024, 600))]) {
+      for (final koyu in [false, true]) {
+        for (final (durum, yanit, beklenen) in durumlar) {
+          testWidgets('mali-v2 $durum $boyutAd ${koyu ? 'koyu' : 'acik'}', (t) async {
+            await _boyut(t, boyut);
+            koyuTema.value = koyu;
+            addTearDown(() => koyuTema.value = false);
+            final d = await _durum(ek: {'/api/v1/payments/77/query': yanit});
+            await t.pumpWidget(_uygulama(d, Scaffold(backgroundColor: Renk.zemin, body: Builder(builder: (c) => Center(
+                child: FilledButton(onPressed: () => maliBeklemeAc(c, odemeIdleri: const [77], tutarMinor: 18500, yontem: 'Kredi kartı'), child: const Text('aç')))))));
+            await t.tap(find.text('aç'));
+            Future<void> adim() async {
+              await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+              await t.pump(const Duration(milliseconds: 100));
+            }
+            if (durum == 'gecikti') {
+              // Süre gerçek saatle ölçülür (DateTime.now) → 20 sn gerçekten beklenir.
+              for (var i = 0; i < 240 && find.text(beklenen).evaluate().isEmpty; i++) { await adim(); }
+            } else {
+              for (var i = 0; i < 40 && find.textContaining(beklenen).evaluate().isEmpty; i++) { await adim(); }
+            }
+            if (durum == 'bekliyor' || durum == 'iptal-onay') { for (var i = 0; i < 8; i++) { await adim(); } }
+            if (durum == 'iptal-onay') {
+              await t.tap(find.text('İşlemi iptal et'));
+              await t.pump(const Duration(milliseconds: 50));
+            }
+            if (durum == 'karar-fisno') {
+              await t.enterText(find.byType(TextField), '18');
+              await t.pump(const Duration(milliseconds: 50));
+            }
+            expect(find.textContaining(beklenen), findsWidgets);
+            await _yaz(t, '15-mali-v2-$durum-$boyutAd-${koyu ? 'koyu' : 'acik'}');
+            await t.pumpWidget(const SizedBox());
+            await t.pump(const Duration(seconds: 5));
+          }, skip: _dizin == null);
+        }
+      }
+    }
+  }
+
   // Önceki adisyonlar (2026-12-08): ödeme yöntemi + GMP3 mali fiş / elle fiş rozeti, taşma yok.
   for (final (ad, boyut) in [('genis', const Size(1366, 800)), ('tablet', tablet), ('telefon', telefon)]) {
     testWidgets('gecmis $ad', (t) async {
