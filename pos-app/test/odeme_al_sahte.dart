@@ -61,14 +61,22 @@ class SahteOdemeKaynak implements OdemeAlKaynak {
           ),
       ];
 
+  /// Ara parça reddi (mali cihaz red / sunucu hatası) — verilirse parça alınmaz.
+  String? red;
+
   @override
-  void odemeEkle(OdemeAlParca p) {
+  Future<bool> odemeEkle(OdemeAlParca p) async {
+    if (red != null) return false;
     odemeler.add(p);
     _degisim.value++;
+    return true;
   }
 
   @override
-  OdemeAlParca? odemeSil(int i) {
+  String? get sonHata => red;
+
+  @override
+  Future<OdemeAlParca?> odemeSil(int i) async {
     if (i < 0 || i >= odemeler.length) return null;
     final o = odemeler.removeAt(i);
     _degisim.value++;

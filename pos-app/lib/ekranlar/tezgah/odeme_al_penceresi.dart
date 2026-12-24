@@ -119,8 +119,16 @@ abstract class OdemeAlKaynak {
   Future<void> hesapBekle();
 
   List<OdemeAlParca> get odemeler;
-  void odemeEkle(OdemeAlParca p);
-  OdemeAlParca? odemeSil(int i);
+
+  /// Ara parçayı al. Mali cihazlı tezgâhta (2026-12-24) parça HEMEN siparişe/cihaza gider ve
+  /// sonucu beklenir; false → alınmadı (neden [sonHata]).
+  Future<bool> odemeEkle(OdemeAlParca p);
+
+  /// Alınmış parçayı geri ver; null → geri alınamadı (neden [sonHata]).
+  Future<OdemeAlParca?> odemeSil(int i);
+
+  /// Son ara ödeme / geri alma hatası.
+  String? get sonHata;
 
   List<({String k, String ad})> get yontemler;
 
@@ -461,7 +469,14 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
       if (mounted) Navigator.of(context).pop(OdemeAlSonuc(OdemeAlParca(method: method, tutar: tutar, maliYok: maliYok)));
       return;
     }
-    k.odemeEkle(parca);
+    setState(() => _bekliyor = true);
+    final alindi = await k.odemeEkle(parca);
+    if (!mounted) return;
+    setState(() => _bekliyor = false);
+    if (!alindi) {
+      setState(() => _hata = k.sonHata ?? 'Ödeme alınamadı.');
+      return;
+    }
     if (ps.isNotEmpty) k.secimYaz(const {});
     setState(() {
       if (_mod == OdemeAlMod.kisi) {
@@ -486,12 +501,20 @@ class _OdemeAlPenceresiState extends State<OdemeAlPenceresi> {
   }
 
   /// Alınmış ödemeyi geri ver — satır içinde onaylanır.
-  void _geriVer(int i) {
+  Future<void> _geriVer(int i) async {
     if (_sil != i) {
       setState(() => _sil = i);
       return;
     }
-    final o = k.odemeSil(i);
+    final o = await k.odemeSil(i);
+    if (!mounted) return;
+    if (o == null && k.sonHata != null) {
+      setState(() {
+        _sil = null;
+        _hata = k.sonHata!;
+      });
+      return;
+    }
     setState(() {
       _sil = null;
       if (_mod == OdemeAlMod.kisi && o != null && o.adet.isEmpty && _kisiBas > 0) {
