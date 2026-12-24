@@ -199,6 +199,8 @@ void main() {
   });
 
   group('platform kayıtları birebir aynı', () {
+    // Windows Legacy yapısında (windows_legacy/yapi) android/ios/macos klasörü yok.
+    final platformYok = !Directory('android').existsSync() ? 'platform klasörleri yok (Windows Legacy)' : null;
     final temalar = UygulamaSimgesi.temalar.where((t) => t != 'varsayilan').toSet();
 
     test('17 tema (15 + bayram, milli)', () {
@@ -225,7 +227,7 @@ void main() {
       expect(kotlinAlias.keys.toSet(), UygulamaSimgesi.temalar);
       // Her alias bir LAUNCHER girişi.
       expect(RegExp('android.intent.category.LAUNCHER').allMatches(manifest).length, manifestAlias.length);
-    });
+    }, skip: platformYok);
 
     test('iOS: AppDelegate temalar ↔ ALTERNATE_APPICON_NAMES ↔ appiconset', () {
       final swift = File('ios/Runner/AppDelegate.swift').readAsStringSync();
@@ -240,7 +242,7 @@ void main() {
       }
       final klasor = Directory('ios/Runner/Assets.xcassets').listSync().map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last);
       expect(klasor.where((k) => k.startsWith('Simge-') && k.endsWith('.appiconset')).map((k) => k.substring(6, k.length - 11)).toSet(), temalar);
-    });
+    }, skip: platformYok);
 
     test('varlık dosyaları: tema png/ico, Android mipmap/drawable/xml, iOS, macOS', () {
       final eksik = <String>[];
@@ -268,7 +270,7 @@ void main() {
       expect(pngler, temalar);
       // Windows .ico ve logo .png pubspec varlıklarında.
       expect(File('pubspec.yaml').readAsStringSync(), contains('- assets/simge/tema/'));
-    });
+    }, skip: platformYok);
   });
 
   group('açılış / giriş logosu', () {
