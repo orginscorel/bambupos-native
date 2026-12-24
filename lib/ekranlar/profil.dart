@@ -7,6 +7,7 @@ import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/konum.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
 import 'bildirimler.dart';
 import 'davet.dart';
@@ -117,6 +118,21 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
           ]),
           const BolumBasligi('Görünüm'),
           const _TemaSecici(),
+          const SizedBox(height: 14),
+          ValueListenableBuilder<bool>(
+            valueListenable: UygulamaSimgesi.ayarAcik,
+            builder: (_, acik, _) => SatirGrubu([
+              Satir(
+                ikon: Icons.celebration_rounded,
+                baslik: 'Özel gün simgeleri',
+                alt: acik ? 'Bayram ve özel günlerde simge değişir' : 'Kapalı · hep varsayılan simge',
+                ikonZemin: const Color(0xFFFCE7F3),
+                ikonRenk: const Color(0xFFDB2777),
+                onTap: () => UygulamaSimgesi.ayarla(!acik),
+                sag: Switch.adaptive(value: acik, activeTrackColor: Marka.mor, onChanged: UygulamaSimgesi.ayarla),
+              ),
+            ]),
+          ),
           const SizedBox(height: 14),
           ...[
             SatirGrubu([

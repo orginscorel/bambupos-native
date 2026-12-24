@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
 import 'kabuk.dart';
 
@@ -161,7 +162,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
                   children: [
                     Belir(
                       child: Row(children: [
-                        const PaMark(boyut: 44),
+                        const OzelGunLogo(boyut: 44, yaricap: 11, yedek: PaMark(boyut: 44)),
                         const SizedBox(width: 12),
                         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('BamBumPOS', style: gosterim(18, renk: Colors.white)),
@@ -471,7 +472,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
               ),
             ),
             const SizedBox(height: 26),
-            const Belir(child: Align(alignment: Alignment.centerLeft, child: PaMark(boyut: 56))),
+            const Belir(child: Align(alignment: Alignment.centerLeft, child: OzelGunLogo(boyut: 56, yaricap: 14, yedek: PaMark(boyut: 56)))),
             const SizedBox(height: 18),
             Belir(gecikme: 60, child: Text('Demo girişi', style: gosterim(30, renk: Colors.white))),
             Belir(gecikme: 100, child: Text('Size verilen demo anahtarını girin; örnek işletmenin çalışan hesabıyla açılır.', style: TextStyle(color: Colors.white.withValues(alpha: .65)))),

@@ -1,7 +1,7 @@
 name: bambumpos_personel
 description: "BamBumPOS Personel — mesai, mola, görev ve vardiya"
 publish_to: 'none'
-version: 1.0.24+25
+version: 1.0.25+26
 
 environment:
   sdk: ^3.13.7
@@ -43,6 +43,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/simge/logo.png
+    # Özel gün logoları (lib/core/uygulama_simgesi.dart; yalnız .png)
+    - assets/simge/tema/
   fonts:
     - family: Poppins
       fonts:

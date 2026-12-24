@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'onbellek.dart';
 import 'tema.dart';
+import 'uygulama_simgesi.dart';
 
 /// Uygulama genel durumu: API istemcisi + oturumdaki personelin kimliği.
 ///
@@ -54,6 +55,8 @@ class Uyg {
     final t = tercih.getString('tema');
     temaKipi.value = t == 'dark' ? ThemeMode.dark : t == 'light' ? ThemeMode.light : ThemeMode.system;
     Onbellek.kur(tercih);
+    // Özel gün simgesi: saklı yanıt hemen, sunucu arkadan (hata sessiz).
+    UygulamaSimgesi.kur(tercih);
   }
 
   static const _hesapAnahtari = '/api/v1/portal/hesap';

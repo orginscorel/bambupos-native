@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/durum.dart';
 import '../core/onbellek.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
 import 'eslesme.dart';
 import 'kabuk.dart';
@@ -123,8 +124,21 @@ class _AcilisEkraniState extends State<AcilisEkrani> with TickerProviderStateMix
                       child: SizedBox(
                         width: 260,
                         height: 260,
-                        child: CustomPaint(
-                          painter: _AcilisCizer(t: _giris.value, saat: _saat.value, bekliyor: _hata == null),
+                        // Özel gün logosu (yönetimden, logo=true) → koreografi yerine tema görseli.
+                        child: OzelGunLogo(
+                          boyut: 260,
+                          yedek: CustomPaint(
+                            painter: _AcilisCizer(t: _giris.value, saat: _saat.value, bekliyor: _hata == null),
+                          ),
+                          sarici: (gorsel) {
+                            final g = Curves.easeOutBack.transform(_ara(_giris.value, .2, .7));
+                            return Center(
+                              child: Opacity(
+                                opacity: _ara(_giris.value, .2, .5),
+                                child: Transform.scale(scale: .6 + .4 * g, child: SizedBox.square(dimension: 176, child: gorsel)),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),

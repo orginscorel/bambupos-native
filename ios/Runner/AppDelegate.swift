@@ -22,6 +22,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let r = engineBridge.pluginRegistry.registrar(forPlugin: "BbSimge") {
+      BbSimge.bagla(r.messenger())
+    }
     guard let kayit = engineBridge.pluginRegistry.registrar(forPlugin: "BamBumApnsJeton") else { return }
     let kanal = FlutterMethodChannel(name: "bambumpos/apns", binaryMessenger: kayit.messenger())
     self.kanal = kanal
@@ -89,5 +92,37 @@ import UserNotifications
   override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
     bekleyenler.forEach { $0(nil) }
     bekleyenler.removeAll()
+  }
+}
+
+/// ÖZEL GÜN SİMGESİ (2026-12-25) — lib/core/uygulama_simgesi.dart.
+/// Alternatif simgeler Assets.xcassets/Simge-<tema>.appiconset (derleme ayarı
+/// ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES + Info.plist CFBundleAlternateIcons).
+/// iOS değişimi kullanıcıya kısa bir sistem uyarısıyla bildirir; bu Apple kuralıdır.
+final class BbSimge {
+  static let temalar: Set<String> = ["yilbasi", "ramazan", "ramazan_bayrami", "kurban", "nisan23", "mayis19", "agustos30", "ekim29", "sevgililer", "kadinlar8", "kahve1", "ogretmen24", "yaz", "kurulus", "kampanya", "bayram", "milli"]
+
+  static func bagla(_ messenger: FlutterBinaryMessenger) {
+    let kanal = FlutterMethodChannel(name: "bambumpos/simge", binaryMessenger: messenger)
+    kanal.setMethodCallHandler { cagri, sonuc in
+      let app = UIApplication.shared
+      switch cagri.method {
+      case "mevcut":
+        let ad = app.alternateIconName ?? ""
+        sonuc(ad.hasPrefix("Simge-") ? String(ad.dropFirst(6)) : "varsayilan")
+      case "uygula":
+        let tema = (cagri.arguments as? String) ?? "varsayilan"
+        guard app.supportsAlternateIcons else { sonuc(false); return }
+        let hedef: String? = temalar.contains(tema) ? "Simge-\(tema)" : nil
+        if app.alternateIconName == hedef { sonuc(true); return }
+        // Uygulama öndeyken çağrılmalı (arka planda iOS reddeder).
+        guard app.applicationState == .active else { sonuc(false); return }
+        app.setAlternateIconName(hedef) { hata in
+          DispatchQueue.main.async { sonuc(hata == nil) }
+        }
+      default:
+        sonuc(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
