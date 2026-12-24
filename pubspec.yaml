@@ -1,7 +1,7 @@
 name: bambumpos_patron
 description: "BamBumPOS Patron — işletme sahibi ve yöneticiler için canlı özet, raporlar ve ekip"
 publish_to: 'none'
-version: 1.1.17+15
+version: 1.1.18+16
 
 environment:
   sdk: ^3.13.7
@@ -35,6 +35,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Özel gün logoları (giriş/açılış ekranı; lib/core/uygulama_simgesi.dart).
+    - assets/simge/tema/
   fonts:
     - family: Poppins
       fonts:
@@ -51,9 +54,16 @@ flutter:
         - asset: assets/fonts/PlusJakartaSans.ttf
 
 flutter_launcher_icons:
+  # Varsayılan simge "Taçlı POS" (2026-12-25): POS logosu + sağ üstte altın taç, mor gradyan.
+  # Kaynak: bambupos-native/pos-app/tool/simge_uret_v2.py patron . --varsayilan
   image_path: assets/simge/simge.png
   android: true
-  adaptive_icon_background: "#5443D2"
+  adaptive_icon_background: assets/simge/zemin.png
   adaptive_icon_foreground: assets/simge/on_plan.png
+  # on_plan.png logoyu zaten 72 dp güvenli alana yerleştirir; ek iç boşluk yok.
+  adaptive_icon_foreground_inset: 0
   ios: true
   remove_alpha_ios: true
+  macos:
+    generate: true
+    image_path: assets/simge/simge.png

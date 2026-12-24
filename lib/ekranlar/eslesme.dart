@@ -270,7 +270,7 @@ class _EslesmeEkraniState extends State<EslesmeEkrani> {
                           Belirme(
                             sira: 0,
                             child: Row(children: [
-                              const PaMark(boyut: 44),
+                              const PaMark(boyut: 44, ozelGun: true),
                               const SizedBox(width: 12),
                               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text('BamBumPOS', style: gosterim(18, renk: Colors.white)),
@@ -751,7 +751,7 @@ class _ParolaGirisEkraniState extends State<ParolaGirisEkrani> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Belirme(sira: 0, child: Align(alignment: Alignment.centerLeft, child: PaMark(boyut: 48))),
+                  const Belirme(sira: 0, child: Align(alignment: Alignment.centerLeft, child: PaMark(boyut: 48, ozelGun: true))),
                   const SizedBox(height: 16),
                   Belirme(sira: 1, child: Text('Demo girişi', style: gosterim(28, renk: Colors.white))),
                   const SizedBox(height: 4),

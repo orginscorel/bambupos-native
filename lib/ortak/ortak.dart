@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../app/hareket.dart';
 import '../core/api.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 
 /* ───────────────────────── Bildirim (snackbar) ───────────────────────── */
 
@@ -44,18 +45,17 @@ void bildir(String baslik, {String? mesaj, BildirimTur tur = BildirimTur.basari}
 
 /* ───────────────────────── Marka işareti ───────────────────────── */
 
-/// PATRON İŞARETİ (2026-10-27, yeni): yükselen üç tepeli TAÇ — tepeler soldan
-/// sağa yükselen bir grafik gibi dizilir (patronun "işler nasıl gidiyor"
-/// sorusu), ortada işletmeyi gözeten GÖZ boşluğu, en yüksek tepede gök
-/// mavisi mücevher. Zemin mor→mavi marka geçişi. POS (QR) ve personel
-/// işaretlerinden ayrışır. 64×64 koordinat düzleminde çizer.
+/// PATRON İŞARETİ v2 "TAÇLI POS" (2026-12-25, onaylı): POS logosu (üç yuvarlak
+/// kare + sağ altta POS çizgileri) + sağ üstte ALTIN TAÇ, mor gradyan zemin.
+/// Uygulama simgesiyle birebir: bambupos-native/pos-app/tool/simge_uret_v2.py
+/// (1024'lük tasarım ÷ 16 = 64×64 koordinat düzlemi).
 ///
-/// Açılış animasyonu payları (0..1): [kare] taç parçaları aşağıdan gelip
-/// birleşir · [rozet] mücevher yerine oturur · [cubuk] taban şeridi uzar.
+/// Açılış animasyonu payları (0..1): [kare] üç kare sırayla aşağıdan gelip
+/// oturur · [cubuk] POS çizgileri uzar · [rozet] altın taç yaylanarak oturur.
 class PatronMarkCizer extends CustomPainter {
   const PatronMarkCizer({this.zeminVar = true, this.cubuk = 1, this.kare = 1, this.rozet = 1, this.koseli = true});
 
-  /// false: yalnız beyaz şekiller (uyarlanabilir simgenin ön planı).
+  /// false: yalnız logo (uyarlanabilir simgenin ön planı, şeffaf zemin).
   final bool zeminVar;
 
   /// false: zemin tam kare (iOS simgesi; köşeyi sistem keser).
@@ -64,130 +64,100 @@ class PatronMarkCizer extends CustomPainter {
   final double rozet;
   final double cubuk;
 
-  // Taç gövdesi üç parça (vadilerden bölünür) — birleşince tek şekil.
-  static const _sol = [Offset(14, 43), Offset(14, 28), Offset(25, 35.5), Offset(25, 43)];
-  static const _orta = [Offset(25, 43), Offset(25, 35.5), Offset(32, 20), Offset(39, 31), Offset(39, 43)];
-  static const _sag = [Offset(39, 43), Offset(39, 31), Offset(48.5, 15.5), Offset(48.5, 43)];
-  static const _tum = [Offset(14, 43), Offset(14, 28), Offset(25, 35.5), Offset(32, 20), Offset(39, 31), Offset(48.5, 15.5), Offset(48.5, 43)];
+  static const zemin1 = Color(0xFF5A49DA);
+  static const zemin2 = Color(0xFF2B2180);
+  static const altin = Color(0xFFF2C46B);
 
-  static Path _yol(List<Offset> n) {
-    final p = Path()..moveTo(n.first.dx, n.first.dy);
-    for (final o in n.skip(1)) {
+  /// Üç yuvarlak kare (sol üst köşeleri; 12×12, köşe 3, çizgi 4,5).
+  static const _kareler = [Offset(15, 15), Offset(37, 15), Offset(15, 37)];
+
+  /// POS çizgileri (başlangıç, bitiş).
+  static const _cizgiler = [(Offset(37, 37), Offset(43, 37)), (Offset(43, 43), Offset(43, 49)), (Offset(49, 37), Offset(49, 49))];
+
+  static const _tac = [Offset(37.5, 14.375), Offset(37.5, 8), Offset(40.625, 10.5), Offset(43, 6.5), Offset(45.375, 10.5), Offset(48.5, 8), Offset(48.5, 14.375)];
+
+  static Path _tacYolu() {
+    final p = Path()..moveTo(_tac.first.dx, _tac.first.dy);
+    for (final o in _tac.skip(1)) {
       p.lineTo(o.dx, o.dy);
     }
     return p..close();
   }
 
+  /// Logo şekilleri (gölge için de aynı yol; [boya] null → kendi renkleri).
+  static void _sekiller(Canvas c, {required double kare, required double cubuk, required double rozet, Paint? golge}) {
+    Paint cizgi(Color r, double a) => golge ?? (Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = r.withValues(alpha: a));
+
+    // ── Üç kare: sırayla aşağıdan gelip oturur
+    for (final (i, o) in _kareler.indexed) {
+      final p = kare >= 1 ? 1.0 : Curves.easeOutBack.transform(((kare - i * .18) / .64).clamp(0.0, 1.0));
+      if (p <= 0) continue;
+      final b = cizgi(Colors.white, p.clamp(0.0, 1.0));
+      if (golge != null) b.style = PaintingStyle.stroke;
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(o.dx, o.dy + 10 * (1 - p), 12, 12), const Radius.circular(3)), b);
+    }
+
+    // ── POS çizgileri: sırayla uzar
+    for (final (i, (a, b)) in _cizgiler.indexed) {
+      final p = cubuk >= 1 ? 1.0 : Curves.easeOutCubic.transform(((cubuk - i * .2) / .6).clamp(0.0, 1.0));
+      if (p <= 0) continue;
+      c.drawLine(a, Offset.lerp(a, b, p)!, cizgi(Colors.white, 1));
+    }
+
+    // ── Altın taç: tabanından yaylanarak büyür
+    if (rozet > 0) {
+      c.save();
+      c.translate(43, 14.375);
+      c.scale(rozet);
+      c.translate(-43, -14.375);
+      final y = _tacYolu();
+      final dolgu = golge ?? (Paint()..color = altin);
+      c.drawPath(y, Paint()
+        ..color = dolgu.color
+        ..maskFilter = dolgu.maskFilter);
+      c.drawPath(
+          y,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.375
+            ..strokeJoin = StrokeJoin.round
+            ..color = dolgu.color
+            ..maskFilter = dolgu.maskFilter);
+      c.restore();
+    }
+  }
+
   static void ciz(Canvas c, {bool zeminVar = true, bool koseli = true, double kare = 1, double rozet = 1, double cubuk = 1}) {
     const alan = Rect.fromLTWH(0, 0, 64, 64);
     if (zeminVar) {
-      final rr = RRect.fromRectAndRadius(alan, Radius.circular(koseli ? 14 : 0));
       c.drawRRect(
-          rr,
+          RRect.fromRectAndRadius(alan, Radius.circular(koseli ? 14 : 0)),
           Paint()
-            ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Marka.morAcik, Marka.mor, Marka.mavi])
-                .createShader(alan));
-      // Üstte ince parlaklık + sağ altta gök ışığı (derinlik; bulanıklık yok)
-      c.drawRRect(
-          rr,
-          Paint()
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.center,
-              colors: [Colors.white.withValues(alpha: .16), Colors.white.withValues(alpha: 0)],
-            ).createShader(alan));
-      c.drawRRect(
-          rr,
-          Paint()
-            ..shader = RadialGradient(
-              center: const Alignment(.9, .9),
-              radius: .9,
-              colors: [Marka.gok.withValues(alpha: .35), Marka.gok.withValues(alpha: 0)],
-            ).createShader(alan));
+            ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [zemin1, zemin2]).createShader(alan));
     }
-    // Şekiller zeminin optik ortasına (ağırlık sağdaki mücevherde) hafif küçültülerek oturur.
+    if (kare <= 0 && cubuk <= 0 && rozet <= 0) return;
+    // Simgedeki gibi %96 ölçek, ortada; yumuşak gölge (1024'te bulanıklık 14, 10 px aşağı).
     c.save();
-    c.translate(32, 32.5);
-    c.scale(.86);
-    c.translate(-33.4, -30.2);
-    final beyaz = Paint()..color = Colors.white;
-    final yumusat = Paint()
+    c.translate(32, 32);
+    c.scale(.96);
+    c.translate(-32, -32);
+    c.save();
+    c.translate(0, .625 / .96);
+    final golge = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = Colors.white;
-
-    // ── Taç: üç parça aşağıdan sırayla yükselip birleşir
-    if (kare > 0) {
-      if (kare >= 1) {
-        final g = _yol(_tum);
-        c.drawPath(g, beyaz);
-        c.drawPath(g, yumusat);
-      } else {
-        for (final (i, parca) in [_sol, _orta, _sag].indexed) {
-          final p = Curves.easeOutBack.transform(((kare - i * .18) / .64).clamp(0.0, 1.0));
-          if (p <= 0) continue;
-          c.save();
-          c.translate(0, 22 * (1 - p));
-          final y = _yol(parca);
-          final boya = Paint()..color = Colors.white.withValues(alpha: p.clamp(0.0, 1.0));
-          c.drawPath(y, boya);
-          c.drawPath(
-              y,
-              Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 3
-                ..strokeJoin = StrokeJoin.round
-                ..color = boya.color);
-          c.restore();
-        }
-      }
-      // Göz: ortada marka renginde badem + gök bebek (işletmeyi gözeten patron)
-      final g = ((kare - .55) / .45).clamp(0.0, 1.0);
-      if (g > 0) {
-        c.save();
-        c.translate(32, 36);
-        c.scale(1, g);
-        final badem = Path()
-          ..moveTo(-6.5, 0)
-          ..quadraticBezierTo(0, -6.2, 6.5, 0)
-          ..quadraticBezierTo(0, 6.2, -6.5, 0)
-          ..close();
-        c.drawPath(badem, Paint()..color = zeminVar ? Marka.mor : Colors.transparent);
-        if (!zeminVar) {
-          // ön plan katmanında göz "delik" olarak açılır
-          c.drawPath(badem, Paint()..blendMode = BlendMode.clear);
-        }
-        c.drawCircle(Offset.zero, 2.4, Paint()..color = zeminVar ? Marka.gok : Colors.white);
-        c.restore();
-      }
-      // Sol ve orta tepede küçük inciler
-      final inci = ((kare - .7) / .3).clamp(0.0, 1.0);
-      if (inci > 0) {
-        c.drawCircle(const Offset(14, 28), 2.9 * inci, beyaz);
-        c.drawCircle(const Offset(32, 20), 3.1 * inci, beyaz);
-      }
-    }
-
-    // ── Taban şeridi: ortadan iki yana uzar
-    if (cubuk > 0) {
-      final w = 36.0 * Curves.easeOutCubic.transform(cubuk.clamp(0.0, 1.0));
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(31.25, 49.5), width: w, height: 5.6), const Radius.circular(2.8)), beyaz);
-    }
-
-    // ── En yüksek tepede gök mavisi mücevher
-    if (rozet > 0) {
-      c.save();
-      c.translate(48.5, 15.5);
-      c.scale(rozet);
-      c.drawCircle(Offset.zero, 5.2, Paint()..color = Marka.gok);
-      c.drawCircle(Offset.zero, 5.2, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..color = Colors.white);
-      c.drawCircle(const Offset(-1.5, -1.5), 1.3, Paint()..color = Colors.white.withValues(alpha: .85));
-      c.restore();
-    }
+      ..color = Colors.black.withValues(alpha: .28)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .875 / .96);
+    _sekiller(c, kare: kare, cubuk: cubuk, rozet: rozet, golge: golge);
+    c.restore();
+    _sekiller(c, kare: kare, cubuk: cubuk, rozet: rozet);
     c.restore();
   }
 
@@ -195,9 +165,7 @@ class PatronMarkCizer extends CustomPainter {
   void paint(Canvas c, Size s) {
     c.save();
     c.scale(s.width / 64, s.height / 64);
-    if (!zeminVar) c.saveLayer(const Rect.fromLTWH(0, 0, 64, 64), Paint());
     ciz(c, zeminVar: zeminVar, koseli: koseli, kare: kare, rozet: rozet, cubuk: cubuk);
-    if (!zeminVar) c.restore();
     c.restore();
   }
 
@@ -205,11 +173,46 @@ class PatronMarkCizer extends CustomPainter {
   bool shouldRepaint(PatronMarkCizer o) => o.kare != kare || o.rozet != rozet || o.cubuk != cubuk || o.zeminVar != zeminVar || o.koseli != koseli;
 }
 
+/// Patron işareti. [ozelGun] (giriş ekranı): yönetim özel gün simgesinde
+/// "logo" seçtiyse ve ayar açıksa `assets/simge/tema/<t>.png` gösterilir;
+/// görsel yüklenemezse varsayılan işaret.
 class PaMark extends StatelessWidget {
-  const PaMark({super.key, this.boyut = 40});
+  const PaMark({super.key, this.boyut = 40, this.ozelGun = false});
   final double boyut;
+  final bool ozelGun;
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(child: CustomPaint(size: Size.square(boyut), painter: const PatronMarkCizer()));
+  Widget build(BuildContext context) {
+    final varsayilan = CustomPaint(size: Size.square(boyut), painter: const PatronMarkCizer());
+    if (!ozelGun) return ExcludeSemantics(child: varsayilan);
+    return ExcludeSemantics(
+      child: ValueListenableBuilder<String?>(
+        valueListenable: UygulamaSimgesi.logoTemasi,
+        builder: (_, t, _) => t == null ? varsayilan : OzelGunLogo(tema: t, boyut: boyut, yedek: varsayilan),
+      ),
+    );
+  }
+}
+
+/// Özel gün temasının logosu (köşeleri işaretle aynı: 14/64).
+class OzelGunLogo extends StatelessWidget {
+  const OzelGunLogo({super.key, required this.tema, required this.boyut, required this.yedek});
+  final String tema;
+  final double boyut;
+  final Widget yedek;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(boyut * 14 / 64),
+        child: Image.asset(
+          'assets/simge/tema/$tema.png',
+          width: boyut,
+          height: boyut,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => yedek,
+        ),
+      );
 }
 
 /* ───────────────────────── Kart / başlık / satır ───────────────────────── */

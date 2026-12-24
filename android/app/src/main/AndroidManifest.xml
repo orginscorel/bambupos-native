@@ -17,7 +17,7 @@
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true">
         <activity
-            android:name=".MainActivity"
+            android:name=".PatronActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
@@ -26,11 +26,245 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme" />
+        </activity>
+        <!-- ÖZEL GÜN SİMGESİ (2026-12-25): başlatıcı girişleri alias'tır; ".MainActivity"
+             varsayılan simge (eski ana ekran kısayolları bozulmaz). Tema değişimi:
+             SimgeKopru.kt / lib/core/uygulama_simgesi.dart. Liste test/uygulama_simgesi_varlik_test.dart
+             ile denetlenir. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".PatronActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeYilbasi"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_yilbasi"
+            android:roundIcon="@mipmap/ic_launcher_yilbasi">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeRamazan"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_ramazan"
+            android:roundIcon="@mipmap/ic_launcher_ramazan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeRamazanBayrami"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_ramazan_bayrami"
+            android:roundIcon="@mipmap/ic_launcher_ramazan_bayrami">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeKurban"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_kurban"
+            android:roundIcon="@mipmap/ic_launcher_kurban">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeNisan23"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_nisan23"
+            android:roundIcon="@mipmap/ic_launcher_nisan23">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeMayis19"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_mayis19"
+            android:roundIcon="@mipmap/ic_launcher_mayis19">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeAgustos30"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_agustos30"
+            android:roundIcon="@mipmap/ic_launcher_agustos30">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeEkim29"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_ekim29"
+            android:roundIcon="@mipmap/ic_launcher_ekim29">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeSevgililer"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_sevgililer"
+            android:roundIcon="@mipmap/ic_launcher_sevgililer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeKadinlar8"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_kadinlar8"
+            android:roundIcon="@mipmap/ic_launcher_kadinlar8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeKahve1"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_kahve1"
+            android:roundIcon="@mipmap/ic_launcher_kahve1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeOgretmen24"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_ogretmen24"
+            android:roundIcon="@mipmap/ic_launcher_ogretmen24">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeYaz"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_yaz"
+            android:roundIcon="@mipmap/ic_launcher_yaz">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeKurulus"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_kurulus"
+            android:roundIcon="@mipmap/ic_launcher_kurulus">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeKampanya"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_kampanya"
+            android:roundIcon="@mipmap/ic_launcher_kampanya">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeBayram"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_bayram"
+            android:roundIcon="@mipmap/ic_launcher_bayram">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".SimgeMilli"
+            android:targetActivity=".PatronActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="BamBumPOS Patron"
+            android:icon="@mipmap/ic_launcher_milli"
+            android:roundIcon="@mipmap/ic_launcher_milli">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <meta-data android:name="flutterEmbedding" android:value="2" />
         <provider
             android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"

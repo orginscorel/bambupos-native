@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import 'core/api.dart';
 import 'core/demo_veri.dart';
 import 'core/durum.dart';
 import 'core/tema.dart';
+import 'core/uygulama_simgesi.dart';
 import 'ekranlar/acilis.dart';
 import 'ekranlar/kabuk.dart';
 import 'ortak/ortak.dart';
@@ -33,6 +36,8 @@ Future<void> main() async {
   }
   await Uyg.kur();
   Uyg.api.oturumDustu = oturumDustu;
+  // Özel gün simgesi (2026-12-25): oturumdan bağımsız, tek global durum.
+  if (!kIsWeb) unawaited(UygulamaSimgesi.baslat(Uyg.tercih));
   runApp(const PatronUygulamasi());
 }
 

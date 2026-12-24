@@ -9,6 +9,7 @@ import '../core/raporlar.dart' show isletmeVeresiye;
 import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
 import 'bildirim_tercih.dart';
 import 'bildirimler.dart';
@@ -216,6 +217,18 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
                 onTap: _temaSec,
               ),
             ),
+            // ÖZEL GÜN SİMGESİ (2026-12-25): yılbaşı/bayram simgesi ve giriş logosu.
+            if (!kIsWeb)
+              ValueListenableBuilder<bool>(
+                valueListenable: UygulamaSimgesi.acik,
+                builder: (_, acik, _) => Satir(
+                  baslik: 'Özel gün simgeleri',
+                  alt: acik ? 'Bayram ve özel günlerde uygulama simgesi değişir' : 'Her zaman standart simge',
+                  ikon: Icons.celebration_rounded,
+                  sag: Switch.adaptive(value: acik, onChanged: UygulamaSimgesi.ayarDegistir),
+                  onTap: () => UygulamaSimgesi.ayarDegistir(!acik),
+                ),
+              ),
             if (!kIsWeb)
               Satir(
                 baslik: 'Uygulama güncellemesi',

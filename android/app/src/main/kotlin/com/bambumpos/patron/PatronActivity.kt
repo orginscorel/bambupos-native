@@ -1,0 +1,25 @@
+package com.bambumpos.patron
+
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+/**
+ * Ana ekran etkinliği. ÖZEL GÜN SİMGESİ (2026-12-25): başlatıcı girişleri
+ * AndroidManifest'teki activity-alias'lardır; ".MainActivity" adı varsayılan
+ * simgenin alias'ı olarak korunur (ana ekrandaki eski kısayollar bozulmaz).
+ */
+class PatronActivity : FlutterActivity() {
+    /** Özel gün simgesi (lib/core/uygulama_simgesi.dart). */
+    private var simge: SimgeKopru? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        simge = SimgeKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        simge?.kapat()
+        simge = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}

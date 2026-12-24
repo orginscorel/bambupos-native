@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/durum.dart';
 import '../core/hesaplar.dart';
 import '../core/tema.dart';
+import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
 import 'eslesme.dart';
 import 'isletme_sec.dart';
@@ -17,8 +18,8 @@ import 'kabuk.dart';
 ///
 ///  0.00–0.30  gece zemininde ışıklar açılır, parçacıklar yükselir
 ///  0.00–0.15  yerel açılış ekranındaki ortalı işaret söner (kesintisiz geçiş)
-///  0.05–0.35  işaret yaylanarak büyür; taç parçaları aşağıdan gelip birleşir,
-///             göz açılır, taban şeridi uzar
+///  0.05–0.35  işaret yaylanarak büyür; üç kare aşağıdan gelip oturur,
+///             POS çizgileri uzar, altın taç yaylanarak oturur
 ///  0.35–0.75  altında yedi sütunlu grafik kademeli yükselir
 ///  0.45–0.72  gök mavisi rozet yerine oturur, içindeki çubuklar yükselir
 ///  0.60–0.90  sütun tepelerinden geçen çizgi çizilir, ucunda ışıklı nokta
@@ -129,7 +130,31 @@ class _AcilisEkraniState extends State<AcilisEkrani> with TickerProviderStateMix
                     child: Center(
                       child: SingleChildScrollView(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          SizedBox(width: 300, height: 300, child: CustomPaint(painter: AcilisSahneCizer(t: t, d: _dongu.value))),
+                          // Özel gün logosu (yönetim "logo" dediyse ve ayar açıksa) işaretin yerine.
+                          ValueListenableBuilder<String?>(
+                            valueListenable: UygulamaSimgesi.logoTemasi,
+                            builder: (_, tema, _) {
+                              final olcek = Curves.easeOutBack.transform(_ara(t, .05, .35));
+                              return SizedBox(
+                                width: 300,
+                                height: 300,
+                                child: Stack(children: [
+                                  Positioned.fill(child: CustomPaint(painter: AcilisSahneCizer(t: t, d: _dongu.value, isaret: tema == null))),
+                                  if (tema != null && olcek > 0)
+                                    Positioned(
+                                      left: 150 - 56,
+                                      top: 78 - 56,
+                                      width: 112,
+                                      height: 112,
+                                      child: Transform.scale(
+                                        scale: olcek,
+                                        child: OzelGunLogo(tema: tema, boyut: 112, yedek: const PaMark(boyut: 112)),
+                                      ),
+                                    ),
+                                ]),
+                              );
+                            },
+                          ),
                           _Yazi(t: t),
                           const SizedBox(height: 22),
                           SizedBox(height: 96, child: _hata == null ? _Hazirlik(t: t) : _hataKutusu()),
@@ -280,9 +305,12 @@ class AcilisZeminCizer extends CustomPainter {
 
 /// 300×300 sahne: üstte işaret, altta yükselen grafik ve çizgi.
 class AcilisSahneCizer extends CustomPainter {
-  AcilisSahneCizer({required this.t, required this.d});
+  AcilisSahneCizer({required this.t, required this.d, this.isaret = true});
   final double t;
   final double d;
+
+  /// false: işaret çizilmez (yerine özel gün logosu widget olarak konur).
+  final bool isaret;
 
   static const _sutun = [.38, .55, .46, .7, .62, .86, 1.0];
 
@@ -300,7 +328,7 @@ class AcilisSahneCizer extends CustomPainter {
           Paint()..shader = RadialGradient(colors: [Marka.mor.withValues(alpha: .5 * hale), Marka.mor.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: mu, radius: 92)));
     }
     final olcek = Curves.easeOutBack.transform(_ara(t, .05, .35));
-    if (olcek > 0) {
+    if (isaret && olcek > 0) {
       c.save();
       c.translate(mu.dx, mu.dy);
       c.scale(olcek * boy / 64);
@@ -406,7 +434,7 @@ class AcilisSahneCizer extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(AcilisSahneCizer o) => o.t != t || o.d != d;
+  bool shouldRepaint(AcilisSahneCizer o) => o.t != t || o.d != d || o.isaret != isaret;
 }
 
 class _DaireAcilim extends CustomClipper<Path> {
