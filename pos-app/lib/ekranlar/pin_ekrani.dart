@@ -123,6 +123,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
       autofocus: true,
       onKeyEvent: _klavye,
       child: GirisIskeleti(
+        pinTemasi: true,
         ustSerit: const GuncellemeSeridi(),
         ust: GirisUstCubuk(
           baslik: o?.cihazAd ?? 'Cihaz',

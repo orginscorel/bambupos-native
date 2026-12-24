@@ -10,6 +10,7 @@ import 'package:bambumpos_pos/app/tema.dart';
 import 'package:bambumpos_pos/core/api.dart';
 import 'package:bambumpos_pos/core/durum.dart';
 import 'package:bambumpos_pos/core/musteri_ekrani.dart';
+import 'package:bambumpos_pos/core/pin_temasi.dart';
 import 'package:bambumpos_pos/ekranlar/musteri_ekrani_gorunumu.dart';
 import 'package:bambumpos_pos/core/modeller.dart';
 import 'package:bambumpos_pos/ekranlar/tezgah_secim.dart';
@@ -1272,6 +1273,50 @@ void main() {
       await _bekle(t);
       await _yaz(t, 'pin-lisans-$ad');
       await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
+  // PIN EKRANI TEMASI (2026-12-24): sunucudan `pin_temasi` = yılbaşı; 1366/1024/390 + durağan + standart.
+  //   GORUNTU_DIZINI=… flutter test test/ekran_goruntusu_test.dart --plain-name "pin-tema"
+  {
+    const yilbasi = {
+      'tema': 'yilbasi',
+      'ogeler': {'kar': true, 'isik': true, 'kardan': true, 'noel': true, 'sapka': true, 'ortu': true},
+      'kar_yogunluk': 'orta', 'durgun': false, 'surum': 't1',
+    };
+    Future<void> ciz(WidgetTester t, Size boyut, Map<String, dynamic>? tema, String ad) async {
+      await _boyut(t, boyut);
+      PinTemasi.guncel.value = PinTemasi.standart;
+      addTearDown(() => PinTemasi.guncel.value = PinTemasi.standart);
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final d = await _durum(oturumDegis: {
+        'isletme': {...(ham['isletme'] as Map), 'ad': 'BamBumPOS Demo Kafe'},
+        'sube': {'id': 4, 'ad': 'Merkez Şube'},
+        'pin_temasi': ?tema,
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const PinEkrani()));
+      await _bekle(t);
+      // Kızak gökyüzünün ortasında (18 sn döngünün ~%19'u).
+      for (var i = 0; i < 30; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(PinTemasi.guncel.value.etkin, tema != null && tema['tema'] == 'yilbasi');
+      await _yaz(t, ad);
+      await t.pumpWidget(const SizedBox());
+    }
+
+    for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('1024', const Size(1024, 768)), ('390', const Size(390, 844))]) {
+      testWidgets('pin-tema yilbasi $ad', (t) => ciz(t, boyut, yilbasi, 'app-$ad'), skip: _dizin == null);
+    }
+    testWidgets('pin-tema durgun 1366', (t) => ciz(t, const Size(1366, 768), {...yilbasi, 'durgun': true}, 'app-durgun-1366'), skip: _dizin == null);
+    testWidgets('pin-tema standart 1366 (alan yok ve standart birebir)', (t) async {
+      await ciz(t, const Size(1366, 768), null, 'app-standart-1366');
+      await ciz(t, const Size(1366, 768), {'tema': 'standart'}, 'app-standart2-1366');
+      await ciz(t, const Size(1366, 768), {'tema': 'bilinmeyen-tema'}, 'app-standart3-1366');
+      final a = File('$_dizin/app-standart-1366.png').readAsBytesSync();
+      expect(File('$_dizin/app-standart2-1366.png').readAsBytesSync(), a);
+      expect(File('$_dizin/app-standart3-1366.png').readAsBytesSync(), a);
     }, skip: _dizin == null);
   }
 

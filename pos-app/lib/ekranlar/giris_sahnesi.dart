@@ -16,11 +16,13 @@ import '../core/cizim_modu.dart';
 import '../core/giris_bildirim.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/online_merkezi.dart';
+import '../core/pin_temasi.dart';
 import '../core/sistem_duyuru.dart';
 import 'acilis.dart' show lisansIbaresi;
 import 'cerceve.dart' show SaatTarih;
 import 'isletme_logosu.dart';
 import 'ortak.dart';
+import 'pin_temasi_katmani.dart';
 import '../app/dokun.dart';
 
 /// Giriş sahnesinin sabit paleti (açık/koyu temadan bağımsız: zemin hep mor, panel hep beyaz).
@@ -46,14 +48,29 @@ abstract final class GirisRenk {
 /* ═══════════════════════ ZEMİN ═══════════════════════ */
 
 class GirisZemini extends StatelessWidget {
-  const GirisZemini({super.key, required this.child});
+  const GirisZemini({super.key, required this.child, this.tema});
   final Widget child;
 
+  /// PIN ekranı teması (2026-12-24): standart / null iken yığın bugünküyle aynı.
+  /// Süs katmanları içeriğin arkasında (kar, kardan adam…) ve önünde (ışık, şapka, kart örtüsü);
+  /// içerik anahtarlı → tema açılıp kapanınca ekran durumu (yazılan PIN, QR) korunur.
+  final PinTemasi? tema;
+
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _ZeminBoyaci()))),
-        Positioned.fill(child: child),
-      ]);
+  Widget build(BuildContext context) {
+    final t = tema;
+    final katman = t != null && PinTemaKatmani.cizilebilir(t);
+    Widget kat(bool on) => Positioned.fill(
+          key: ValueKey(on ? 'pin-tema-on' : 'pin-tema-arka'),
+          child: IgnorePointer(child: RepaintBoundary(child: PinTemaKatmani(tema: t!, on: on, kok: context))),
+        );
+    return Stack(children: [
+      const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _ZeminBoyaci()))),
+      if (katman) kat(false),
+      Positioned.fill(key: const ValueKey('giris-icerik'), child: child),
+      if (katman) kat(true),
+    ]);
+  }
 }
 
 /// Tasarımdaki SVG (viewBox 1600×1000, preserveAspectRatio=none) birebir.
@@ -1040,7 +1057,10 @@ class BakimDuyuruKarti extends StatelessWidget {
 /// [sol], sağda duyuru + [panel]; ikisi de ekrana sığmazsa orantılı küçülür
 /// (Windows küçük ekranlar). Dar / dikey ekranda alt alta, kaydırılabilir.
 class GirisIskeleti extends StatelessWidget {
-  const GirisIskeleti({super.key, required this.ust, required this.sol, required this.panel, required this.alt, this.panelGenislik = 640, this.ustSerit});
+  const GirisIskeleti({super.key, required this.ust, required this.sol, required this.panel, required this.alt, this.panelGenislik = 640, this.ustSerit, this.pinTemasi = false});
+
+  /// Yönetimden açılan PIN ekranı teması bu sahnede çizilsin mi (yalnız PIN ekranı).
+  final bool pinTemasi;
 
   final Widget ust;
 
@@ -1059,8 +1079,8 @@ class GirisIskeleti extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF2E2A8F),
-      body: GirisZemini(
-        child: SafeArea(
+      body: _zemin(
+        SafeArea(
           child: Column(children: [
             ?ustSerit,
             ust,
@@ -1113,6 +1133,16 @@ class GirisIskeleti extends StatelessWidget {
       ),
     );
   }
+
+  /// Tema kapalı ekranlarda (cihaz tanımlama) zemin bugünkü gibi; PIN ekranında
+  /// sunucudan gelen tema canlı dinlenir (uygulama güncellemesi gerekmez).
+  Widget _zemin(Widget icerik) => pinTemasi
+      ? ValueListenableBuilder<PinTemasi>(
+          valueListenable: PinTemasi.guncel,
+          builder: (_, t, c) => GirisZemini(tema: t, child: c!),
+          child: icerik,
+        )
+      : GirisZemini(child: icerik);
 }
 
 /// Alt künye satırı (yarı saydam beyaz yazı). [lisans] açıkken kurumsal
