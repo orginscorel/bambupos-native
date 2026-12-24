@@ -184,14 +184,9 @@ void main() {
       final kume = RegExp(r'static let temalar: Set<String> = \[([^\]]*)\]').firstMatch(swift)![1]!;
       expect(RegExp(r'"(\w+)"').allMatches(kume).map((m) => m[1]).toSet(), ozel);
 
+      // POS ile aynı: alternatif simgeleri Xcode derleme ayarından üretir; elle plist girişi yok.
       final plist = oku('ios/Runner/Info.plist');
-      for (final anahtar in ['CFBundleIcons', 'CFBundleIcons~ipad']) {
-        final i = plist.indexOf('<key>$anahtar</key>');
-        expect(i, greaterThan(-1), reason: anahtar);
-        final blok = plist.substring(i, plist.indexOf('</dict>\n\t</dict>', i));
-        final adlar = RegExp(r'<key>Simge-(\w+)</key>').allMatches(blok).map((m) => m[1]).toSet();
-        expect(adlar, ozel, reason: anahtar);
-      }
+      expect(plist.contains('CFBundleAlternateIcons'), isFalse);
 
       final pbx = oku('ios/Runner.xcodeproj/project.pbxproj');
       final ayarlar = RegExp(r'ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "([^"]*)"').allMatches(pbx).toList();
