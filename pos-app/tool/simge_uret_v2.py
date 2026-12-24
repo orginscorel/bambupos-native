@@ -139,6 +139,19 @@ def katmanlar(uyg, tema):
         return zemin_svg(z1, z2) + motif_svg(m), logo_katman(uyg, True)
     return zemin_svg(*PATRON_ZEMIN), logo_katman(uyg, False)
 
+def ico_yaz(pngler, cikti):
+    """PNG sıkıştırmalı ICO (Vista+/Win7 destekler): BMP katmanlara göre ~%85 küçük."""
+    import struct
+    veriler = [open(p, 'rb').read() for p in pngler]
+    boylar = [struct.unpack('>II', v[16:24]) for v in veriler]
+    bas = struct.pack('<HHH', 0, 1, len(veriler))
+    ofs = 6 + 16 * len(veriler)
+    dizin = b''
+    for (w, h), v in zip(boylar, veriler):
+        dizin += struct.pack('<BBBBHHII', w % 256, h % 256, 0, 0, 1, 32, len(v), ofs)
+        ofs += len(v)
+    open(cikti, 'wb').write(bas + dizin + b''.join(veriler))
+
 def platformlar(kok, uyg, ad, zemin, on):
     tam = zemin + on
     res = os.path.join(kok, 'android/app/src/main/res')
@@ -147,7 +160,7 @@ def platformlar(kok, uyg, ad, zemin, on):
     parca = []
     for b in (16, 24, 32, 48, 64, 128, 256):
         p = os.path.join(gec, f'{b}.png'); cizdir(svg(tam), p, b); parca.append(p)
-    subprocess.run(['convert', *parca, os.path.join(kok, f'assets/simge/tema/{ad}.ico')], check=True)
+    ico_yaz(parca, os.path.join(kok, f'assets/simge/tema/{ad}.ico'))
     if os.path.isdir(os.path.join(kok, 'ios/Runner/Assets.xcassets')):
         ios = os.path.join(kok, f'ios/Runner/Assets.xcassets/Simge-{ad}.appiconset')
         p = os.path.join(ios, 'simge.png')
