@@ -310,6 +310,8 @@ class OzelGunSerit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 2026-12-25: alt şerit süsü kaldırıldı (küçük ekranda menüyle çakışıyordu); yalnız üst bölüm.
+    if (tur == SeritTuru.alt) return child;
     final t = testTema;
     if (t != null) return ozelGunCizilebilir(t) ? _SeritSarici(tur: tur, tema: t, ustBosluk: ustBosluk, child: child) : child;
     return ValueListenableBuilder<PinTemasi>(
