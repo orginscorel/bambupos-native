@@ -207,21 +207,8 @@ void main() {
             }
             expect(hatalar.map((e) => e.exceptionAsString()).toList(), isEmpty);
             final r = OzelGunSerit.rapor[SeritTuru.alt];
-            if (!tema) {
-              expect(r, isNull, reason: 'standartken çizim yok');
-            } else if (g <= 700) {
-              expect(r, isNull, reason: 'telefonda iki satır: kardan adam yok');
-            } else {
-              expect(r, isNotNull);
-              final kutular = (r!['kutular'] as List).cast<Rect>();
-              final dolu = (r['dolu'] as List).cast<Rect>();
-              for (final k in kutular) {
-                for (final d in dolu) {
-                  expect(k.overlaps(d.deflate(1)), isFalse, reason: 'süs $k öğeyle çakışıyor $d');
-                }
-              }
-              if (menuAd == 'az') expect(r['kardan'], isTrue, reason: 'tek menüde boş yer var');
-            }
+            // 2026-12-25: alt şeritte süs yok (yalnız üst bölüm).
+            expect(r, isNull, reason: 'alt şerit süsü kaldırıldı');
             await t.pumpWidget(const SizedBox());
           });
         }
