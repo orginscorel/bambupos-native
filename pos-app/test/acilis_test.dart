@@ -69,4 +69,24 @@ void main() {
     });
     await t.pump(const Duration(seconds: 1));
   });
+
+  // Lisans ibaresi (2026-12-24): durgun kare 1366×768 ve 1920×1080.
+  for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('1920', const Size(1920, 1080))]) {
+    testWidgets('lisans karesi $ad', (t) async {
+      if (_dizin == null) return;
+      await yaziTipleriniYukle();
+      t.view.physicalSize = boyut;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_sahne(false));
+      await t.pump(const Duration(milliseconds: 2600));
+      await t.runAsync(() async {
+        final b = _sinir.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final png = await (await b.toImage(pixelRatio: 1)).toByteData(format: ui.ImageByteFormat.png);
+        File('$_dizin/acilis-lisans-$ad.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
 }

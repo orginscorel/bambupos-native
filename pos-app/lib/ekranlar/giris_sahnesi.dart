@@ -17,6 +17,7 @@ import '../core/giris_bildirim.dart';
 import '../core/musteri_ekrani.dart';
 import '../core/online_merkezi.dart';
 import '../core/sistem_duyuru.dart';
+import 'acilis.dart' show lisansIbaresi;
 import 'cerceve.dart' show SaatTarih;
 import 'isletme_logosu.dart';
 import 'ortak.dart';
@@ -1114,27 +1115,56 @@ class GirisIskeleti extends StatelessWidget {
   }
 }
 
-/// Alt künye satırı (yarı saydam beyaz yazı).
+/// Alt künye satırı (yarı saydam beyaz yazı). [lisans] açıkken kurumsal
+/// lisans ibaresi geniş ekranda aynı satırın ortasında, dar ekranda altında.
 class GirisAltCubuk extends StatelessWidget {
-  const GirisAltCubuk({super.key, this.sol, required this.sag, this.solIkon});
+  const GirisAltCubuk({super.key, this.sol, required this.sag, this.solIkon, this.lisans = false});
   final String? sol;
   final IconData? solIkon;
   final String sag;
+  final bool lisans;
+
+  /// Mor zeminde ≥ 4,5:1 karşıtlık için beyaz %86.
+  static const _lisansStil = TextStyle(color: Color(0xDBFFFFFF), fontSize: 11, height: 1.3, letterSpacing: .1);
 
   @override
   Widget build(BuildContext context) {
-    final dar = MediaQuery.sizeOf(context).width < 600;
+    final en = MediaQuery.sizeOf(context).width;
+    final dar = en < 600;
+    final tekSatir = lisans && en >= 1000;
     const st = TextStyle(color: Color(0xBFFFFFFF), fontSize: 12);
+    final solKisim = (sol != null && !dar)
+        ? Row(mainAxisSize: MainAxisSize.min, children: [
+            if (solIkon != null) ...[Icon(solIkon, size: 15, color: Colors.white), const SizedBox(width: 6)],
+            Flexible(child: Text(sol!, maxLines: 1, overflow: TextOverflow.ellipsis, style: st.copyWith(color: Colors.white, fontWeight: FontWeight.w600))),
+          ])
+        : null;
+    final sagYazi = Text(sag, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: dar ? TextAlign.center : TextAlign.right, style: st);
+    final Widget satir;
+    if (tekSatir) {
+      satir = Row(children: [
+        Expanded(child: Align(alignment: Alignment.centerLeft, child: solKisim ?? const SizedBox.shrink())),
+        const SizedBox(width: 16),
+        const Text(lisansIbaresi, maxLines: 1, textAlign: TextAlign.center, style: _lisansStil),
+        const SizedBox(width: 16),
+        Expanded(child: sagYazi),
+      ]);
+    } else {
+      final ust = Row(children: [
+        if (solKisim != null) ...[Flexible(child: solKisim), const SizedBox(width: 16)],
+        Expanded(child: sagYazi),
+      ]);
+      satir = lisans
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ust,
+              const SizedBox(height: 3),
+              const Text(lisansIbaresi, maxLines: 2, textAlign: TextAlign.center, style: _lisansStil),
+            ])
+          : ust;
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(dar ? 14 : 30, 4, dar ? 14 : 30, dar ? 8 : 14),
-      child: Row(children: [
-        if (sol != null && !dar) ...[
-          if (solIkon != null) ...[Icon(solIkon, size: 15, color: Colors.white), const SizedBox(width: 6)],
-          Text(sol!, maxLines: 1, style: st.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
-          const SizedBox(width: 16),
-        ],
-        Expanded(child: Text(sag, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: dar ? TextAlign.center : TextAlign.right, style: st)),
-      ]),
+      child: satir,
     );
   }
 }
