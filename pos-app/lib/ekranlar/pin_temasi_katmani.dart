@@ -10,6 +10,7 @@
 // Katman dokunma almaz (IgnorePointer). Durağan kipte (animasyonlar kapalı, zayıf
 // Windows çizimi, sistem "hareketi azalt", işletme ayarı) kar sabit, ışık sabit,
 // kızak gizli. Dar ekranda (< 760) kardan adam ve kızak gizli.
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -355,13 +356,13 @@ abstract final class _YilbasiCizici {
 
   /// SVG radialGradient (objectBoundingBox cx .35 cy .3 r .8) — kardan adam topları ve kart örtüsü.
   static Paint _kbBoya(Rect b) {
-    final m = Matrix4.identity()
-      ..translateByDouble(b.left + b.width * .35, b.top + b.height * .3, 0, 1)
-      ..scaleByDouble(1, b.width == 0 ? 1 : b.height / b.width, 1, 1)
-      ..translateByDouble(-(b.left + b.width * .35), -(b.top + b.height * .3), 0, 1);
+    // translate(c) · scale(1, s) · translate(-c) — sütun öncelikli; eski Flutter (Win7 3.19) ile uyumlu.
+    final s = b.width == 0 ? 1.0 : b.height / b.width;
+    final cy = b.top + b.height * .3;
+    final m = Float64List.fromList(<double>[1, 0, 0, 0, 0, s, 0, 0, 0, 0, 1, 0, 0, cy - s * cy, 0, 1]);
     return Paint()
       ..isAntiAlias = true
-      ..shader = ui.Gradient.radial(Offset(b.left + b.width * .35, b.top + b.height * .3), b.width * .8, const [_kb1, _kb2], null, TileMode.clamp, m.storage);
+      ..shader = ui.Gradient.radial(Offset(b.left + b.width * .35, b.top + b.height * .3), b.width * .8, const [_kb1, _kb2], null, TileMode.clamp, m);
   }
 
   // ── ARKA ──
