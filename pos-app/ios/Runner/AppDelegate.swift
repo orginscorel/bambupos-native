@@ -52,7 +52,9 @@ final class BbSes {
 /// ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES). iOS değişimi kullanıcıya kısa
 /// bir sistem uyarısıyla bildirir; bu Apple kuralıdır, kapatılamaz.
 final class BbSimge {
-  static let temalar: Set<String> = ["yilbasi", "bayram", "milli"]
+  static let temalar: Set<String> = [
+    "yilbasi", "ramazan", "ramazan_bayrami", "kurban", "nisan23", "mayis19", "agustos30", "ekim29", "sevgililer", "kadinlar8", "kahve1", "ogretmen24", "yaz", "kurulus", "kampanya", "bayram", "milli",
+  ]
 
   static func bagla(_ messenger: FlutterBinaryMessenger) {
     let kanal = FlutterMethodChannel(name: "bambumpos/simge", binaryMessenger: messenger)

@@ -5,9 +5,50 @@ import 'package:flutter/material.dart';
 
 import '../app/hareket.dart';
 import '../app/tema.dart';
+import '../core/uygulama_simgesi.dart';
 
 /// Kurumsal lisans ibaresi: açılış perdesi + PIN ekranı altında (yıl ve ® yok).
 const lisansIbaresi = '© BamBumPOS lisanslı bir üründür. Kopyalanamaz, esinlenilemez.';
+
+/// ÖZEL GÜN LOGOSU (1.2.195): yönetim "açılış logosu" seçtiyse ve cihazda "Özel gün
+/// simgeleri" açıksa BamBumPOS logosu yerine tema simgesi (`assets/simge/tema/<t>.png`,
+/// yuvarlatılmış köşe, aynı boyut). Varlık yüklenemezse [varsayilan].
+class OzelGunLogosu extends StatelessWidget {
+  const OzelGunLogosu({super.key, required this.boyut, required this.varsayilan, this.yaricap = .14, this.tema});
+  final double boyut;
+  final Widget varsayilan;
+
+  /// Köşe yarıçapı / kenar.
+  final double yaricap;
+
+  /// Verilirse bildirimi dinlemeden bu tema (açılış perdesi kendisi dinler).
+  final String? tema;
+
+  static Widget resim(BuildContext context, String tema, double boyut, double yaricap, Widget varsayilan) => ClipRRect(
+        borderRadius: BorderRadius.circular(boyut * yaricap),
+        child: Image.asset(
+          'assets/simge/tema/$tema.png',
+          width: boyut,
+          height: boyut,
+          cacheWidth: (boyut * MediaQuery.devicePixelRatioOf(context)).round(),
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) {
+            UygulamaSimgesi.logoHatasi(tema);
+            return varsayilan;
+          },
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tema;
+    if (t != null) return resim(context, t, boyut, yaricap, varsayilan);
+    return ValueListenableBuilder<String?>(
+      valueListenable: UygulamaSimgesi.logoTemasi,
+      builder: (context, t, _) => t == null ? varsayilan : resim(context, t, boyut, yaricap, varsayilan),
+    );
+  }
+}
 
 /// AÇILIŞ PERDESİ (2026-10-27).
 ///
@@ -153,7 +194,29 @@ class _Sahne extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox.square(
                   dimension: logo * 1.9,
-                  child: CustomPaint(painter: _IsaretRessami(giris: giris, dongu: dongu)),
+                  // Özel gün açılış logosu: halkalar/parıltı aynı, mor kare yerine tema simgesi.
+                  child: ValueListenableBuilder<String?>(
+                    valueListenable: UygulamaSimgesi.logoTemasi,
+                    builder: (context, tema, _) => tema == null
+                        ? CustomPaint(painter: _IsaretRessami(giris: giris, dongu: dongu))
+                        : Stack(fit: StackFit.expand, children: [
+                            CustomPaint(painter: _IsaretRessami(giris: giris, dongu: dongu, isaret: false)),
+                            Center(
+                              child: AnimatedBuilder(
+                                animation: giris,
+                                child: OzelGunLogosu(tema: tema, boyut: logo, varsayilan: const SizedBox.shrink()),
+                                builder: (_, c) {
+                                  final yay = Curves.easeOutBack.transform(_IsaretRessami._ara(giris.value, 0, .32));
+                                  final kare = Hareket.giris.transform(_IsaretRessami._ara(giris.value, 0, .3)).clamp(0.0, 1.0);
+                                  return Opacity(
+                                    opacity: kare,
+                                    child: Transform.rotate(angle: -.18 * (1 - yay), child: Transform.scale(scale: .55 + .45 * yay, child: c)),
+                                  );
+                                },
+                              ),
+                            ),
+                          ]),
+                  ),
                 ),
                 SizedBox(height: logo * .1),
                 _Yazi(giris: giris, boyut: (logo * .26).clamp(26.0, 40.0)),
@@ -266,9 +329,12 @@ class _Yazi extends StatelessWidget {
 
 /// Logonun kendisi, 512'lik çizim ızgarasında (assets/simge/logo.png ile aynı ölçü).
 class _IsaretRessami extends CustomPainter {
-  _IsaretRessami({required this.giris, required this.dongu}) : super(repaint: Listenable.merge([giris, dongu]));
+  _IsaretRessami({required this.giris, required this.dongu, this.isaret = true}) : super(repaint: Listenable.merge([giris, dongu]));
   final Animation<double> giris;
   final Animation<double> dongu;
+
+  /// false: yalnız halkalar + parıltı (özel gün logosu üstte ayrı çizilir).
+  final bool isaret;
 
   static double _ara(double t, double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0);
 
@@ -323,6 +389,7 @@ class _IsaretRessami extends CustomPainter {
       );
     }
 
+    if (!isaret) return;
     // ── Mor kare: yaylanarak büyür, hafif dönüşle yerine oturur.
     final yay = Curves.easeOutBack.transform(_ara(t, 0, .32));
     if (yay <= 0) return;
@@ -394,7 +461,7 @@ class _IsaretRessami extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _IsaretRessami eski) => false;
+  bool shouldRepaint(covariant _IsaretRessami eski) => eski.isaret != isaret;
 }
 
 final _saat = Stopwatch()..start();

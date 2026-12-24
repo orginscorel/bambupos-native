@@ -15,6 +15,7 @@ import 'app/tema.dart';
 import 'core/animasyonsuz.dart';
 import 'core/ozel_gun_temasi.dart';
 import 'core/pin_temasi.dart';
+import 'core/uygulama_simgesi.dart';
 import 'core/cizim_modu.dart';
 import 'core/durum.dart';
 import 'core/eski_windows.dart';
@@ -59,6 +60,7 @@ Future<void> main([List<String> args = const []]) async {
   await Animasyonsuz.kur();
   await OzelGunTemasi.kur(); // üst/alt bölüm teması: son bilinen
   await PinTemasi.kur(); // PIN ekranı teması: son bilinen (çevrimdışı / ilk kare)
+  await UygulamaSimgesi.kur(); // özel gün simgesi + açılış logosu: son bilinen yanıt
   await eskiWindowsHazirla();
   // Tema tercihi ve durum kurulumu birbirini beklemez (açılış süresi).
   final tema = temaYukle();
