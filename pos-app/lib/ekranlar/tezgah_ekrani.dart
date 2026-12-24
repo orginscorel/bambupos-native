@@ -174,6 +174,21 @@ class _Sepet {
     puan = 0;
   }
 
+  /* ARA ÖDEME (2026-12-24, mali cihaz; web Sepet.siparisId/siparisToplam/kalemIds birebir):
+     ilk ara parçada sunucuda kurulan siparişin id'si — ekstra alanında, sunucu sepetiyle eşitlenir. */
+  int? get siparisId => (ekstra['siparisId'] as num?)?.toInt();
+  int? get siparisToplam => (ekstra['siparisToplam'] as num?)?.toInt();
+  List<List<int>> get kalemIds => [
+        for (final l in (ekstra['kalemIds'] as List? ?? const []))
+          [for (final x in (l as List? ?? const [])) (x as num).toInt()],
+      ];
+  void araTemizle() {
+    ekstra
+      ..remove('siparisId')
+      ..remove('siparisToplam')
+      ..remove('kalemIds');
+  }
+
   /// /tezgah/hesapla ve /tezgah/tamamla ortak gövdesi.
   Map<String, dynamic> govde() => {
         'kalemler': [
@@ -337,6 +352,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   bool _ikramYetkisi = false;
   /// ayarlar.mali_disi: Ödeme al › Diğer'de "cihazsız" kapatma (web tzAyar.mali_disi).
   bool _maliDisi = false;
+
+  /// ayarlar.mali_ara: mali cihazlı işletmede Ödeme al'daki ara parça HEMEN siparişe/cihaza gider.
+  bool _maliAra = false;
   List<String> _ikramSebepleri = const [];
   bool get _indirimVar => _indirimYetkisi && (_indirimler.isNotEmpty || _manuelIndirim);
 
@@ -351,6 +369,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   Map<String, dynamic>? get _hesapGecerli => _hesap != null && _hesapAnahtar == _anahtarOf(_aktif) ? _hesap : null;
   bool get _hesaplaniyor => _aktif.satirlar.isNotEmpty && _hesapGecerli == null && _hesapHata == null;
   int _toplamOf(_Sepet s) {
+    // Ara ödemeli sepet: toplam SİPARİŞİN toplamıdır (sepet kilitli; HH saati geçse de değişmez).
+    if (s.siparisId != null && s.siparisToplam != null) return s.siparisToplam!;
     final k = _anahtarOf(s);
     final o = _hesapOnbellek[k];
     if (s.id == _aktifId && _hesapGecerli != null) return (_hesapGecerli!['toplam_minor'] as num?)?.toInt() ?? _yerelToplam(s);
@@ -816,6 +836,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         _ikramYetkisi = r['ikram_yetkisi'] == true;
         _ikramSebepleri = [for (final x in (r['ikram_sebepleri'] as List? ?? const [])) '$x'];
         _maliDisi = r['mali_disi'] == true;
+        _maliAra = r['mali_ara'] == true;
         final ips = [for (final x in (r['iptal_sebepleri'] as List? ?? const [])) '$x'];
         if (ips.isNotEmpty) _iptalSebepleri = ips;
       });
@@ -1656,6 +1677,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   }
 
   void _koy(Urun u, int? varyantId, List<int> ids, int adet, String not, {int? birim, String? kisi, List<String?>? kisiler}) {
+    if (_araKilit()) return;
     _bip(true);
     final v = u.varyantlar.where((x) => x.id == varyantId).firstOrNull;
     final sirali = [...ids]..sort();
@@ -1946,6 +1968,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   }
 
   Future<void> _pencere(Urun u, {_Satir? duzenle}) async {
+    if (_araKilit()) return;
     // Web tezgâh seçim penceresi (tzp) birebir: boy kartları, özel istek, iki sütunlu gruplar.
     final kat = _katalog?.kategoriler.where((c) => c.id == u.kategoriId).firstOrNull;
     // Çapraz satış: pencere açıkken öneriler müşteri ekranında canlı (sepet boşken de).
@@ -2018,7 +2041,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   /// true → ürünler çıkarıldı.
   Future<bool> _iptalEt(_Sepet s, List<_Satir> satirlar, {bool sepet = false}) async {
     if (satirlar.isEmpty) return true;
-    if (satirlar.any((x) => s.odenenAdet(x.anahtar) > 0)) {
+    if (!sepet && s.siparisId != null) {
+      context.bildir2('Ödeme alınmaya başlandı', 'Ürün çıkarılamaz — kalanı alın ya da sepeti boşaltın.', hata: true);
+      return false;
+    }
+    if (s.siparisId == null && satirlar.any((x) => s.odenenAdet(x.anahtar) > 0)) {
       context.bildir2('Ödemesi alınmış ürün çıkarılamaz', '', hata: true);
       return false;
     }
@@ -2028,6 +2055,19 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     );
     EkranKlavyesi.kapat();
     if (sebep == null || sebep.trim().length < 2 || !mounted) return false;
+    /* ARA ÖDEMELİ SEPET (mali cihaz): sipariş sunucuda açık — kasiyerin sebebiyle iptal edilir
+       (fişsiz parçalar geri alınır). Fişi kesilmiş ödeme varsa iptal edilmez, sepet kalır. */
+    final araId = s.siparisId;
+    if (sepet && araId != null) {
+      try {
+        await _api.post('/api/v1/tezgah/$araId/mali-iptal', {'sebep': sebep.trim()});
+      } on ApiHata catch (e) {
+        if (mounted) context.bildir2('Sipariş iptal edilemedi', e.mesaj, hata: true);
+        unawaited(_araEsitle(s));
+        return false;
+      }
+      _degis(s.araTemizle);
+    }
     final kayit = {
       'sebep': sebep.trim(),
       'tur': sepet ? 'sepet' : 'satir',
@@ -2083,6 +2123,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   Future<void> _odemeAlAc() async {
     final s = _aktif;
     if (s.satirlar.isEmpty || !_odemeYetkisi || _gonderiliyor) return;
+    if (s.siparisId != null && !await _araEsitle(s)) return;
+    if (!mounted || !identical(s, _aktif) || s.satirlar.isEmpty) return;
     // HIZ (2026-12-22, 1.2.183, Cofil "ödeme ekranı geç açılıyor"): pencere AĞ BEKLEMEDEN
     // açılır. Toplam 10 sn'den eskiyse tazeleme arkada sürer; bu arada pencere "hesaplanıyor"
     // sayar ve ödeme tuşu yanıtı bekleyip yeni tutarla devam eder (happy hour sınırı korunur).
@@ -2107,7 +2149,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     final r = await odemeAlAc(context, _OdemeAlKopru(this), urunModu: urun);
     if (r == null || !mounted || !identical(s, _aktif)) return;
     _degis(_sec.clear);
-    final parcalar = [for (final o in s.odenen) OdemeAlParca.map(o).gonderim(), if (r.son != null) r.son!.gonderim()];
+    // Ara ödemeli sepette önceki parçalar zaten siparişte: yalnız son parça gider.
+    final parcalar = [if (s.siparisId == null) for (final o in s.odenen) OdemeAlParca.map(o).gonderim(), if (r.son != null) r.son!.gonderim()];
     if (parcalar.isEmpty) return;
     await _ode('${parcalar.last['method']}', parcalar: parcalar);
   }
@@ -2173,6 +2216,14 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       alinan = r > 0 ? r : null;
     }
     final bu = {'method': yontem, 'amount_minor': toplam, 'tendered_minor': alinan};
+    if (kismi != null && parcalar == null && _maliAra) {
+      // MALİ CİHAZ: seçilenlerin parası HEMEN siparişe/cihaza (ayrı fiş, seçilen kalemler).
+      final adet = {for (final k in kismi.satirlar) k.anahtar: k.adet};
+      final tamam = await _araAl(s, OdemeAlParca(method: yontem, tutar: toplam, verilen: alinan, adet: adet));
+      _degis(_sec.clear);
+      if (tamam && mounted) context.bildir2('${para(toplam)} ${yontem == 'cash' ? 'nakit' : 'kart'} alındı', 'Kalan ${para(math.max(0, _kalanTutar))}');
+      return;
+    }
     if (kismi != null && parcalar == null) {
       // Seçilenlerin parası alındı → yalnız işaretle; sipariş kalan da ödenince TEK olarak gider.
       _degis(() {
@@ -2185,7 +2236,12 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           [if (ustu > 0) 'Para üstü ${para(ustu)}', 'Kalan ${para(math.max(0, _kalanTutar))} — kalan ödenince sipariş tek fişle gider.'].join(' · '));
       return;
     }
-    final onceki = [for (final o in s.odenen) {'method': o['method'], 'amount_minor': o['amount_minor'], 'tendered_minor': o['tendered_minor']}];
+    final araId = s.siparisId;
+    final onceki = araId != null ? <Map<String, dynamic>>[] : [for (final o in s.odenen) {'method': o['method'], 'amount_minor': o['amount_minor'], 'tendered_minor': o['tendered_minor']}];
+    if (araId != null && (parcalar ?? [bu]).isEmpty) {
+      unawaited(_araEsitle(s));
+      return;
+    }
     if (onceki.isNotEmpty && parcalar == null && toplam <= 0) {
       if (!mounted) return;
       context.bildir2('Toplam değişti', 'Toplam, alınan ödemelerin altına düştü — sepeti kontrol edin.', hata: true);
@@ -2207,11 +2263,16 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
         'musteri': s.musteri.trim().isEmpty ? null : s.musteri.trim(),
         'nerede': s.nerede,
         'anahtar': anahtar,
+        ...(araId == null ? const <String, dynamic>{} : {'siparis_id': araId}),
       }) as Map)
           .cast<String, dynamic>();
       // MALİ CİHAZ (İnPOS GMP3): ödeme cihaza gittiyse sonucu bekle; red → sipariş iptal, sepet kalır.
       final bekleyen = [for (final x in (v['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
-      if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen)) return;
+      // Ara ödemeli siparişte red → sipariş AÇIK kalır (alınmış parçalar korunur), yeniden denenir.
+      if (bekleyen.isNotEmpty && !await _maliBekle((v['id'] as num?)?.toInt() ?? 0, bekleyen, acikKalsin: araId != null)) {
+        if (araId != null) unawaited(_araEsitle(s));
+        return;
+      }
       final sadYanit = (v['sadakat'] as Map?)?.cast<String, dynamic>();
       // Üyeli satış: teşekkür sahnesi (güncel damga ızgarası) ~8 sn ekranda kalsın.
       final tesekkurSad = asilUye != null && ((sadYanit?['kartlar'] as List?) ?? const []).isNotEmpty
@@ -2227,6 +2288,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
           s.nerede = 'burada';
           s.ekleriTemizle();
           s.odenen.clear();
+          s.araTemizle();
         });
       }
       final sad = (v['sadakat'] as Map?)?.cast<String, dynamic>();
@@ -2247,9 +2309,185 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     }
   }
 
+  /* ───────── ARA ÖDEME — MALİ CİHAZDA PARÇA HEMEN CİHAZA (2026-12-24, web birebir) ─────────
+     İşletme: "1. kişi kart diyince posa gitmiyor, en son gidiyor". Mali cihazlı işletmede
+     (ayarlar.mali_ara) ilk ara parçada sipariş sunucuda kurulur (/tezgah/ara-odeme); id sepete
+     yazılır (sunucu sepet satırına da yazar). Her ara parça HEMEN cihaza gider (kendi fişi;
+     seçilen ürünler o fişte). Red/iptal → parça alınmamış, sipariş açık. Son ödeme
+     tamamla(siparis_id) — barista/etiket yalnız orada. Sepet artık kilitli. */
+  bool _araKilit() {
+    if (_aktif.siparisId == null) return false;
+    context.bildir2('Ödeme alınmaya başlandı', 'Sepet artık değiştirilemez. Kalanı alın ya da sepeti boşaltın.', hata: true);
+    return true;
+  }
+
+  /// Ara parça hatası (Ödeme al penceresi gösterir).
+  String? _araHata;
+
+  /// Sunucudaki ara siparişle sepeti eşitle (yenileme / başka tezgâh / gecikmiş cihaz sonucu).
+  /// false → pencere açılmasın.
+  Future<bool> _araEsitle(_Sepet s) async {
+    final id = s.siparisId;
+    if (id == null) return true;
+    Map<String, dynamic> r;
+    try {
+      r = (await _api.get('/api/v1/tezgah/$id/ara') as Map).cast<String, dynamic>();
+    } on ApiHata catch (e) {
+      if (e.kod == 404) {
+        _degis(() {
+          s.araTemizle();
+          s.odenen.clear();
+        });
+        return true;
+      }
+      if (mounted) context.bildir2('Sipariş durumu okunamadı', e.mesaj, hata: true);
+      return false;
+    }
+    final durum = '${r['durum']}';
+    if (durum == 'cancelled') {
+      _degis(() {
+        s.araTemizle();
+        s.odenen.clear();
+      });
+      return true;
+    }
+    if (durum == 'paid' || durum == 'debt_transferred') {
+      if (mounted) context.bildir2('Ödeme tamamlanmış', 'Bu sepetin siparişi barista ekranında.');
+      if (_sepetler.length > 1) {
+        await _sepetiKapat(s, sor: false);
+      } else {
+        _degis(() {
+          s.satirlar.clear();
+          s.musteri = '';
+          s.nerede = 'burada';
+          s.ekleriTemizle();
+          s.odenen.clear();
+          s.araTemizle();
+        });
+      }
+      unawaited(_siparisYukle());
+      return false;
+    }
+    final odemeler = [for (final o in (r['odemeler'] as List? ?? const []).whereType<Map>()) o.cast<String, dynamic>()];
+    final ids = s.kalemIds;
+    String? anahtarOf(int kid) {
+      for (var i = 0; i < ids.length && i < s.satirlar.length; i++) {
+        if (ids[i].contains(kid)) return s.satirlar[i].anahtar;
+      }
+      return null;
+    }
+
+    final eski = {for (final o in s.odenen) if (o['odeme_id'] is num) (o['odeme_id'] as num).toInt(): o};
+    _degis(() {
+      s.ekstra['siparisToplam'] = (r['toplam_minor'] as num?)?.toInt();
+      final yeni = <Map<String, dynamic>>[];
+      for (final o in odemeler.where((o) => o['status'] == 'succeeded')) {
+        final oid = (o['id'] as num).toInt();
+        final e = eski[oid];
+        if (e != null) {
+          yeni.add(e);
+          continue;
+        }
+        final adet = <String, int>{};
+        for (final k in (o['item_ids'] as List? ?? const [])) {
+          final a = anahtarOf((k as num).toInt());
+          if (a != null) adet[a] = (adet[a] ?? 0) + 1;
+        }
+        yeni.add({'method': o['method'], 'amount_minor': o['amount_minor'], 'tendered_minor': null, 'adet': adet, 'odeme_id': oid, if (o['mali_yok'] == true) 'mali_yok': true});
+      }
+      s.odenen
+        ..clear()
+        ..addAll(yeni);
+    });
+    final bekleyen = [for (final o in odemeler.where((o) => o['status'] == 'pending')) (o['id'] as num).toInt()];
+    if (bekleyen.isNotEmpty && mounted) {
+      // Cihazda süren parça (uygulama yeniden açıldı / başka tezgâh): sonucu bekle, yeniden eşitle.
+      await maliBeklemeAc(context, odemeIdleri: bekleyen, tutarMinor: (odemeler.firstWhere((o) => o['status'] == 'pending')['amount_minor'] as num?)?.toInt());
+      if (!mounted) return false;
+      return _araEsitle(s);
+    }
+    return true;
+  }
+
+  /// Ara parçayı sunucuda al (gerekirse siparişi kurar); cihaz sonucu beklenir. true = alındı.
+  Future<bool> _araAl(_Sepet s, OdemeAlParca p) async {
+    if (_gonderiliyor) return false;
+    _araHata = null;
+    final g = s.govde();
+    final secim = [
+      for (final e in p.adet.entries)
+        if (e.value > 0 && s.satirlar.indexWhere((x) => x.anahtar == e.key) >= 0) {'i': s.satirlar.indexWhere((x) => x.anahtar == e.key), 'adet': e.value},
+    ];
+    setState(() => _gonderiliyor = true);
+    Map<String, dynamic> r;
+    try {
+      r = (await _api.post('/api/v1/tezgah/ara-odeme', {
+        'kalemler': g['kalemler'],
+        if (g['ikram_pin'] != null) 'ikram_pin': g['ikram_pin'],
+        'indirim': g['indirim'],
+        'sadakat': g['sadakat'],
+        'musteri': s.musteri.trim().isEmpty ? null : s.musteri.trim(),
+        'nerede': s.nerede,
+        'siparis_id': s.siparisId,
+        'sepet_no': s.id,
+        'anahtar': '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}',
+        'odeme': {
+          'method': p.method,
+          'amount_minor': p.tutar,
+          'tendered_minor': p.verilen,
+          if (p.maliYok) 'mali_yok': true,
+          if (secim.isNotEmpty) 'secim': secim,
+        },
+      }) as Map)
+          .cast<String, dynamic>();
+    } on ApiHata catch (e) {
+      _araHata = e.mesaj;
+      if (s.siparisId != null) unawaited(_araEsitle(s));
+      return false;
+    } finally {
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+    _degis(() {
+      s.ekstra['siparisId'] = (r['siparis_id'] as num).toInt();
+      s.ekstra['siparisToplam'] = (r['toplam_minor'] as num?)?.toInt();
+      s.ekstra['kalemIds'] = r['kalem_ids'];
+    });
+    final bekleyen = [for (final x in (r['mali_bekleyen'] as List?) ?? const []) (x as num).toInt()];
+    if (bekleyen.isNotEmpty) {
+      if (!mounted) return false;
+      final m = await maliBeklemeAc(context, odemeIdleri: bekleyen, tutarMinor: p.tutar, yontem: p.method == 'cash' ? 'Nakit' : 'Kart');
+      if (m.sonuc != MaliSonuc.basarili) {
+        _araHata = m.sonuc == MaliSonuc.red
+            ? 'Ödeme alınmadı — yeniden deneyin ya da başka yöntem seçin.'
+            : 'Cihaz sonucu bekleniyor — Ödeme al penceresini yeniden açınca sonuç yansır.';
+        unawaited(_araEsitle(s));
+        return false;
+      }
+    }
+    final oid = ((r['odeme'] as Map?)?['id'] as num?)?.toInt();
+    final kayit = p.sepetMap();
+    if (oid != null) kayit['odeme_id'] = oid;
+    _degis(() => s.odenen.add(kayit));
+    return true;
+  }
+
+  /// Alınmış ara parçayı sunucuda geri al (yalnız fişe girmemiş parça). true = geri alındı.
+  Future<bool> _araGeri(_Sepet s, int odemeId) async {
+    final id = s.siparisId;
+    if (id == null) return true;
+    try {
+      await _api.post('/api/v1/tezgah/$id/ara-geri', {'odeme_id': odemeId});
+      return true;
+    } on ApiHata catch (e) {
+      _araHata = e.mesaj;
+      return false;
+    }
+  }
+
   /// Mali cihaz bekleme penceresi (bekleniyor → başarılı / hata). Red → sipariş iptal, sepet kalır.
-  Future<bool> _maliBekle(int siparisId, List<int> idler) async {
+  Future<bool> _maliBekle(int siparisId, List<int> idler, {bool acikKalsin = false}) async {
     final r = await maliBeklemeAc(context, odemeIdleri: idler);
+    if (r.sonuc == MaliSonuc.red && acikKalsin) return false;
     if (r.sonuc == MaliSonuc.red) {
       try {
         await _api.post('/api/v1/tezgah/$siparisId/mali-iptal', const {});
@@ -3433,6 +3671,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
   }
 
   Future<void> _kisiAc(_Satir x, void Function(VoidCallback) tazele) async {
+    if (_araKilit()) return;
     if (_aktif.odenenAdet(x.anahtar) > 0) {
       context.bildir2('Değiştirilemez', 'Ödemesi alınmış ürünün sahibi değiştirilemez.', hata: true);
       return;
@@ -5308,16 +5547,25 @@ class _OdemeAlKopru implements OdemeAlKaynak {
   @override
   List<OdemeAlParca> get odemeler => [for (final o in _s.odenen) OdemeAlParca.map(o)];
   @override
-  void odemeEkle(OdemeAlParca p) {
+  Future<bool> odemeEkle(OdemeAlParca p) async {
     final s = _s;
+    // MALİ CİHAZ (2026-12-24): ara parça hemen siparişe/cihaza; red → alınmamış.
+    if (e._maliAra) return e._araAl(s, p);
     e._degis(() => s.odenen.add(p.sepetMap()));
+    return true;
   }
 
   @override
-  OdemeAlParca? odemeSil(int i) {
+  String? get sonHata => e._araHata;
+
+  @override
+  Future<OdemeAlParca?> odemeSil(int i) async {
     final s = _s;
     if (i < 0 || i >= s.odenen.length) return null;
-    final o = OdemeAlParca.map(s.odenen[i]);
+    final m = s.odenen[i];
+    final oid = (m['odeme_id'] as num?)?.toInt();
+    if (oid != null && !await e._araGeri(s, oid)) return null;
+    final o = OdemeAlParca.map(m);
     e._degis(() => s.odenen.removeAt(i));
     return o;
   }

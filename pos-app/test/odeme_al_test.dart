@@ -162,6 +162,21 @@ void main() {
       expect(k.odemeler.length, 1); // son ödeme sepete yazılmaz, ekran gönderir
     });
 
+    testWidgets('ara parça reddedilirse (mali cihaz) alınmaz, hata gösterilir, kalan değişmez', (t) async {
+      final k = demoKaynak()..red = 'Ödeme alınmadı — yeniden deneyin ya da başka yöntem seçin.';
+      await ac(t, k)();
+      await yaz(t, '200');
+      await t.tap(find.byKey(const ValueKey('odeme-kart')));
+      await t.pumpAndSettle();
+      expect(k.odemeler, isEmpty);
+      expect(find.textContaining('Ödeme alınmadı'), findsOneWidget);
+      expect(find.byKey(const ValueKey('odeme-al')), findsOneWidget);
+      k.red = null;
+      await t.tap(find.byKey(const ValueKey('odeme-kart')));
+      await t.pumpAndSettle();
+      expect(k.odemeler.single.tutar, 20000);
+    });
+
     testWidgets('ağ beklemeden açılır: tazeleme sürerken ödeme yanıtı bekler, yeni tutarla alır', (t) async {
       final k = demoKaynak()
         ..hesaplaniyor = true
