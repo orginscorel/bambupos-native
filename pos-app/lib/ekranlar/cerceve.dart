@@ -15,6 +15,7 @@ import 'ortak.dart';
 import 'performans_gostergesi.dart';
 import 'surum_notlari.dart';
 import '../app/dokun.dart';
+import 'ozel_gun_katmani.dart';
 
 /// WEB POS KABUĞU — resources/css/pos-kabuk.css + PosUst.vue + PanelSerit.vue
 /// birebiri. Ölçüler tarayıcıdan okundu (2026-10-26, 390 / 820 / 1280 px):
@@ -204,7 +205,8 @@ class UstCubuk extends StatelessWidget implements PreferredSizeWidget {
     final g = MediaQuery.sizeOf(context).width;
     final telefon = g <= 700;
 
-    return Material(
+    // Özel gün teması (alan ust_alt): ışık zinciri, alt kenarda kar, logoda şapka; kapalıyken aynen.
+    return OzelGunSerit(tur: SeritTuru.panelUst, child: Material(
       color: Kabuk.surface,
       child: SafeArea(
         bottom: false,
@@ -276,7 +278,7 @@ class UstCubuk extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -798,7 +800,8 @@ class AltCubuk extends StatelessWidget {
       ],
     );
 
-    return Material(
+    // Özel gün teması (alan ust_alt): üst kenarda kar, boş yer varsa kardan adam; kapalıyken aynen.
+    return OzelGunSerit(tur: SeritTuru.alt, child: Material(
       color: Kabuk.serit,
       child: SafeArea(
         top: false,
@@ -844,7 +847,7 @@ class AltCubuk extends StatelessWidget {
                 ),
         ),
       ),
-    );
+    ));
   }
 }
 

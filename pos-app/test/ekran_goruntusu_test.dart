@@ -25,6 +25,7 @@ import 'package:bambumpos_pos/ekranlar/giderler_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/hizli_satis_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kabuk.dart';
 import 'package:bambumpos_pos/ekranlar/online_siparis.dart';
+import 'package:bambumpos_pos/ekranlar/ozel_gun_katmani.dart' show OzelGunSerit;
 import 'package:bambumpos_pos/ekranlar/kasa_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/kds_ekrani.dart';
 import 'package:bambumpos_pos/ekranlar/masa_panosu.dart';
@@ -2720,6 +2721,67 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   }, skip: _dizin == null);
+
+
+  // ÖZEL GÜN TEMASI (2026-12-24): gerçek kabukta üst bölüm + alt şerit (kasa) ve tezgâh;
+  // yılbaşı açık / standart. Süs yalnız üst/alt bölümde, çalışma alanı aynen.
+  for (final (ad, boyut) in [('1366x768', const Size(1366, 768)), ('1024x768', const Size(1024, 768)), ('390x844', const Size(390, 844))]) {
+    for (final tema in [true, false]) {
+      final te = tema ? 'yilbasi' : 'standart';
+      testWidgets('özel gün kasa kabuk $ad $te', (t) async {
+        await _boyut(t, boyut);
+        OzelGunSerit.testTema = tema ? PinTemasi.coz(const {'tema': 'yilbasi'}) : PinTemasi.standart;
+        addTearDown(() => OzelGunSerit.testTema = null);
+        final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+        final cihaz = Map<String, dynamic>.from(ham['cihaz'] as Map)..['istasyon'] = 'kasa';
+        final d = await _durum(oturumDegis: {
+          'cihaz': cihaz,
+          'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.view'],
+        }, ek: _kasaVerisi());
+        await t.runAsync(d.oturumuYenile);
+        // Kabuk (bildirim/senkron döngüleri) yerine aynı üst çubuk + alt şerit doğrudan.
+        await t.pumpWidget(_uygulama(d, Scaffold(
+          appBar: UstCubuk(baslik: d.oturum!.isletme, altSatir: 'MERKEZ', rozet: 'Kasa', zil: true),
+          body: const KasaEkrani(),
+          bottomNavigationBar: Builder(builder: (c) => posAltSerit(c, secili: PosEkrani.kasa, git: (_) {})),
+        )));
+        await _bekle(t);
+        await _yaz(t, 'ozelgun-kasa-$ad-$te');
+        await t.pumpWidget(const SizedBox());
+        d.ajan?.dispose();
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await t.pump(const Duration(seconds: 30));
+      }, skip: _dizin == null);
+
+      testWidgets('özel gün tezgah kabuk $ad $te', (t) async {
+        await _boyut(t, boyut);
+        OzelGunSerit.testTema = tema ? PinTemasi.coz(const {'tema': 'yilbasi'}) : PinTemasi.standart;
+        addTearDown(() => OzelGunSerit.testTema = null);
+        final d = await _durum(oturumDegis: {
+          'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+        }, ek: {
+          '/api/v1/orders/catalog': _servisliKatalog(),
+          '/api/v1/tezgah/ayarlar': jsonEncode({
+            'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}],
+            'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+          }),
+          '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
+          '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': []}),
+        });
+        await t.runAsync(d.oturumuYenile);
+        await t.pumpWidget(_uygulama(d, Scaffold(
+          body: const SafeArea(child: TezgahEkrani()),
+          bottomNavigationBar: Builder(builder: (c) => posAltSerit(c, secili: PosEkrani.tezgah, git: (_) {})),
+        )));
+        await _bekle(t);
+        await _yaz(t, 'ozelgun-tezgah-$ad-$te');
+        await t.pumpWidget(const SizedBox());
+        d.ajan?.dispose();
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await t.pump(const Duration(seconds: 30));
+      }, skip: _dizin == null);
+    }
+  }
 }
 
 /// Örnek menüde kahvelere "Servis · sıcak/soğuk" grubu; Latte boylu (K/O/B).

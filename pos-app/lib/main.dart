@@ -13,6 +13,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'app/hareket.dart';
 import 'app/tema.dart';
 import 'core/animasyonsuz.dart';
+import 'core/ozel_gun_temasi.dart';
 import 'core/pin_temasi.dart';
 import 'core/cizim_modu.dart';
 import 'core/durum.dart';
@@ -56,6 +57,7 @@ Future<void> main([List<String> args = const []]) async {
 
   // "Tüm animasyonlar kapalı" (yalnız ana uygulama; müşteri ekranı süreci yukarıda döndü).
   await Animasyonsuz.kur();
+  await OzelGunTemasi.kur(); // üst/alt bölüm teması: son bilinen
   await PinTemasi.kur(); // PIN ekranı teması: son bilinen (çevrimdışı / ilk kare)
   await eskiWindowsHazirla();
   // Tema tercihi ve durum kurulumu birbirini beklemez (açılış süresi).

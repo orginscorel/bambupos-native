@@ -18,6 +18,7 @@ import 'kalici_dosya.dart';
 import 'modeller.dart';
 import 'musteri_ekrani.dart';
 import 'animasyonsuz.dart';
+import 'ozel_gun_temasi.dart';
 import 'pin_temasi.dart';
 import 'uygulama_simgesi.dart';
 import 'senkron_merkezi.dart';
@@ -290,6 +291,8 @@ class UygulamaDurumu extends ChangeNotifier {
     UygulamaSimgesi.iste(veri['uygulama_simgesi'] as String?);
     // PIN ekranı teması (Yönetim › PIN ekranı teması); alan yoksa standart, son değer önbellekte.
     PinTemasi.sunucudan(veri['pin_temasi']);
+    // Özel gün teması alanları (müşteri ekranı, üst/alt bölüm); değişince açık müşteri ekranına hemen gider.
+    if (OzelGunTemasi.sunucudan(veri['ozel_gun_temasi']) || !ayni) MusteriEkrani.ornek.ozelGun(veri['ozel_gun_temasi']);
     // "Tüm animasyonlar kapalı" işletme ayarı (konsol › Cihaz ayarları › Akıcılık);
     // cihazdaki elle seçim önceliklidir. Müşteri ekranına geçmez.
     final ay = veri['ayarlar'];
