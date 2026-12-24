@@ -18,7 +18,7 @@ import '../core/musteri_ekrani.dart';
 import '../core/online_merkezi.dart';
 import '../core/pin_temasi.dart';
 import '../core/sistem_duyuru.dart';
-import 'acilis.dart' show lisansIbaresi;
+import 'acilis.dart' show OzelGunLogosu, lisansIbaresi;
 import 'cerceve.dart' show SaatTarih;
 import 'isletme_logosu.dart';
 import 'ortak.dart';
@@ -166,7 +166,12 @@ class BeyazLogo extends StatelessWidget {
           borderRadius: BorderRadius.circular(boyut * .28),
           boxShadow: const [BoxShadow(color: Color(0x400F0A3C), blurRadius: 14, offset: Offset(0, 5))],
         ),
-        child: ColorFiltered(colorFilter: const ColorFilter.matrix(_matris), child: Logo(boyut: boyut)),
+        // Özel gün açılış logosu (yönetim + cihaz ayarı açık): tema simgesi, renk matrissiz.
+        child: OzelGunLogosu(
+          boyut: boyut,
+          yaricap: .28,
+          varsayilan: ColorFiltered(colorFilter: const ColorFilter.matrix(_matris), child: Logo(boyut: boyut)),
+        ),
       );
 }
 

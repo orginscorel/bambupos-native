@@ -10,6 +10,7 @@ import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/animasyonsuz.dart';
 import '../core/cizim_modu.dart';
+import '../core/uygulama_simgesi.dart';
 import '../core/bildirim_merkezi.dart';
 import 'ortak.dart';
 import 'performans_gostergesi.dart';
@@ -1127,9 +1128,65 @@ class KisiMenusuIci extends StatelessWidget {
               ),
             ),
           ),
+        // ÖZEL GÜN SİMGELERİ (1.2.195): cihaz ayarı; kapalıyken varsayılan simge + açılış logosu.
+        if (!kIsWeb)
+          Dokun(
+            key: const ValueKey('menu-ozel-gun-simgesi'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              final kok = Navigator.of(context, rootNavigator: true).context;
+              Navigator.pop(context);
+              ozelGunSimgesiAyariAc(kok);
+            },
+            child: SizedBox(
+              height: 38,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.celebration_outlined, size: 17, color: Kabuk.ink),
+                    const SizedBox(width: 10),
+                    Text('Özel gün simgeleri', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kabuk.ink)),
+                    const Spacer(),
+                    Text(UygulamaSimgesi.ayarAcik.value ? 'Açık' : 'Kapalı', style: TextStyle(fontSize: 12, color: Kabuk.soft)),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// ÖZEL GÜN SİMGELERİ (cihaz ayarı, varsayılan açık): yönetimin seçtiği bayram /
+/// yılbaşı simgesi ve açılış logosu bu cihazda uygulansın mı.
+Future<void> ozelGunSimgesiAyariAc(BuildContext context) {
+  return pencereAc<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Özel gün simgeleri'),
+      content: SizedBox(
+        width: 420,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: UygulamaSimgesi.ayarAcik,
+          builder: (_, acik, _) => SwitchListTile(
+            key: const ValueKey('ozel-gun-simgesi-anahtar'),
+            value: acik,
+            onChanged: (v) => UygulamaSimgesi.ayarla(v),
+            title: const Text('Özel gün simgeleri', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            subtitle: const Text(
+              'Yılbaşı, bayram ve milli günlerde uygulama simgesi ile açılış logosu o güne göre değişir. Kapalıyken hep standart BamBumPOS simgesi.',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kapat'))],
+    ),
+  );
 }
 
 /// AKICILIK AYARI: Otomatik (zayıf bilgisayar algılanır, animasyonlar açık) ·

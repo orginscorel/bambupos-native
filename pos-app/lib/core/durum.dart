@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:dio/dio.dart' show BaseOptions, Dio;
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -201,6 +202,18 @@ class UygulamaDurumu extends ChangeNotifier {
     final d = UygulamaDurumu._(api, bilgi.version, await tercihF, dizin.path);
     api.oturumDustu = d._oturumDustu;
     api.yazmaBasarili = d._yazmaBasarili;
+    // Özel gün simgesi kimliksiz ucu: ayrı, kısa zaman aşımlı istemci (bağlantı
+    // göstergesini / oturumu etkilemez; Win7 kök sertifikaları HttpOverrides ile gelir).
+    final simgeDio = Dio(BaseOptions(
+      baseUrl: api.tabanUrl,
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 5),
+      headers: {'User-Agent': _kullaniciAjani(bilgi.version), 'Accept': 'application/json'},
+    ));
+    UygulamaSimgesi.bagla(
+      surum: bilgi.version,
+      getir: (q) async => (await simgeDio.get<dynamic>(UygulamaSimgesi.ucYolu, queryParameters: q)).data,
+    );
     return d;
   }
 
@@ -255,6 +268,7 @@ class UygulamaDurumu extends ChangeNotifier {
   /* ───────── Akış ───────── */
 
   Future<void> baslat() async {
+    unawaited(UygulamaSimgesi.kontrolEt());
     await oturumuYenile(ilk: true);
     _kalpAtisi?.cancel();
     // Konsol › Cihazlar "Aktif" penceresi 60 sn: 10 sn'de bir atış, her
@@ -288,7 +302,7 @@ class UygulamaDurumu extends ChangeNotifier {
     sonHata = null;
     if (!ayni) _musteriEkraniTazele();
     // Özel gün simgesi (Yönetim › Uygulama simgesi); aynıysa hiçbir şey yapmaz.
-    UygulamaSimgesi.iste(veri['uygulama_simgesi'] as String?);
+    UygulamaSimgesi.oturumdan(veri);
     // PIN ekranı teması (Yönetim › PIN ekranı teması); alan yoksa standart, son değer önbellekte.
     PinTemasi.sunucudan(veri['pin_temasi']);
     // Özel gün teması alanları (müşteri ekranı, üst/alt bölüm); değişince açık müşteri ekranına hemen gider.
@@ -648,6 +662,7 @@ class UygulamaDurumu extends ChangeNotifier {
 
   /// Uygulama ön plana döndü: arada operatör düşmüş / cihaz kaldırılmış olabilir.
   void onPlanaGeldi() {
+    unawaited(UygulamaSimgesi.kontrolEt());
     if (asama != Asama.acilis) oturumuYenile();
   }
 
