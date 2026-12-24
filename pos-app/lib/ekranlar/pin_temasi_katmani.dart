@@ -10,7 +10,6 @@
 // Katman dokunma almaz (IgnorePointer). Durağan kipte (animasyonlar kapalı, zayıf
 // Windows çizimi, sistem "hareketi azalt", işletme ayarı) kar sabit, ışık sabit,
 // kızak gizli. Dar ekranda (< 760) kardan adam ve kızak gizli.
-import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -22,6 +21,7 @@ import '../core/animasyonsuz.dart';
 import '../core/cizim_modu.dart';
 import '../core/pin_temasi.dart';
 import 'giris_sahnesi.dart';
+import 'yilbasi_cizim.dart';
 
 /// [kok] altında aranan sahne bileşenleri (GirisZemini'nin bağlamı).
 class PinTemaKatmani extends StatefulWidget {
@@ -337,33 +337,8 @@ class _Sahne {
 /* ═══════════════════════ YILBAŞI ═══════════════════════ */
 
 abstract final class _YilbasiCizici {
-  static const _kb1 = Color(0xFFFFFFFF), _kb2 = Color(0xFFDFE6F7);
-  static const _isikRenk = [Color(0xFFFF4D5E), Color(0xFFFFD34D), Color(0xFF3DDC84), Color(0xFF4DB8FF), Color(0xFFFF8A3D)];
-
-  // CSS ease-in-out (cubic-bezier(.42,0,.58,1)).
-  static double _eio(double x) => Curves.easeInOut.transform(x.clamp(0.0, 1.0));
-
-  /// İki karelik döngü (0%=a, 50%=b, 100%=a), her yarıda ease-in-out; gecikmeden önce animasyonsuz değer.
-  static double _dongu(double t, double sure, double gecikme, double a, double b, double animsiz) {
-    if (t < gecikme) return animsiz;
-    final p = ((t - gecikme) % sure) / sure;
-    return p < .5 ? ui.lerpDouble(a, b, _eio(p / .5))! : ui.lerpDouble(b, a, _eio((p - .5) / .5))!;
-  }
-
-  static Paint _dolgu(Color c, [double op = 1]) => Paint()
-    ..isAntiAlias = true
-    ..color = c.withValues(alpha: c.a * op);
-
-  /// SVG radialGradient (objectBoundingBox cx .35 cy .3 r .8) — kardan adam topları ve kart örtüsü.
-  static Paint _kbBoya(Rect b) {
-    // translate(c) · scale(1, s) · translate(-c) — sütun öncelikli; eski Flutter (Win7 3.19) ile uyumlu.
-    final s = b.width == 0 ? 1.0 : b.height / b.width;
-    final cy = b.top + b.height * .3;
-    final m = Float64List.fromList(<double>[1, 0, 0, 0, 0, s, 0, 0, 0, 0, 1, 0, 0, cy - s * cy, 0, 1]);
-    return Paint()
-      ..isAntiAlias = true
-      ..shader = ui.Gradient.radial(Offset(b.left + b.width * .35, b.top + b.height * .3), b.width * .8, const [_kb1, _kb2], null, TileMode.clamp, m);
-  }
+  static double _dongu(double t, double sure, double gecikme, double a, double b, double animsiz) => YilbasiCizim.dongu(t, sure, gecikme, a, b, animsiz);
+  static Paint _dolgu(Color c, [double op = 1]) => YilbasiCizim.dolgu(c, op);
 
   // ── ARKA ──
   static void arka(Canvas c, _Sahne s, List<_Tane> kar) {
@@ -449,64 +424,7 @@ abstract final class _YilbasiCizici {
     c.save();
     c.translate(bx, by);
     c.scale(k);
-    if (!s.durgun) {
-      final aci = _dongu(s.t, 5, 0, -3, 3, 0) * math.pi / 180;
-      c.translate(0, 7);
-      c.rotate(aci);
-      c.translate(0, -7);
-    }
-    c.drawOval(Rect.fromCenter(center: const Offset(0, -2), width: 112, height: 18), _dolgu(Colors.white, .9));
-    for (final (y, r) in const [(-40.0, 40.0), (-104.0, 29.0), (-151.0, 21.0)]) {
-      c.drawCircle(Offset(0, y), r, _kbBoya(Rect.fromCircle(center: Offset(0, y), radius: r)));
-    }
-    c.drawPath(
-        Path()
-          ..moveTo(-22, -124)
-          ..quadraticBezierTo(0, -114, 22, -124)
-          ..lineTo(24, -116)
-          ..quadraticBezierTo(0, -106, -24, -116)
-          ..close(),
-        _dolgu(const Color(0xFFE8394A)));
-    c.drawPath(
-        Path()
-          ..moveTo(14, -120)
-          ..lineTo(24, -94)
-          ..lineTo(12, -92)
-          ..close(),
-        _dolgu(const Color(0xFFC22A3A)));
-    const koyu = Color(0xFF1D1F2E);
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-24, -170, 48, 6), const Radius.circular(2)), _dolgu(koyu));
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-15, -198, 30, 30), const Radius.circular(3)), _dolgu(koyu));
-    c.drawRect(const Rect.fromLTWH(-15, -178, 30, 5), _dolgu(const Color(0xFFE8394A)));
-    c.drawCircle(const Offset(-7, -155), 2.6, _dolgu(koyu));
-    c.drawCircle(const Offset(7, -155), 2.6, _dolgu(koyu));
-    c.drawPath(
-        Path()
-          ..moveTo(0, -150)
-          ..lineTo(20, -146)
-          ..lineTo(0, -144)
-          ..close(),
-        _dolgu(const Color(0xFFFF8A2B)));
-    for (final y in const [-96.0, -108.0, -84.0]) {
-      c.drawCircle(Offset(0, y), 2.8, _dolgu(koyu));
-    }
-    final kol = Paint()
-      ..isAntiAlias = true
-      ..color = const Color(0xFF6B4A2E)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round;
-    c.drawPath(
-        Path()
-          ..moveTo(-26, -104)
-          ..lineTo(-62, -128)
-          ..moveTo(-50, -120)
-          ..lineTo(-58, -134)
-          ..moveTo(26, -104)
-          ..lineTo(62, -126)
-          ..moveTo(50, -118)
-          ..lineTo(62, -112),
-        kol);
+    YilbasiCizim.kardanAdam(c, aci: s.durgun ? 0 : _dongu(s.t, 5, 0, -3, 3, 0) * math.pi / 180);
     c.restore();
   }
 
@@ -529,113 +447,11 @@ abstract final class _YilbasiCizici {
     if (s.panel != null) c.clipRect(Rect.fromLTRB(0, 0, s.panel!.left - 12, s.h));
     c.translate(tx, y);
     c.scale(k);
-    const renk = Color(0xFFFFF3D6);
-    Paint cizgi(double gen, [double o = 1]) => Paint()
-      ..isAntiAlias = true
-      ..color = renk.withValues(alpha: o * op)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = gen
-      ..strokeCap = StrokeCap.round;
-    for (final (x, yy) in const [(120.0, 0.0), (182.0, -6.0)]) {
-      c.save();
-      c.translate(x, yy);
-      c.drawPath(
-          Path()
-            ..moveTo(0, 0)
-            ..quadraticBezierTo(14, -10, 30, -4)
-            ..lineTo(40, -12)
-            ..lineTo(44, -6)
-            ..lineTo(36, 2)
-            ..quadraticBezierTo(30, 10, 18, 10)
-            ..lineTo(14, 22)
-            ..moveTo(8, 10)
-            ..lineTo(2, 22)
-            ..moveTo(24, 10)
-            ..lineTo(26, 22),
-          cizgi(3));
-      c.drawPath(
-          Path()
-            ..moveTo(38, -12)
-            ..lineTo(34, -24)
-            ..moveTo(40, -12)
-            ..lineTo(46, -22),
-          cizgi(2));
-      c.restore();
-    }
-    c.drawPath(
-        Path()
-          ..moveTo(58, 4)
-          ..lineTo(120, 0)
-          ..moveTo(120, 0)
-          ..lineTo(182, -6),
-        cizgi(1.2, .8)..strokeCap = StrokeCap.butt);
-    c.drawPath(
-        Path()
-          ..moveTo(0, 14)
-          ..lineTo(54, 14)
-          ..quadraticBezierTo(64, 14, 62, 4)
-          ..lineTo(58, -8)
-          ..lineTo(14, -8)
-          ..lineTo(8, 6)
-          ..close(),
-        _dolgu(const Color(0xFFE8394A), op));
-    c.drawPath(
-        Path()
-          ..moveTo(-6, 20)
-          ..lineTo(58, 20)
-          ..quadraticBezierTo(68, 20, 70, 12),
-        Paint()
-          ..isAntiAlias = true
-          ..color = const Color(0xFFFFD34D).withValues(alpha: op)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round);
-    c.drawCircle(const Offset(30, -18), 10, _dolgu(const Color(0xFFF2C9A6), op));
-    c.drawPath(
-        Path()
-          ..moveTo(20, -22)
-          ..quadraticBezierTo(30, -40, 44, -24)
-          ..close(),
-        _dolgu(const Color(0xFFE8394A), op));
-    c.drawCircle(const Offset(46, -26), 3.5, _dolgu(Colors.white, op));
-    c.drawPath(
-        Path()
-          ..moveTo(21, -14)
-          ..quadraticBezierTo(30, 0, 39, -14)
-          ..close(),
-        _dolgu(Colors.white, op));
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(4, -20, 16, 14), const Radius.circular(3)), _dolgu(const Color(0xFF3DDC84), op));
+    YilbasiCizim.kizak(c, op);
     c.restore();
   }
 
-  static void _kartOrtusu(Canvas c, Rect kart) {
-    final k = (kart.width / 640).clamp(.6, 1.3).toDouble();
-    final x1 = kart.left, y1 = kart.top, x2 = kart.right;
-    final u = y1 - 9 * k;
-    final p = Path()
-      ..moveTo(x1 + 6 * k, y1 + 14 * k)
-      ..quadraticBezierTo(x1 - 2 * k, u, x1 + 22 * k, u)
-      ..lineTo(x2 - 22 * k, u)
-      ..quadraticBezierTo(x2 + 2 * k, u, x2 - 6 * k, y1 + 14 * k);
-    const dr = [(0.97, 13.0), (0.9, 6.0), (0.82, 15.0), (0.7, 7.0), (0.6, 11.0), (0.47, 6.0), (0.36, 14.0), (0.24, 7.0), (0.12, 12.0), (0.04, 8.0)];
-    var px = x2 - 6 * k;
-    for (final (f, h) in dr) {
-      final nx = x1 + (x2 - x1) * f;
-      p.quadraticBezierTo((px + nx) / 2, y1 + (4 + h) * k, nx, y1 + 5 * k);
-      px = nx;
-    }
-    p
-      ..quadraticBezierTo((px + x1 + 6 * k) / 2, y1 + 12 * k, x1 + 6 * k, y1 + 14 * k)
-      ..close();
-    c.drawPath(p, _kbBoya(p.getBounds()));
-    c.drawPath(
-        p,
-        Paint()
-          ..isAntiAlias = true
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const Color(0xFFC9D3EE));
-  }
+  static void _kartOrtusu(Canvas c, Rect kart) => YilbasiCizim.kartOrtusu(c, kart);
 
   static void _isiklar(Canvas c, _Sahne s) {
     final sx = s.w / 1366;
@@ -647,63 +463,8 @@ abstract final class _YilbasiCizici {
       ..quadraticBezierTo(512 * sx, oy + sark, 683 * sx, oy + 4)
       ..quadraticBezierTo(854 * sx, oy + sark, 1024 * sx, oy + 4)
       ..quadraticBezierTo(1195 * sx, oy + sark, 1376 * sx, oy + 3);
-    c.drawPath(
-        tel,
-        Paint()
-          ..isAntiAlias = true
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
-          ..color = const Color(0xFF1F5137));
-    final metrik = tel.computeMetrics().toList();
-    final toplam = metrik.fold<double>(0, (a, m) => a + m.length);
-    final n = math.max(12, (34 * sx).round());
-    final parla = Paint()
-      ..isAntiAlias = true
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.2);
-    final govde = Paint()..isAntiAlias = true;
-    for (var i = 0; i < n; i++) {
-      var d = toplam * (i + .5) / n;
-      Offset? nokta;
-      for (final m in metrik) {
-        if (d <= m.length) {
-          nokta = m.getTangentForOffset(d)?.position;
-          break;
-        }
-        d -= m.length;
-      }
-      if (nokta == null) continue;
-      final renk = _isikRenk[i % 5];
-      final op = s.durgun ? 1.0 : _dongu(s.t, 1.6, (i * .37) % 1.6, 1, .25, 1);
-      final x = nokta.dx, y = nokta.dy;
-      c.drawCircle(Offset(x, y + 8), 7, parla..color = renk.withValues(alpha: .85 * op));
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 2.5, y, 5, 4), const Radius.circular(1)), govde..color = const Color(0xFF2B3B30).withValues(alpha: op));
-      c.drawOval(Rect.fromCenter(center: Offset(x, y + 8), width: 7.2, height: 10), govde..color = renk.withValues(alpha: op));
-      c.drawOval(Rect.fromCenter(center: Offset(x - 1.1, y + 6.2), width: 2, height: 3.2), govde..color = Colors.white.withValues(alpha: .7 * op));
-    }
+    YilbasiCizim.isiklar(c, tel, math.max(12, (34 * sx).round()), r: 7, t: s.t, durgun: s.durgun);
   }
 
-  static void _sapka(Canvas c, Rect logo) {
-    final r = logo.width / 2 * .95;
-    final m = logo.center;
-    c.save();
-    c.translate(m.dx + r * .12, m.dy - r * .9);
-    c.rotate(16 * math.pi / 180);
-    c.scale(r / 68);
-    final p = Path()
-      ..moveTo(-46, 8)
-      ..cubicTo(-38, -38, 4, -62, 40, -52)
-      ..cubicTo(58, -47, 66, -30, 70, -12)
-      ..cubicTo(52, -30, 36, -30, 22, -22)
-      ..cubicTo(30, -12, 40, 0, 44, 8)
-      ..close();
-    final b = p.getBounds();
-    c.drawPath(
-        p,
-        Paint()
-          ..isAntiAlias = true
-          ..shader = ui.Gradient.linear(b.topLeft, b.bottomRight, const [Color(0xFFEF3B4A), Color(0xFFA5121F)]));
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-54, 2, 104, 18), const Radius.circular(9)), _dolgu(Colors.white));
-    c.drawCircle(const Offset(70, -10), 11, _dolgu(Colors.white));
-    c.restore();
-  }
+  static void _sapka(Canvas c, Rect logo) => YilbasiCizim.sapka(c, logo.center, logo.width / 2 * .95);
 }

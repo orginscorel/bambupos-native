@@ -33,6 +33,7 @@ import 'fire_ekrani.dart' show fireGirisiAc;
 import 'mali_bekleme.dart';
 import 'ortak.dart';
 import 'ust_bildirim.dart';
+import 'ozel_gun_katmani.dart';
 import '../app/dokun.dart';
 
 /// KAFE TEZGÂHI (web Panel/Tezgah/Index.vue) — yalnız işletme türü
@@ -2632,7 +2633,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _ustCubuk(g.width, dar),
+          OzelGunSerit(tur: SeritTuru.ekranUst, child: _ustCubuk(g.width, dar)),
           const SizedBox(height: 10),
           Expanded(child: govde),
         ]),
@@ -5349,7 +5350,8 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
     // Daire süsü: 9 sn'lik gidiş-dönüş (7 sn'lik döngüden türetilir, ayrı denetleyici gerekmez).
     double orb(double kaydir) => (math.sin((_dongu.value + kaydir) * 2 * math.pi) + 1) / 2;
 
-    return Container(
+    // Özel gün teması (alan ust_alt): kartın üstünde kar örtüsü, içinde hafif kar, logoda şapka.
+    return OzelGunSerit(tur: SeritTuru.kart, child: Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -5475,7 +5477,7 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
           ),
         ),
       ]),
-    );
+    ));
   }
 }
 

@@ -32,6 +32,7 @@ import 'kabuk.dart' show ekranIstegi, ozelSiparisAcik, PosEkrani;
 import 'ozel_siparis/os_api.dart';
 import 'ozel_siparis/os_panel.dart';
 import 'ortak.dart';
+import 'ozel_gun_katmani.dart';
 import '../app/dokun.dart';
 
 /// HIZLI SATIŞ (web Panel/HizliSatis/Index.vue birebir) — market / manav / bakkal,
@@ -1650,7 +1651,7 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     final sol = Padding(
       padding: EdgeInsets.all(p),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _ustSira(w),
+        OzelGunSerit(tur: SeritTuru.ekranUst, ustBosluk: p, child: _ustSira(w)),
         const SizedBox(height: 12),
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

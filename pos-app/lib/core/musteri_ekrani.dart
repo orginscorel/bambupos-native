@@ -131,8 +131,9 @@ class MusteriEkrani {
       if (ham == null) return;
       final v = (jsonDecode(ham) as Map).cast<String, dynamic>();
       final ek = v['ek'];
-      if (_ek.isEmpty && ek is Map) {
-        _ek = ek.cast<String, dynamic>();
+      if (!_ek.containsKey('tema') && ek is Map) {
+        // Oturumdan önce gelen özel gün teması önbellektekinden yenidir.
+        _ek = {...ek.cast<String, dynamic>(), if (_ek.containsKey('ozel_gun')) 'ozel_gun': _ek['ozel_gun']};
         _ekHam = jsonEncode(_ek);
       }
       // Oturum henüz marka/ayar vermediyse son bilinen.
@@ -235,7 +236,8 @@ class MusteriEkrani {
       final ayar = (v['ayar'] as Map?)?.cast<String, dynamic>();
       if (ayar != null) marka('${v['isletme'] ?? _marka}', (v['logo'] as String?) ?? _logoHam, ayar);
       // tema: sunucudaki şablon jetonları (renk/yazı/ölçek) — web ile aynı, sürümsüz güncellenir.
-      final ek = {'reklam': v['reklam'], 'gorseller': v['gorseller'] ?? const {}, 'tema': v['tema'] ?? const {}};
+      // ozel_gun: özel gün teması (alanlar.musteri_ekrani); eski sunucu göndermezse oturumdaki son değer.
+      final ek = {'reklam': v['reklam'], 'gorseller': v['gorseller'] ?? const {}, 'tema': v['tema'] ?? const {}, 'ozel_gun': v['ozel_gun'] ?? _ek['ozel_gun']};
       final ham = jsonEncode(ek);
       if (ham == _ekHam) return;
       _ekHam = ham;
@@ -245,6 +247,18 @@ class MusteriEkrani {
     } catch (e) {
       debugPrint('müşteri ekranı verisi alınamadı: $e');
     }
+  }
+
+  /// Oturumdaki özel gün teması (`ozel_gun_temasi`) değişti: açık ekrana hemen gönder.
+  void ozelGun(Object? v) {
+    if (v == null && !_ek.containsKey('ozel_gun')) return;
+    if (jsonEncode(v) == jsonEncode(_ek['ozel_gun'])) return;
+    final tam = _ek.containsKey('tema'); // ek (şablon/reklam) henüz gelmediyse yalnız sakla, ilk ek ile gider
+    _ek = {..._ek, 'ozel_gun': v};
+    if (!tam) return;
+    _ekHam = jsonEncode(_ek);
+    if (acik.value) _gonder(ekli: true);
+    if (_onbellekOkundu) unawaited(_onbellekYaz());
   }
 
   void _ekBaslat() {

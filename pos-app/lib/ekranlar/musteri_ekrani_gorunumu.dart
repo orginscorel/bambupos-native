@@ -15,8 +15,11 @@ import '../app/hareket.dart';
 import '../core/bicim.dart';
 import '../core/ekran_bilgisi.dart';
 import '../core/kalici_dosya.dart';
+import '../core/ozel_gun_temasi.dart';
+import '../core/pin_temasi.dart';
 import '../core/sadakat_qr.dart' show sadakatMaske;
 import 'isletme_logosu.dart';
+import 'ozel_gun_katmani.dart';
 import 'reklam_video.dart';
 import 'urun_gorseli.dart';
 
@@ -897,6 +900,22 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   // Sunucudaki şablon (İşletme yönetimi › Cihazlar › Müşteri ekranı › Şablon) —
   // web müşteri ekranıyla AYNI jetonlar. Bilinmeyen/eksik jeton → v4 varsayılanı.
   Map get _tema => (_ek['tema'] as Map?) ?? const {};
+
+  /* ÖZEL GÜN TEMASI (2026-12-24): ana ekran `ek.ozel_gun` gönderir (sunucu alanı
+     musteri_ekrani açıksa); standartken hiçbir katman eklenmez. Reklam oynarken katmanlar
+     Offstage içinde kalır (çizilmez). */
+  final _tk = MusteriTemaAnahtarlari();
+  Object? _ozelGunHam;
+  PinTemasi _ozelGunT = PinTemasi.standart;
+  PinTemasi get _ozelGun {
+    final h = _ek['ozel_gun'];
+    if (!identical(h, _ozelGunHam)) {
+      _ozelGunHam = h;
+      final t = OzelGunTemasi.coz(h).alan('musteri_ekrani');
+      _ozelGunT = ozelGunCizilebilir(t) ? t : PinTemasi.standart;
+    }
+    return _ozelGunT;
+  }
   Color _c(String k, int yedek) {
     final v = (_tema['renk'] as Map?)?[k];
     if (v is String && RegExp(r'^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(v)) {
@@ -1148,11 +1167,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     _kavisEkrani(u, k.biggest, kalemler, durum, siparis)
                   else ...[
                     if (_goster('bulut')) _bulutZemin(k.biggest),
+                    if (_ozelGun.etkin) MusteriTemaKatmani(tema: _ozelGun, on: false, anahtarlar: _tk, durum: durum, kavis: false),
                     Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       _ust(em, siparis, dikey),
                       Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(siparis ? 'sip' : durum), child: govde))),
                       if (_goster('imza')) _imza(em),
                     ]),
+                    if (_ozelGun.etkin) MusteriTemaKatmani(tema: _ozelGun, on: true, anahtarlar: _tk, durum: durum, kavis: false),
                   ],
                 ]),
               ),
@@ -1207,7 +1228,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final sol = _kvSol(u, kd, kucuk, dikey: dikey);
     final sag = Padding(
       padding: dikey ? EdgeInsets.all(2 * u) : EdgeInsets.fromLTRB(4.2 * u, 2.6 * u, 3 * u, 2.6 * u),
-      child: AnimatedSwitcher(
+      child: KeyedSubtree(key: _tk.kart, child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: KeyedSubtree(
           key: ValueKey(kd),
@@ -1221,8 +1242,9 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             child: kd == 'odendi' ? _kvOdendi(u) : (kd == 'siparis' ? _kvSiparis(u, kalemler) : _kvKarsilama(u)),
           ),
         ),
-      ),
+      )),
     );
+    final og = _ozelGun;
     return Stack(fit: StackFit.expand, children: [
       DecoratedBox(
         decoration: BoxDecoration(
@@ -1230,6 +1252,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         ),
       ),
       if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE)))),
+      if (og.etkin) MusteriTemaKatmani(tema: og, on: false, anahtarlar: _tk, durum: kd, dikey: dikey),
       if (dikey)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           DecoratedBox(
@@ -1243,6 +1266,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           SizedBox(width: alan.width * (alan.width / alan.height < 1.5 ? .31 : .36), child: sol),
           Expanded(child: sag),
         ]),
+      if (og.etkin) MusteriTemaKatmani(tema: og, on: true, anahtarlar: _tk, durum: kd, dikey: dikey),
     ]);
   }
 
@@ -1286,11 +1310,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             }),
         ];
     Widget uyeKutu(List<Widget> c) => Container(
+          key: _tk.uye,
           padding: EdgeInsets.symmetric(horizontal: 1.2 * u, vertical: u),
           decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(1.2 * u), border: Border.all(color: const Color(0x38FFFFFF))),
           child: Row(children: c),
         );
     return Padding(
+      key: _tk.sol,
       padding: EdgeInsets.fromLTRB(3 * u, 3 * u, 3 * u, 2.4 * u),
       child: Column(children: [
         Row(children: [
@@ -1310,6 +1336,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           if (kasa.isNotEmpty) Flexible(child: Text(kasa, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.05 * u, fontWeight: FontWeight.w600, color: const Color(0xCCFFFFFF)))),
         ]),
         AnimatedContainer(
+          key: _tk.logo,
           duration: const Duration(milliseconds: 350),
           margin: EdgeInsets.only(top: (kucuk ? 2.4 : 3.4) * u),
           width: lg,
@@ -1396,7 +1423,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             ),
           ]),
         SizedBox(height: .8 * u),
-        Row(children: [
+        Row(key: _tk.alt, children: [
           Container(
             width: .7 * u,
             height: .7 * u,
