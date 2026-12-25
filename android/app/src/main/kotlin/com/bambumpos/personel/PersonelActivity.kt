@@ -15,6 +15,7 @@ class PersonelActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         simge = SimgeKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        SimgeIsi.planla(applicationContext) // uygulama kapalıyken de simge takvime uysun
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
