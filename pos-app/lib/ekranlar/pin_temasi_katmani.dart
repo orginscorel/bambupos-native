@@ -19,6 +19,8 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/pin_temasi.dart';
 import 'giris_sahnesi.dart';
+import 'ozel_gun_cizim.dart';
+import 'ozel_gun_katmani.dart' show TemaOlcum;
 import 'yilbasi_cizim.dart';
 
 /// [kok] altında aranan sahne bileşenleri (GirisZemini'nin bağlamı).
@@ -31,7 +33,7 @@ class PinTemaKatmani extends StatefulWidget {
   final BuildContext kok;
 
   /// Bu sürümde çizicisi olan temalar.
-  static bool cizilebilir(PinTemasi t) => t.etkin && t.tema == 'yilbasi';
+  static bool cizilebilir(PinTemasi t) => t.etkin && (t.gorunum == 'yilbasi' || OzelGunTakimi.tablo.containsKey(t.gorunum));
 
   @override
   State<PinTemaKatmani> createState() => _PinTemaKatmaniState();
@@ -151,6 +153,7 @@ class _KatmanKutusu extends RenderBox {
     if (v == _tema) return;
     _tema = v;
     _kar = null;
+    _taneler = OzTaneler();
     markNeedsPaint();
   }
 
@@ -228,6 +231,9 @@ class _KatmanKutusu extends RenderBox {
       .map((r) => r.toString())
       .join('|');
 
+  // ── yeni temalar: tanecikler ──
+  OzTaneler _taneler = OzTaneler();
+
   // ── kar ──
   List<_Tane>? _kar;
   Size _karBoyut = Size.zero;
@@ -252,7 +258,11 @@ class _KatmanKutusu extends RenderBox {
       alt: hedef.rect(hedef.alt, this),
       ust: hedef.rect(hedef.ust, this),
     );
-    if (_on) {
+    if (_tema.gorunum != 'yilbasi') {
+      // ÖZEL GÜN v3 (2026-12-25): yılbaşı dışındaki görünümler (ozel_gun_cizim.dart).
+      final tk = OzelGunTakimi.icin(_tema);
+      if (tk != null) _OzelGunKilit.ciz(c, s, tk, _on, _taneler, s.ust == null ? const [] : TemaOlcum.dolular(hedef.ust!, this, azamiGen: size.width * .5));
+    } else if (_on) {
       _YilbasiCizici.on(c, s);
     } else {
       _karGuncelle(s);
@@ -467,4 +477,41 @@ abstract final class _YilbasiCizici {
   }
 
   static void _sapka(Canvas c, Rect logo) => YilbasiCizim.sapka(c, logo.center, logo.width / 2 * .95, kenar: true);
+}
+
+/* ═══════════════════════ ÖZEL GÜN v3 (yılbaşı dışı) ═══════════════════════ */
+
+/// motor.js kilitCiz: zincir en üstte (üst çubuk öğelerinin arasındaki boşluklara), tanecikler
+/// arkada, gezen çubuk ile kart arasındaki kuşakta, rozet logo dairesinin sağ üstünde, köşe figürü
+/// sol altta (cami: kartın altında, arkasında). Dar ekranda (< 760) gezen ve köşe figürü yok.
+abstract final class _OzelGunKilit {
+  static void ciz(Canvas c, _Sahne s, OzelGunTakimi tk, bool on, OzTaneler taneler, List<Rect> barDolu) {
+    final an = OzAn(s.t, s.durgun);
+    final k = s.k;
+    if (on) {
+      if (s.logo != null) OzelGunCizim.rozet(c, tk.rozet, s.logo!, k, an);
+      return;
+    }
+    taneler.guncelle(tk.tane, s.boyut, (tk.yildizli ? 70 : 60) * s.tema.karTaban / 90, an);
+    taneler.ciz(c, delik: [if (s.alt != null) s.alt!]);
+    final engel = ozBloklar(barDolu);
+    OzelGunCizim.zincir(c, tk.zincir, -10, s.w + 10, s.ustBosluk + 2, k, engel, an);
+    if (s.dar) return;
+    final barAlt = s.ust?.bottom ?? 70;
+    final panel = s.panel;
+    if (panel != null) {
+      var sag = s.w - 16;
+      for (final b in barDolu) {
+        if (b.left > s.w * .55 && b.left < sag) sag = b.left;
+      }
+      OzelGunCizim.gezen(c, tk.gezen, panel.left - 160 * k, sag - 230 * k, barAlt + (panel.top - barAlt) / 2 - 2, .9 * k, an);
+    }
+    final alt = s.alt;
+    if (alt == null) return;
+    if (tk.kose == 'cami' && panel != null) {
+      OzelGunCizim.kose(c, 'cami', panel.center.dx - 70 * .62 * k, alt.top - 2, .95 * k, an);
+    } else {
+      OzelGunCizim.kose(c, tk.kose, 88 * k, alt.top - 6, k, an);
+    }
+  }
 }
