@@ -20,6 +20,7 @@ import 'adisyon_ekrani.dart';
 import 'adisyon_pencereleri.dart';
 import 'kasa_pencereleri.dart';
 import 'mali_bekleme.dart';
+import 'nedenler.dart';
 import 'ortak.dart';
 import 'sadakat_penceresi.dart';
 import 'urun_secimi.dart';
@@ -1377,6 +1378,31 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// Bilinen adisyon sürümü; bilinmiyorsa null (sahte 0 gönderilmez).
   int? get _surum => _versiyon(_detay?.ham) ?? _versiyon(_secili?.ham);
   static int? _versiyon(Json? h) => h == null || h['version'] == null ? null : tamSayi(h['version']);
+
+  /// Restoran (kafe dahil) ve self kafe: Düzelt'te adet azaltma düğmesi hiç yok (2026-12-26 kararı).
+  bool get _azaltmaYok {
+    final tur = _o.isletmeTuru['tur']?.toString() ?? 'restoran';
+    return tur == 'restoran' || tur == 'kafe_self';
+  }
+
+  /// Hazırlığa gitmiş adedi olan satır (hazırlıksız-serbest olanlar hariç) → silinmez, nedenli iptal.
+  bool _iptalGerekir(Kalem k) => k.durum != 'placed' ? !(k.hazirliksiz && k.durum == 'served' && !k.odendi && !k.ikram && !k.iade && tamSayi(k.ham['discount_minor']) == 0) : k.bekleyenAdet < k.adet;
+
+  /// Satır açılıp adet kartları seçildiyse o kadar, yoksa satırın ödenmemiş tamamı.
+  int _iptalAdedi(Kalem k) {
+    final n = _secim.birimler(k.id).length;
+    return (n > 0 ? n : k.adet).clamp(1, k.adet);
+  }
+
+  Future<void> _kalemIptal(Kalem k) async {
+    final n = _iptalAdedi(k);
+    final neden = await _penceredeyken(() => nedenSor(context, tur: 'item_cancel', ust: '$n × ${k.ad}${n < k.adet ? ' · ${k.adet - n} adet adisyonda kalır' : ''}'));
+    if (neden == null || !mounted) return;
+    await _islem(
+      () => _api.post('$_oyol/items/${k.id}/cancel', {'reason': neden, 'expected_version': _surum, if (n < k.adet) 'qty': n}),
+      ok: 'Kalem iptal edildi', okMetin: '$n × ${k.ad}', hataBaslik: 'İptal edilemedi',
+    );
+  }
 
   /// Adet azaltma yalnız gönderilmemiş adette (ya da ödenmemiş hazırlıksız üründe) — Çamlık/Roka 2026-12-26.
   bool _azaltilabilir(Kalem k) {
@@ -3704,12 +3730,16 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             Container(
               decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgiKoyu)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  // 1.2.201: hazırlığa gitmiş adet azaltılamaz (yalnız nedenli İptal) — sunucu da reddeder.
-                  onPressed: k.adet <= 1 || _mesgul || !_azaltilabilir(k) ? null : () => _adet(k, k.adet - 1),
-                  icon: const Icon(Icons.remove_rounded, size: 16),
-                ),
+                // 1.2.202: restoran/kafe ve self kafede Düzelt'te adet azaltma YOK — eklemek serbest,
+                // düşürmek yalnız nedenli İptal. Diğer türlerde gönderilmemiş adet azalır (1.2.201).
+                if (!_azaltmaYok)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: k.adet <= 1 || _mesgul || !_azaltilabilir(k) ? null : () => _adet(k, k.adet - 1),
+                    icon: const Icon(Icons.remove_rounded, size: 16),
+                  )
+                else
+                  const SizedBox(width: 10),
                 Text('${k.adet}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 IconButton(
                   visualDensity: VisualDensity.compact,
@@ -3727,12 +3757,21 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               icon: const Icon(Icons.card_giftcard_rounded, size: 15),
               label: const Text('İkram yap'),
             ),
-          if (_kalemDuzenler && !k.ikram)
+          // Gönderilmemiş satır "Çıkar" ile silinir; hazırlığa gitmiş (kısmen dahil) satır yalnız
+          // nedenli İptal — seçili adet kadar (satır açılıp adet seçildiyse), yoksa tamamı.
+          if (_kalemDuzenler && !k.ikram && !_iptalGerekir(k))
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: Renk.hata),
               onPressed: _mesgul ? null : () => _cikar(k),
               icon: const Icon(Icons.delete_outline_rounded, size: 15),
               label: const Text('Çıkar'),
+            ),
+          if (!k.ikram && !k.odendi && _iptalGerekir(k))
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Renk.hata),
+              onPressed: _mesgul ? null : () => _kalemIptal(k),
+              icon: const Icon(Icons.block_rounded, size: 15),
+              label: Text(_iptalAdedi(k) < k.adet ? 'İptal et (${_iptalAdedi(k)} adet)' : 'İptal et'),
             ),
           if (k.ikram && _ikramEder)
             TextButton.icon(
