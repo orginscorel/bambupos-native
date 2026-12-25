@@ -1379,7 +1379,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   int? get _surum => _versiyon(_detay?.ham) ?? _versiyon(_secili?.ham);
   static int? _versiyon(Json? h) => h == null || h['version'] == null ? null : tamSayi(h['version']);
 
-  /// Restoran (kafe dahil) ve self kafe: Düzelt'te adet azaltma düğmesi hiç yok (2026-12-26 kararı).
+  /// Restoran (kafe dahil) ve self kafe: Düzelt'te adet kutusu (−/+) hiç yok (2026-12-26 kararı).
   bool get _azaltmaYok {
     final tur = _o.isletmeTuru['tur']?.toString() ?? 'restoran';
     return tur == 'restoran' || tur == 'kafe_self';
@@ -3726,20 +3726,17 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         padding: const EdgeInsets.only(top: 6),
         decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
         child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          // 1.2.203: restoran/kafe ve self kafede Düzelt'te adet kutusu (−/+) hiç yok — ürün ekranından
+          // eklenir, düşürme yalnız nedenli İptal.
           if (_kalemDuzenler && !k.ikram) ...[
-            Container(
+            if (!_azaltmaYok) Container(
               decoration: BoxDecoration(color: Renk.yuzey, borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgiKoyu)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                // 1.2.202: restoran/kafe ve self kafede Düzelt'te adet azaltma YOK — eklemek serbest,
-                // düşürmek yalnız nedenli İptal. Diğer türlerde gönderilmemiş adet azalır (1.2.201).
-                if (!_azaltmaYok)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: k.adet <= 1 || _mesgul || !_azaltilabilir(k) ? null : () => _adet(k, k.adet - 1),
-                    icon: const Icon(Icons.remove_rounded, size: 16),
-                  )
-                else
-                  const SizedBox(width: 10),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: k.adet <= 1 || _mesgul || !_azaltilabilir(k) ? null : () => _adet(k, k.adet - 1),
+                  icon: const Icon(Icons.remove_rounded, size: 16),
+                ),
                 Text('${k.adet}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 IconButton(
                   visualDensity: VisualDensity.compact,
