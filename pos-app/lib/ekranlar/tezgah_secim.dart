@@ -1408,16 +1408,19 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         boxShadow: const [BoxShadow(color: Color(0x590F172A), blurRadius: 24, spreadRadius: -18, offset: Offset(0, -10))],
       ),
       child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(16)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _kutuDugme(Icons.remove_rounded, 'Azalt', () => _adetAyarla(math.max(1, _adet - 1)), boyut: 46, kenarsiz: true),
-            SizedBox(width: 44, child: Text('$_adet', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.yazi))),
-            _kutuDugme(Icons.add_rounded, 'Artır', () => _adetAyarla(math.min(30, _adet + 1)), boyut: 46, kenarsiz: true),
-          ]),
-        ),
-        const SizedBox(width: 14),
+        // 2026-12-26: sepetteki satır düzeltilirken adet kutusu yok (web ile aynı).
+        if (!widget.duzenle) ...[
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: Renk.ic, borderRadius: BorderRadius.circular(16)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _kutuDugme(Icons.remove_rounded, 'Azalt', () => _adetAyarla(math.max(1, _adet - 1)), boyut: 46, kenarsiz: true),
+              SizedBox(width: 44, child: Text('$_adet', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.yazi))),
+              _kutuDugme(Icons.add_rounded, 'Artır', () => _adetAyarla(math.min(30, _adet + 1)), boyut: 46, kenarsiz: true),
+            ]),
+          ),
+          const SizedBox(width: 14),
+        ],
         Expanded(
           child: Container(
             height: 54,
