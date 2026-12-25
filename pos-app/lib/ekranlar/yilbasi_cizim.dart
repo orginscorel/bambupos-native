@@ -311,11 +311,19 @@ abstract final class YilbasiCizim {
   }
 
   /// Noel şapkası: [m] daire merkezi, [r] daire yarıçapı (önizleme: translate(cx+r·.12, cy−r·.9) rotate(16) scale(r/68)).
-  static void sapka(Canvas c, Offset m, double r) {
+  /// [kenar] (PIN ekranı, 2026-12-25): şapka dairenin sağ üst kenarına, dışarı doğru
+  /// oturur; logoyu tepeden tabana dolduran işletme logolarının (ör. Cofil) içeriğini kapatmaz.
+  static void sapka(Canvas c, Offset m, double r, {bool kenar = false}) {
     c.save();
-    c.translate(m.dx + r * .12, m.dy - r * .9);
-    c.rotate(16 * math.pi / 180);
-    c.scale(r / 68);
+    if (kenar) {
+      c.translate(m.dx + r * .5, m.dy - r * 1.2);
+      c.rotate(26 * math.pi / 180);
+      c.scale(r / 68 * .82);
+    } else {
+      c.translate(m.dx + r * .12, m.dy - r * .9);
+      c.rotate(16 * math.pi / 180);
+      c.scale(r / 68);
+    }
     final p = Path()
       ..moveTo(-46, 8)
       ..cubicTo(-38, -38, 4, -62, 40, -52)

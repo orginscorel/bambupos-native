@@ -466,5 +466,5 @@ abstract final class _YilbasiCizici {
     YilbasiCizim.isiklar(c, tel, math.max(12, (34 * sx).round()), r: 7, t: s.t, durgun: s.durgun);
   }
 
-  static void _sapka(Canvas c, Rect logo) => YilbasiCizim.sapka(c, logo.center, logo.width / 2 * .95);
+  static void _sapka(Canvas c, Rect logo) => YilbasiCizim.sapka(c, logo.center, logo.width / 2 * .95, kenar: true);
 }
