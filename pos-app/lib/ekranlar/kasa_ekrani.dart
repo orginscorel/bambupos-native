@@ -1378,6 +1378,13 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   int? get _surum => _versiyon(_detay?.ham) ?? _versiyon(_secili?.ham);
   static int? _versiyon(Json? h) => h == null || h['version'] == null ? null : tamSayi(h['version']);
 
+  /// Adet azaltma yalnız gönderilmemiş adette (ya da ödenmemiş hazırlıksız üründe) — Çamlık/Roka 2026-12-26.
+  bool _azaltilabilir(Kalem k) {
+    if (k.durum == 'placed') return true;
+    if (k.hazirliksiz && k.durum == 'served' && !k.odendi && !k.ikram && !k.iade && tamSayi(k.ham['discount_minor']) == 0) return true;
+    return k.bekleyenAdet > 0;
+  }
+
   Future<void> _adet(Kalem k, int yeni) => _islem(
         () => _api.put('$_oyol/items/${k.id}', {'qty': yeni, 'expected_version': _surum}),
         ok: 'Adet güncellendi',
@@ -3699,7 +3706,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  onPressed: k.adet <= 1 || _mesgul ? null : () => _adet(k, k.adet - 1),
+                  // 1.2.201: hazırlığa gitmiş adet azaltılamaz (yalnız nedenli İptal) — sunucu da reddeder.
+                  onPressed: k.adet <= 1 || _mesgul || !_azaltilabilir(k) ? null : () => _adet(k, k.adet - 1),
                   icon: const Icon(Icons.remove_rounded, size: 16),
                 ),
                 Text('${k.adet}', style: const TextStyle(fontWeight: FontWeight.w700)),
