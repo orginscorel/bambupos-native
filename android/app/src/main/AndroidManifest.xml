@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Özel gün simgesi arka plan işi yeniden başlatmadan sonra da sürsün (JobScheduler setPersisted). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Uygulama içi güncelleme (APK) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -278,6 +280,8 @@
                 <action android:name="${applicationId}.ACTION_INSTALL_COMPLETE"/>
             </intent-filter>
         </receiver>
+            <!-- Özel gün simgesi: uygulama kapalıyken de takvime uyar (SimgeIsi.kt). -->
+        <service android:name=".SimgeIsi" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
     </application>
     <queries>
         <intent><action android:name="android.intent.action.PROCESS_TEXT"/><data android:mimeType="text/plain"/></intent>
