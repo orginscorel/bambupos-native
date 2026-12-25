@@ -3035,13 +3035,15 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     // üstte, ad altta; 8px köşe). Hesap · İndirim · Ürün ekle yan yana; dar
     // ekranda ad küçülür, satır asla taşmaz.
     final araclarListesi = <_AracDugmesi>[
-      if (d != null && (_kalemDuzenler || _ikramEder) && _duzenlenebilir)
+      // 1.2.204 (web 0.40.18): restoran/kafe ve self kafede kasada Düzelt yok — ikram ve
+      // iptal/iade seçim şeridinden, ekleme ürün ekranından, gönderilmiş iptal adisyon ekranından.
+      if (d != null && (_kalemDuzenler || _ikramEder) && _duzenlenebilir && !_azaltmaYok)
         _AracDugmesi(
           sik: sik,
           key: const ValueKey('kasa-duzelt'),
           ikon: _duzelt ? Icons.check_rounded : Icons.edit_outlined,
           ad: _duzelt ? 'Bitir' : 'Düzelt',
-          ipucu: _duzelt ? 'Düzenlemeyi bitir' : 'Ürünleri düzelt (adet, ikram, çıkar)',
+          ipucu: _duzelt ? 'Düzenlemeyi bitir' : 'Ürünleri düzelt (adet, ikram, çıkar, iptal)',
           renk: _duzelt ? Renk.durumUstu : Renk.ikinci,
           zemin: _duzelt ? Renk.marka : Renk.ic,
           kenar: _duzelt ? Renk.marka : Renk.cizgi,

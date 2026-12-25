@@ -114,7 +114,7 @@ Map<String, (int, String)> _kasaYanitlari() {
 }
 
 Future<(UygulamaDurumu, _Sunucu)> _kur(WidgetTester t,
-    {required bool manuel, Map<String, (int, String)> ek = const {}, Size boyut = const Size(1280, 800), Widget? ekran, List<String> ekYetki = const []}) async {
+    {required bool manuel, Map<String, (int, String)> ek = const {}, Size boyut = const Size(1280, 800), Widget? ekran, List<String> ekYetki = const [], String? tur}) async {
   // Test yazı tipi (Ahem) her harfi kare çizer; dar kartlardaki taşma
   // uyarıları gerçek cihazda yoktur — bu testin konusu değil.
   final onceki = FlutterError.onError;
@@ -130,6 +130,7 @@ Future<(UygulamaDurumu, _Sunucu)> _kur(WidgetTester t,
   final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
   ham['yetkiler'] = [...(ham['yetkiler'] as List), 'payments.take', 'orders.discount', 'orders.view', 'orders.update', ...ekYetki];
   ham['eklentiler'] = {...(ham['eklentiler'] as Map), 'manuel_iskonto': manuel};
+  if (tur != null) ham['isletme_turu'] = {...((ham['isletme_turu'] as Map?) ?? const {}), 'tur': tur};
   final sunucu = _Sunucu({..._kasaYanitlari(), '/api/v1/uygulama/oturum': (200, jsonEncode(ham)), ...ek});
   final d = UygulamaDurumu.test(Api.bellekte(sunucu), await SharedPreferences.getInstance(), Directory.systemTemp.createTempSync('bbpos').path);
   await t.runAsync(d.oturumuYenile);
@@ -989,7 +990,7 @@ void main() {
     });
 
     testWidgets('düzelt kipindeki İkram yap da aynı onay penceresini açar', (t) async {
-      final (d, s) = await _kur(t, manuel: false, ek: yanit(), ekYetki: const ['orders.comp']);
+      final (d, s) = await _kur(t, manuel: false, ek: yanit(), ekYetki: const ['orders.comp'], tur: 'market');
       await t.tap(find.byKey(const ValueKey('kasa-duzelt')));
       await t.pump();
       await t.tap(find.text('İkram yap').first);
@@ -1035,10 +1036,21 @@ void main() {
     });
 
     testWidgets('Düzelt: ödenmiş satırda düzeltme çubuğu (adet / Değiştir / Çıkar / İkram) yok', (t) async {
-      final (d, _) = await _kur(t, manuel: false, ek: yanit(tostOdendi: true));
+      final (d, _) = await _kur(t, manuel: false, ek: yanit(tostOdendi: true), tur: 'market');
       await t.tap(find.byKey(const ValueKey('kasa-duzelt')));
       await t.pump();
       expect(find.text('Değiştir'), findsOneWidget); // yalnız ödenmemiş Çay
+      await _bitir(t, d);
+    });
+
+    testWidgets('1.2.204: restoran ve self kafede kasada Düzelt düğmesi yok', (t) async {
+      for (final tur in ['restoran', 'kafe_self']) {
+        final (d, _) = await _kur(t, manuel: false, ek: yanit(), tur: tur);
+        expect(find.byKey(const ValueKey('kasa-duzelt')), findsNothing, reason: tur);
+        await _bitir(t, d);
+      }
+      final (d, _) = await _kur(t, manuel: false, ek: yanit(), tur: 'market');
+      expect(find.byKey(const ValueKey('kasa-duzelt')), findsOneWidget);
       await _bitir(t, d);
     });
 
