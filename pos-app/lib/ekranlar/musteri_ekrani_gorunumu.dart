@@ -760,7 +760,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                   gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
                 ),
               ),
-              if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE)))),
+              if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE), _c('kose', 0xFF1E1B4B)))),
               icerik,
             ] else ...[
             ColoredBox(color: _zemin),
@@ -1251,7 +1251,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
         ),
       ),
-      if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE)))),
+      if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE), _c('kose', 0xFF1E1B4B)))),
       if (og.etkin) MusteriTemaKatmani(tema: og, on: false, anahtarlar: _tk, durum: kd, dikey: dikey),
       if (dikey)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2755,8 +2755,11 @@ class _SahneBoya extends CustomPainter {
 
 /// v5 kavis zemini (web .kv-sv birebir; viewBox 1600×900, oran gözetmeden gerilir).
 class _KavisBoya extends CustomPainter {
-  _KavisBoya(this.k1, this.k2, this.k3, this.parilti, this.cizgi);
+  _KavisBoya(this.k1, this.k2, this.k3, this.parilti, this.cizgi, [this.kose = const Color(0xFF1E1B4B)]);
   final Color k1, k2, k3, parilti, cizgi;
+
+  /// Sağ alt koyu köşe (2026-12-25: sunucu `kose` jetonu — özel gün tonunda tona uyar).
+  final Color kose;
 
   @override
   void paint(Canvas c, Size s) {
@@ -2797,12 +2800,12 @@ class _KavisBoya extends CustomPainter {
       ..cubicTo(1380 * sx, 760 * sy, 1170 * sx, 810 * sy, 1000 * sx, 900 * sy)
       ..lineTo(1600 * sx, 900 * sy)
       ..close();
-    c.drawPath(kose, Paint()..color = const Color(0xFF1E1B4B).withValues(alpha: .35));
+    c.drawPath(kose, Paint()..color = this.kose.withValues(alpha: .35));
     c.clipRect(alan);
   }
 
   @override
-  bool shouldRepaint(_KavisBoya o) => o.k1 != k1 || o.k2 != k2 || o.k3 != k3 || o.parilti != parilti || o.cizgi != cizgi;
+  bool shouldRepaint(_KavisBoya o) => o.k1 != k1 || o.k2 != k2 || o.k3 != k3 || o.parilti != parilti || o.cizgi != cizgi || o.kose != kose;
 }
 
 /// v5 ödendi tiki: 0→1 çizilir (web .kv-tik path).

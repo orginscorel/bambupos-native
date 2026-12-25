@@ -27,11 +27,15 @@ import '../app/dokun.dart';
 
 /// Giriş sahnesinin sabit paleti (açık/koyu temadan bağımsız: zemin hep mor, panel hep beyaz).
 abstract final class GirisRenk {
-  static const marka = Color(0xFF4F46E5);
-  static const marka2 = Color(0xFF6366F1);
-  static const markaKoyu = Color(0xFF3730A3);
-  static const markaAcik = Color(0xFFEEF0FF);
-  static const pasif = Color(0xFFA5B4FC);
+  /// RENK TONU (2026-12-25): PIN / kilit ekranında özel gün tonu seçiliyse marka renkleri ona geçer.
+  /// [GirisZemini] çizilirken ayarlanır (tema kapalı ekranlarda — cihaz tanımlama — null).
+  static PinTonu? ton;
+
+  static Color get marka => ton?.marka ?? const Color(0xFF4F46E5);
+  static Color get marka2 => ton?.marka2 ?? const Color(0xFF6366F1);
+  static Color get markaKoyu => ton?.koyu ?? const Color(0xFF3730A3);
+  static Color get markaAcik => ton?.acik ?? const Color(0xFFEEF0FF);
+  static Color get pasif => ton?.soluk ?? const Color(0xFFA5B4FC);
   static const cizgi = Color(0xFFE4E6F0);
   static const cizgi2 = Color(0xFFD6D9E6);
   static const tusKenar = Color(0xFFE7E9F2);
@@ -60,12 +64,15 @@ class GirisZemini extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tema;
     final katman = t != null && PinTemaKatmani.cizilebilir(t);
+    // Ton yalnız tema yayındayken (sunucu zaten yalnız o zaman gönderir); alt ağaç bundan sonra kurulur.
+    final ton = katman ? t.ton : null;
+    GirisRenk.ton = ton;
     Widget kat(bool on) => Positioned.fill(
           key: ValueKey(on ? 'pin-tema-on' : 'pin-tema-arka'),
           child: IgnorePointer(child: RepaintBoundary(child: PinTemaKatmani(tema: t!, on: on, kok: context))),
         );
     return Stack(children: [
-      const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _ZeminBoyaci()))),
+      Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _ZeminBoyaci(ton)))),
       if (katman) kat(false),
       Positioned.fill(key: const ValueKey('giris-icerik'), child: child),
       if (katman) kat(true),
@@ -75,7 +82,8 @@ class GirisZemini extends StatelessWidget {
 
 /// Tasarımdaki SVG (viewBox 1600×1000, preserveAspectRatio=none) birebir.
 class _ZeminBoyaci extends CustomPainter {
-  const _ZeminBoyaci();
+  const _ZeminBoyaci([this.ton]);
+  final PinTonu? ton;
 
   @override
   void paint(Canvas c, Size s) {
@@ -83,11 +91,11 @@ class _ZeminBoyaci extends CustomPainter {
     c.drawRect(
       r,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2E2A8F), Color(0xFF3B30C4), Color(0xFF2A2378)],
-          stops: [0, .45, 1],
+          colors: ton == null ? const [Color(0xFF2E2A8F), Color(0xFF3B30C4), Color(0xFF2A2378)] : [ton!.arka1, ton!.arka2, ton!.arka3],
+          stops: const [0, .45, 1],
         ).createShader(r),
     );
     final sx = s.width / 1600, sy = s.height / 1000;
@@ -105,11 +113,11 @@ class _ZeminBoyaci extends CustomPainter {
     c.drawPath(
       sol,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF6366F1), Color(0xFF7C3AED), Color(0xFF4F46E5)],
-          stops: [0, .55, 1],
+          colors: ton == null ? const [Color(0xFF6366F1), Color(0xFF7C3AED), Color(0xFF4F46E5)] : [ton!.z1, ton!.z2, ton!.z3],
+          stops: const [0, .55, 1],
         ).createShader(solKutu),
     );
     c.drawPath(
@@ -118,7 +126,7 @@ class _ZeminBoyaci extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-.8, -.9),
           radius: .7,
-          colors: [const Color(0xFFA5B4FC).withValues(alpha: .55), const Color(0x00A5B4FC)],
+          colors: [(ton?.parlak ?? const Color(0xFFA5B4FC)).withValues(alpha: .55), (ton?.parlak ?? const Color(0xFFA5B4FC)).withValues(alpha: 0)],
         ).createShader(solKutu),
     );
     c.drawPath(egri(0), Paint()
@@ -130,18 +138,18 @@ class _ZeminBoyaci extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0x1FC7D2FE),
+        ..color = (ton?.soluk ?? const Color(0xFFC7D2FE)).withValues(alpha: .12),
     );
     final alt = Path()
       ..moveTo(s.width, p(0, 780).dy)
       ..cubicTo(p(1360, 0).dx, p(0, 840).dy, p(1130, 0).dx, p(0, 890).dy, p(940, 0).dx, s.height)
       ..lineTo(s.width, s.height)
       ..close();
-    c.drawPath(alt, Paint()..color = const Color(0x591E1B4B));
+    c.drawPath(alt, Paint()..color = (ton?.koyuAlt ?? const Color(0xFF1E1B4B)).withValues(alpha: .35));
   }
 
   @override
-  bool shouldRepaint(covariant _ZeminBoyaci old) => false;
+  bool shouldRepaint(covariant _ZeminBoyaci old) => old.ton?.ad != ton?.ad;
 }
 
 /* ═══════════════════════ ÜST ÇUBUK ═══════════════════════ */
@@ -215,12 +223,12 @@ class GirisUstCubuk extends StatelessWidget {
       const BeyazLogo(boyut: 34),
       const SizedBox(width: 10),
       if (g >= 480) ...[
-        const Text.rich(
+        Text.rich(
           TextSpan(children: [
-            TextSpan(text: 'BamBum', style: TextStyle(color: Colors.white)),
-            TextSpan(text: 'POS', style: TextStyle(color: Color(0xFFC7D2FE))),
+            const TextSpan(text: 'BamBum', style: TextStyle(color: Colors.white)),
+            TextSpan(text: 'POS', style: TextStyle(color: GirisRenk.ton?.soluk ?? const Color(0xFFC7D2FE))),
           ]),
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.2),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.2),
         ),
         Container(width: 1, height: 30, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0x40FFFFFF)),
       ],
@@ -486,8 +494,11 @@ class YuvarlakIsletmeLogosu extends StatelessWidget {
   Widget build(BuildContext context) {
     final harf = Container(
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F46E5), Color(0xFF312E81)]),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: GirisRenk.ton == null ? const [Color(0xFF4F46E5), Color(0xFF312E81)] : [GirisRenk.ton!.marka2, GirisRenk.ton!.koyu]),
       ),
       child: Text(basHarfler(isim), style: TextStyle(color: Colors.white, fontSize: boyut * .34, fontWeight: FontWeight.w800, letterSpacing: -.5)),
     );
@@ -658,7 +669,7 @@ class _GirisBildirimleriState extends State<GirisBildirimleri> with WidgetsBindi
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
                 child: Row(children: [
-                  const Icon(Icons.notifications_rounded, size: 20, color: GirisRenk.marka),
+                  Icon(Icons.notifications_rounded, size: 20, color: GirisRenk.marka),
                   const SizedBox(width: 8),
                   Text('Bildirimler · ${_m.toplam}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: GirisRenk.yazi)),
                   const Spacer(),
@@ -1144,7 +1155,8 @@ class GirisIskeleti extends StatelessWidget {
   Widget _zemin(Widget icerik) => pinTemasi
       ? ValueListenableBuilder<PinTemasi>(
           valueListenable: PinTemasi.guncel,
-          builder: (_, t, c) => GirisZemini(tema: t, child: c!),
+          // Ton değişince içerik yeniden kurulur (GirisRenk okuyan sabit alt ağaçlar yeni rengi alsın).
+          builder: (_, t, c) => GirisZemini(tema: t, child: KeyedSubtree(key: ValueKey('ton-${t.ton?.ad}'), child: c!)),
           child: icerik,
         )
       : GirisZemini(child: icerik);

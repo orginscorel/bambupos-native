@@ -245,7 +245,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
                     boxShadow: hata
                         ? const [BoxShadow(color: Color(0x1ADC2626), spreadRadius: 3)]
                         : dolu
-                        ? const [BoxShadow(color: Color(0x1F4F46E5), spreadRadius: 3)]
+                        ? [BoxShadow(color: GirisRenk.marka.withValues(alpha: .12), spreadRadius: 3)]
                         : null,
                   ),
                   child: Row(
@@ -298,7 +298,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
               return DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: etkin ? const [BoxShadow(color: GirisRenk.markaKoyu, offset: Offset(0, 2)), BoxShadow(color: Color(0x384F46E5), blurRadius: 18, offset: Offset(0, 8))] : null,
+                  boxShadow: etkin ? [BoxShadow(color: GirisRenk.markaKoyu, offset: const Offset(0, 2)), BoxShadow(color: GirisRenk.marka.withValues(alpha: .22), blurRadius: 18, offset: const Offset(0, 8))] : null,
                 ),
                 child: FilledButton(
                   onPressed: etkin ? _gir : null,
@@ -337,7 +337,7 @@ class _PinEkraniState extends State<PinEkrani> with SingleTickerProviderStateMix
           child: Dokun(
             borderRadius: BorderRadius.circular(11),
             highlightColor: GirisRenk.markaAcik,
-            splashColor: const Color(0x334F46E5),
+            splashColor: GirisRenk.marka.withValues(alpha: .2),
             // ANINDA TEPKİ (2026-12-16): tuş parmak DEĞDİĞİ an işler (bırakınca değil);
             // dalga efekti aynen kalır. Hızlı art arda basışta her dokunuş sayılır.
             onTapDown: (_) => bas(),

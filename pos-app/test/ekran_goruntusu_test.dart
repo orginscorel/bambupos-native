@@ -1311,6 +1311,13 @@ void main() {
       testWidgets('pin-tema yilbasi $ad', (t) => ciz(t, boyut, yilbasi, 'app-$ad'), skip: _dizin == null);
     }
     testWidgets('pin-tema durgun 1366', (t) => ciz(t, const Size(1366, 768), {...yilbasi, 'durgun': true}, 'app-durgun-1366'), skip: _dizin == null);
+    // RENK TONU (2026-12-25): Noel kırmızısı (Cofil örneğinden ölçülen renkler; sunucu TONLAR ile aynı).
+    const kirmizi = {'ad': 'kirmizi', 'z1': '#ee163b', 'z2': '#c8042e', 'z3': '#b80129', 'parlak': '#f0143c',
+      'arka1': '#6e021b', 'arka2': '#5a0117', 'arka3': '#3f010f', 'koyu_alt': '#2a000a',
+      'marka': '#cb3441', 'marka2': '#e4173d', 'koyu': '#a3122a', 'acik': '#fde4e7', 'soluk': '#f2a1ab'};
+    for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('1024', const Size(1024, 768)), ('390', const Size(390, 844))]) {
+      testWidgets('pin-tema kirmizi $ad', (t) => ciz(t, boyut, {...yilbasi, 'ton': kirmizi}, 'app-kirmizi-$ad'), skip: _dizin == null);
+    }
     testWidgets('pin-tema standart 1366 (alan yok ve standart birebir)', (t) async {
       await ciz(t, const Size(1366, 768), null, 'app-standart-1366');
       await ciz(t, const Size(1366, 768), {'tema': 'standart'}, 'app-standart2-1366');
