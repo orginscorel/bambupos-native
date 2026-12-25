@@ -1377,7 +1377,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             margin: EdgeInsets.only(top: 2.2 * u, bottom: 1.6 * u),
             decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x59FFFFFF), Color(0x00FFFFFF)])),
           ),
-        if (_goster('selam') && !kucuk) Text('$_selam, hoş geldiniz', textAlign: TextAlign.center, style: TextStyle(fontSize: 1.5 * u, fontWeight: FontWeight.w600, color: Colors.white)),
+        // Özel gün v3: sunucu `metin.selam` (ör. "Hayırlı Ramazanlar") karşılama satırının yerine; yoksa bugünkü.
+        if (_goster('selam') && !kucuk) Text(_ozelGun.metinSelam ?? '$_selam, hoş geldiniz', textAlign: TextAlign.center, style: TextStyle(fontSize: 1.5 * u, fontWeight: FontWeight.w600, color: Colors.white)),
         if (_goster('ipucu'))
           Padding(
             padding: EdgeInsets.only(top: .4 * u),

@@ -12,6 +12,13 @@
 //
 // Bilinmeyen tema adı (yeni sunucu, eski uygulama) = standart. Yeni tema:
 // [bilinenTemalar]'a ad + pin_temasi_katmani.dart'ta çizici.
+//
+// ÖZEL GÜN v3 (2026-12-25, SOZLESME.md): yeni temalar (ramazan, bayramlar, milli günler, anma,
+// sevgililer, 8 Mart, kahve, öğretmenler) aynı nesneyle gelir; ek alanlar:
+//   "gorunum" çizim takımı (yoksa temadan türetilir; bilinmeyen = standart),
+//   "ogeler"  ROL anahtarları zincir/tane/rozet/kose/gezen (yoksa açık; yılbaşında eski anahtarlar da),
+//   "metin"   {selam, kisa, serit} (müşteri ekranı karşılama satırı, POS işletme kartı, alt şerit).
+// Çizim: ozel_gun_cizim.dart (yılbaşı yolu değişmedi).
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -20,12 +27,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 @immutable
 class PinTemasi {
-  const PinTemasi._(this.tema, this.ogeler, this.karTaban, this.durgun, this.surum, [this.ton]);
+  const PinTemasi._(this.tema, this.ogeler, this.karTaban, this.durgun, this.surum, [this.ton, this.gorunum = 'yilbasi', this.metin = const {}]);
 
-  static const standart = PinTemasi._('standart', <String>{}, 0, false, '');
+  static const standart = PinTemasi._('standart', <String>{}, 0, false, '', null, 'standart');
 
   /// Bu sürümün çizebildiği temalar.
-  static const bilinenTemalar = {'yilbasi'};
+  static const bilinenTemalar = {
+    'yilbasi', 'ramazan', 'ramazan_bayrami', 'kurban', 'nisan23', 'mayis19', 'agustos30', 'ekim29', //
+    'kasim10', 'sevgililer', 'kadinlar8', 'kahve1', 'ogretmen24',
+  };
+
+  /// Çizim takımları (sunucu `gorunum`). Milli bayramlar (19 Mayıs / 30 Ağustos / 29 Ekim) tek takım.
+  static const bilinenGorunumler = {'yilbasi', 'ramazan', 'ramazan_bayrami', 'kurban', 'nisan23', 'milli', 'kasim10', 'sevgililer', 'kadinlar8', 'kahve1', 'ogretmen24'};
+
+  /// `gorunum` gelmezse temadan.
+  static String varsayilanGorunum(String tema) => const {'mayis19': 'milli', 'agustos30': 'milli', 'ekim29': 'milli'}[tema] ?? tema;
+
+  /// Rol öğeleri (yeni temalar; yoksa açık).
+  static const rolOgeleri = ['zincir', 'tane', 'rozet', 'kose', 'gezen'];
+
+  /// `metin` alanları.
+  static const metinAlanlari = ['selam', 'kisa', 'serit'];
 
   /// Yılbaşı öğeleri (sunucu `ogeler` göndermezse hepsi açık).
   static const yilbasiOgeleri = ['kar', 'isik', 'kardan', 'noel', 'sapka', 'ortu'];
@@ -47,6 +69,16 @@ class PinTemasi {
   /// PIN / kilit ekranının zemin + vurgu rengi ve müşteri ekranının köşesi buna uyar.
   final PinTonu? ton;
 
+  /// Çizim takımı ([bilinenGorunumler]); standartta 'standart'.
+  final String gorunum;
+
+  /// Sunucu metinleri (selam / kisa / serit); olmayan alan yok.
+  final Map<String, String> metin;
+
+  String? get metinSelam => metin['selam'];
+  String? get metinKisa => metin['kisa'];
+  String? get metinSerit => metin['serit'];
+
   bool get etkin => tema != 'standart';
   bool oge(String ad) => ogeler.contains(ad);
 
@@ -62,35 +94,61 @@ class PinTemasi {
     if (v is! Map) return standart;
     final tema = v['tema'];
     if (tema is! String || !bilinenTemalar.contains(tema)) return standart;
+    final gh = v['gorunum'];
+    final String gorunum;
+    if (gh == null || gh == '') {
+      gorunum = varsayilanGorunum(tema);
+    } else if (gh is String && bilinenGorunumler.contains(gh)) {
+      gorunum = gh;
+    } else {
+      return standart; // bu sürümün çizemediği görünüm
+    }
     final ham = v['ogeler'];
     final ogeler = <String>{};
-    for (final o in yilbasiOgeleri) {
+    for (final o in [if (gorunum == 'yilbasi') ...yilbasiOgeleri, ...rolOgeleri]) {
       final d = ham is Map ? ham[o] : null;
       // Alan yoksa açık; açıkça false/0 ise kapalı.
       if (d == null || d == true || d == 1 || d == '1' || d == 'true') ogeler.add(o);
     }
     final yog = karYogunluklari[v['kar_yogunluk']] ?? karYogunluklari['orta']!;
-    final durgun = v['durgun'] == true || v['durgun'] == 1;
-    return PinTemasi._(tema, ogeler, yog, durgun, (v['surum'] ?? '').toString(), PinTonu.coz(v['ton']));
+    // 10 Kasım anma: hiç hareket yok (sunucu da gönderir; burada güvence).
+    final durgun = v['durgun'] == true || v['durgun'] == 1 || gorunum == 'kasim10';
+    final mh = v['metin'];
+    final metin = <String, String>{
+      if (mh is Map)
+        for (final k in metinAlanlari)
+          if (mh[k] is String && (mh[k] as String).trim().isNotEmpty) k: (mh[k] as String).trim(),
+    };
+    return PinTemasi._(tema, ogeler, yog, durgun, (v['surum'] ?? '').toString(), PinTonu.coz(v['ton']), gorunum, metin);
   }
 
   Map<String, Object> toJson() => etkin
       ? {
           'tema': tema,
-          'ogeler': {for (final o in yilbasiOgeleri) o: ogeler.contains(o)},
+          'gorunum': gorunum,
+          'ogeler': {for (final o in [if (gorunum == 'yilbasi') ...yilbasiOgeleri, ...rolOgeleri]) o: ogeler.contains(o)},
           'kar_yogunluk': karYogunluklari.entries.firstWhere((e) => e.value == karTaban, orElse: () => const MapEntry('orta', 90)).key,
           'durgun': durgun,
           'surum': surum,
+          if (metin.isNotEmpty) 'metin': metin,
           if (ton != null) 'ton': ton!.toJson(),
         }
       : {'tema': 'standart'};
 
   @override
   bool operator ==(Object other) =>
-      other is PinTemasi && other.tema == tema && setEquals(other.ogeler, ogeler) && other.karTaban == karTaban && other.durgun == durgun && other.surum == surum && other.ton?.ad == ton?.ad;
+      other is PinTemasi &&
+      other.tema == tema &&
+      other.gorunum == gorunum &&
+      setEquals(other.ogeler, ogeler) &&
+      other.karTaban == karTaban &&
+      other.durgun == durgun &&
+      other.surum == surum &&
+      other.ton?.ad == ton?.ad &&
+      mapEquals(other.metin, metin);
 
   @override
-  int get hashCode => Object.hash(tema, Object.hashAllUnordered(ogeler), karTaban, durgun, surum, ton?.ad);
+  int get hashCode => Object.hash(tema, gorunum, Object.hashAllUnordered(ogeler), karTaban, durgun, surum, ton?.ad, Object.hashAll(metin.values));
 
   /// PIN ekranı dinler.
   static final guncel = ValueNotifier<PinTemasi>(standart);

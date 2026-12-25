@@ -21,10 +21,11 @@ import '../core/animasyonsuz.dart';
 import '../core/cizim_modu.dart';
 import '../core/ozel_gun_temasi.dart';
 import '../core/pin_temasi.dart';
+import 'ozel_gun_cizim.dart';
 import 'yilbasi_cizim.dart';
 
-/// Bu sürümde çizicisi olan temalar.
-bool ozelGunCizilebilir(PinTemasi t) => t.etkin && t.tema == 'yilbasi';
+/// Bu sürümde çizicisi olan temalar (yılbaşı + özel gün v3 görünümleri).
+bool ozelGunCizilebilir(PinTemasi t) => t.etkin && (t.gorunum == 'yilbasi' || OzelGunTakimi.tablo.containsKey(t.gorunum));
 
 /* ═══════════════════════ ORTAK: ÖLÇÜM ═══════════════════════ */
 
@@ -313,15 +314,28 @@ class OzelGunSerit extends StatelessWidget {
   @visibleForTesting
   static final rapor = <SeritTuru, Map<String, Object?>>{};
 
+  /// Üst/alt bölüm teması (test geçersiz kılması dahil) — POS işletme kartı selamı ([PinTemasi.metinKisa]) için.
+  static Widget temaIle({required Widget Function(BuildContext c, PinTemasi t) builder}) {
+    final t = testTema;
+    if (t != null) return Builder(builder: (c) => builder(c, t));
+    return ValueListenableBuilder<PinTemasi>(valueListenable: OzelGunTemasi.ustAlt, builder: (c, t, _) => builder(c, ozelGunCizilebilir(t) ? t : PinTemasi.standart));
+  }
+
+  Widget _sar(PinTemasi t, Widget ch) {
+    if (!ozelGunCizilebilir(t)) return ch;
+    // 2026-12-25: yılbaşında alt şerit süsü kaldırıldı (küçük ekranda menüyle çakışıyordu); yalnız üst bölüm.
+    // Özel gün v3: alt şeritte yalnız üst kenarda ince bant + boşluk yeterse selam (menüye binmez).
+    if (tur == SeritTuru.alt && t.gorunum == 'yilbasi') return ch;
+    return _SeritSarici(tur: tur, tema: t, ustBosluk: ustBosluk, child: ch);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // 2026-12-25: alt şerit süsü kaldırıldı (küçük ekranda menüyle çakışıyordu); yalnız üst bölüm.
-    if (tur == SeritTuru.alt) return child;
     final t = testTema;
-    if (t != null) return ozelGunCizilebilir(t) ? _SeritSarici(tur: tur, tema: t, ustBosluk: ustBosluk, child: child) : child;
+    if (t != null) return _sar(t, child);
     return ValueListenableBuilder<PinTemasi>(
       valueListenable: OzelGunTemasi.ustAlt,
-      builder: (_, t, ch) => ozelGunCizilebilir(t) ? _SeritSarici(tur: tur, tema: t, ustBosluk: ustBosluk, child: ch!) : ch!,
+      builder: (_, t, ch) => _sar(t, ch!),
       child: child,
     );
   }
@@ -353,7 +367,8 @@ class _SeritSariciState extends State<_SeritSarici> {
           child: TemaCizimKatmani(
             tema: widget.tema,
             // Alt şeritte yalnız kardan adam sallanır; ışık zinciri olan üst sırada ampuller yanıp söner.
-            hareketli: true,
+            // Özel gün v3 alt şeridi (bant + yazı) durağan: kare istemez.
+            hareketli: !(widget.tur == SeritTuru.alt && widget.tema.gorunum != 'yilbasi'),
             ciz: _ciz,
             imza: _imza,
           ),
@@ -378,6 +393,11 @@ class _SeritSariciState extends State<_SeritSarici> {
     if (h == null || !h.hasSize) return;
     final tm = widget.tema;
     final r = TemaOlcum.rect(h, k.ben) ?? Offset.zero & boyut;
+    if (tm.gorunum != 'yilbasi') {
+      final tk = OzelGunTakimi.icin(tm);
+      if (tk != null) _ozel(c, r, h, k, tm, tk);
+      return;
+    }
     switch (widget.tur) {
       case SeritTuru.panelUst:
         _panelUst(c, r, h, k, tm);
@@ -387,6 +407,76 @@ class _SeritSariciState extends State<_SeritSarici> {
         _alt(c, r, h, k, tm);
       case SeritTuru.kart:
         _kart(c, r, h, k, tm);
+    }
+  }
+
+  /* ── ÖZEL GÜN v3 (motor.js posCiz): en üstte ince mini zincir (öğeler ~9 px), logoda rozet,
+     alt şerit üst kenarında ince bant + boş aralıkta selam. Çalışma alanında süs yok. ── */
+  void _ozel(Canvas c, Rect r, RenderBox h, TemaKare k, PinTemasi tm, OzelGunTakimi tk) {
+    final an = OzAn(k.t, k.durgun);
+    switch (widget.tur) {
+      case SeritTuru.panelUst:
+        final ust = math.max(r.top, r.bottom - 55);
+        OzelGunCizim.zincir(c, tk.zincir, r.left - 10, r.right + 10, ust - 1, .3, const [], an, mini: true);
+        final dolu = TemaOlcum.dolular(h, k.ben, azamiGen: r.width * .6);
+        final logo = dolu.where((q) => q.width >= 18 && q.width <= 60 && (q.width - q.height).abs() < 4 && q.left < r.left + 80).toList();
+        if (logo.isNotEmpty) _rozet(c, tk, logo.first, an);
+      case SeritTuru.ekranUst:
+        OzelGunCizim.zincir(c, tk.zincir, r.left - 14, r.right + 12, r.top - widget.ustBosluk - 1, .3, const [], an, mini: true);
+      case SeritTuru.kart:
+        Rect? logo;
+        TemaOlcum.gez(h, (x) {
+          if (logo != null || x is! RenderClipRRect) return;
+          final q = TemaOlcum.rect(x, k.ben);
+          if (q != null && q.width >= 30 && q.width <= 96 && (q.width - q.height).abs() < 6) logo = q;
+        });
+        if (logo != null) _rozet(c, tk, logo!, an);
+      case SeritTuru.alt:
+        _ozelAlt(c, r, h, k, tm, tk);
+    }
+  }
+
+  /// Logo karesinde rozet (web: .tz-logo .harf kutusu 4 px büyütülür, ölçek .62 — harf ~56 px).
+  static void _rozet(Canvas c, OzelGunTakimi tk, Rect logo, OzAn an) =>
+      OzelGunCizim.rozet(c, tk.rozet, logo.inflate(4), .62 * (logo.width / 56).clamp(.55, 1.3).toDouble(), an);
+
+  TextPainter? _yazi;
+  String _yaziAnahtar = '';
+
+  void _ozelAlt(Canvas c, Rect r, RenderBox h, TemaKare k, PinTemasi tm, OzelGunTakimi tk) {
+    OzelGunCizim.bant(c, tk.tane, r.left, r.right, r.top);
+    final rapor = <String, Object?>{'bosluk': 0.0, 'yazi': null};
+    OzelGunSerit.rapor[SeritTuru.alt] = rapor;
+    if (r.height > 64) return; // telefon: iki satır
+    final dolu = TemaOlcum.dolular(h, k.ben, azamiGen: r.width * .6);
+    final b = TemaOlcum.bosluklar(dolu, r.left + 8, r.right - 8);
+    if (b.isEmpty) return;
+    final (b1, b2) = b.first;
+    final gen = b2 - b1;
+    rapor['bosluk'] = gen;
+    rapor['dolu'] = dolu;
+    if (gen <= 120) return;
+    for (final m in [tm.metinSerit, tm.metinSelam, tm.metinKisa]) {
+      if (m == null) continue;
+      final a = '$m|${tk.marka.toARGB32()}';
+      if (a != _yaziAnahtar) {
+        _yaziAnahtar = a;
+        _yazi = TextPainter(
+          text: TextSpan(text: m, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: tk.marka)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+      }
+      final tp = _yazi!;
+      const simge = 40.0;
+      if (tp.width + simge + 30 > gen) continue;
+      final orta = r.top + r.height / 2;
+      final x = (b1 + b2) / 2 - tp.width / 2 + simge / 2 - 6;
+      tp.paint(c, Offset(x, orta - tp.height / 2));
+      OzelGunCizim.seritSimge(c, tk.rozet, x, orta, tk.marka);
+      rapor['yazi'] = m;
+      rapor['kutu'] = Rect.fromLTWH(x - simge, orta - 12, tp.width + simge, 24);
+      break;
     }
   }
 
@@ -575,6 +665,7 @@ class MusteriTemaKatmani extends StatefulWidget {
 }
 
 class _MusteriTemaKatmaniState extends State<MusteriTemaKatmani> {
+  final _taneler = OzTaneler();
   List<KarTanesi>? _kar;
   Size _karBoyut = Size.zero;
   double _sonT = -1;
@@ -605,6 +696,7 @@ class _MusteriTemaKatmaniState extends State<MusteriTemaKatmani> {
 
   // ── ARKA ──
   void _arka(Canvas c, Size s, TemaKare k) {
+    if (widget.tema.gorunum != 'yilbasi') return _ozelArka(c, s, k);
     final tm = widget.tema;
     final a = widget.anahtarlar;
     final kart = widget.kavis ? _r(a.kart, k.ben) : null;
@@ -719,6 +811,7 @@ class _MusteriTemaKatmaniState extends State<MusteriTemaKatmani> {
 
   // ── ÖN ──
   void _on(Canvas c, Size s, TemaKare k) {
+    if (widget.tema.gorunum != 'yilbasi') return _ozelOn(c, s, k);
     final tm = widget.tema;
     final a = widget.anahtarlar;
     final kk = _k(s);
@@ -734,6 +827,58 @@ class _MusteriTemaKatmaniState extends State<MusteriTemaKatmani> {
     final logo = _logo(k.ben);
     if (tm.oge('sapka') && logo != null) YilbasiCizim.sapka(c, logo.center, logo.width / 2);
     if (widget.durum == 'odendi' && kart != null) _dilek(c, kart, k);
+  }
+
+  /* ── ÖZEL GÜN v3 (motor.js meCiz) ── */
+
+  /// Arka: tanecikler, üst zincir (kartın ve sol üst sıranın arkasına inmez), köşe figürü kartın
+  /// solunda (cami sol sütunda alt yazının üstünde), gezen logonun hizasında sol gökyüzünde.
+  void _ozelArka(Canvas c, Size s, TemaKare k) {
+    final tk = OzelGunTakimi.icin(widget.tema);
+    if (tk == null) return;
+    final an = OzAn(k.t, k.durgun);
+    final a = widget.anahtarlar;
+    final kk = _k(s);
+    _taneler.guncelle(tk.tane, s, (tk.yildizli ? 70 : 60) * widget.tema.karTaban / 90, an);
+    final altSatir = widget.kavis ? _r(a.alt, k.ben) : null;
+    _taneler.ciz(c, delik: [if (altSatir != null) Rect.fromLTRB(0, altSatir.top - 4, altSatir.right + 8, altSatir.bottom + 4)]);
+    final kart = widget.kavis ? _r(a.kart, k.ben) : null;
+    final sol = widget.kavis ? _r(a.sol, k.ben) : null;
+    final logo = widget.kavis ? _logo(k.ben) : null;
+    // Sol üst sıra (BamBum POS · kasa): web .kv-ust gibi tek blok — ölçülen yazı/simge kutularının birleşimi.
+    // Kısa öğeler (kalp, bayrakçık, çiçek) sıranın üstünden geçer; uzun fenerler binmez.
+    Rect? ustSira;
+    final solKok = widget.kavis ? a.sol.currentContext?.findRenderObject() : null;
+    if (sol != null && solKok != null) {
+      final sinir = logo?.top ?? sol.top + 60 * kk;
+      for (final q in TemaOlcum.dolular(solKok, k.ben, azamiGen: 60 * kk)) {
+        if (q.bottom <= sinir) ustSira = ustSira?.expandToInclude(q) ?? q;
+      }
+      if (ustSira != null) ustSira = Rect.fromLTRB(sol.left, ustSira.top, ustSira.right, ustSira.bottom);
+    }
+    final engel = [?kart, ?ustSira];
+    OzelGunCizim.zincir(c, tk.zincir, -10, s.width + 10, 2, math.min(kk, 1.3).toDouble(), engel, an);
+    if (!widget.kavis || widget.dikey || s.width < 760 || kart == null) return;
+    final alt = altSatir;
+    if (alt != null) {
+      switch (tk.kose) {
+        case 'cami':
+          OzelGunCizim.kose(c, 'cami', kart.left - 175 * kk, alt.top - 4, .7 * kk, an);
+        case 'direk':
+          OzelGunCizim.kose(c, 'direk', kart.left - 125 * kk, alt.top + 4, .85 * kk, an);
+        default:
+          OzelGunCizim.kose(c, tk.kose, kart.left - 70 * kk, alt.top + 4, .85 * kk, an);
+      }
+    }
+    if (logo != null) OzelGunCizim.gezen(c, tk.gezen, 20 * kk, kart.left - 200 * kk, logo.top - 20 * kk, .7 * kk, an);
+  }
+
+  /// Ön: logo dairesinde rozet.
+  void _ozelOn(Canvas c, Size s, TemaKare k) {
+    final tk = OzelGunTakimi.icin(widget.tema);
+    if (tk == null || !widget.kavis) return;
+    final logo = _logo(k.ben);
+    if (logo != null) OzelGunCizim.rozet(c, tk.rozet, logo, 1.05 * _k(s), OzAn(k.t, k.durgun));
   }
 
   /// Ödeme alındı: kart içeriğinin altında çobanpüskülü + "Mutlu yıllar dileriz" (yer yoksa çizilmez).

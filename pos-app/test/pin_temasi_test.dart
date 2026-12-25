@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:bambumpos_pos/core/pin_temasi.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ozel_gun_veri.dart';
 
 void main() {
   group('PinTemasi.coz', () {
@@ -14,13 +18,13 @@ void main() {
     });
 
     test('bilinmeyen tema = standart', () {
-      expect(PinTemasi.coz(const {'tema': 'ramazan', 'ogeler': {'kar': true}}), PinTemasi.standart);
+      expect(PinTemasi.coz(const {'tema': 'cadilar_bayrami', 'ogeler': {'kar': true}}), PinTemasi.standart);
     });
 
     test('yılbaşı: ogeler eksikse hepsi açık, yoğunluk varsayılan orta', () {
       final t = PinTemasi.coz(const {'tema': 'yilbasi'});
       expect(t.etkin, isTrue);
-      expect(t.ogeler, PinTemasi.yilbasiOgeleri.toSet());
+      expect(t.ogeler, {...PinTemasi.yilbasiOgeleri, ...PinTemasi.rolOgeleri});
       expect(t.karTaban, 90);
       expect(t.durgun, isFalse);
     });
@@ -69,5 +73,73 @@ void main() {
     expect(PinTemasi.coz({'tema': 'yilbasi', 'ton': {...k, 'marka': 'kirmizi'}}).ton, isNull);
     expect(PinTemasi.coz({'tema': 'yilbasi', 'ton': {...k}..remove('soluk')}).ton, isNull);
     expect(PinTemasi.coz(const {'tema': 'yilbasi', 'ton': k}) == PinTemasi.coz(const {'tema': 'yilbasi'}), isFalse);
+  });
+
+  group('özel gün v3 (2026-12-25)', () {
+    test('yeni temalar çözülür: görünüm, roller (yoksa açık), metin, ton; JSON gidiş-dönüş', () {
+      for (final MapEntry(key: ad, value: v) in ozelGunTemalari.entries) {
+        final t = PinTemasi.coz(v);
+        expect(t.etkin, isTrue, reason: ad);
+        expect(t.tema, ad);
+        expect(t.gorunum, ad == 'ekim29' ? 'milli' : ad);
+        expect(t.ogeler, PinTemasi.rolOgeleri.toSet(), reason: ad);
+        expect(t.metinSelam, (v['metin'] as Map)['selam']);
+        expect(t.metinKisa, (v['metin'] as Map)['kisa']);
+        expect(t.metinSerit, (v['metin'] as Map)['serit']);
+        expect(t.ton?.ad, 'tema');
+        expect(PinTemasi.coz(t.toJson()), t, reason: ad);
+        expect(PinTemasi.coz(jsonEncode(t.toJson())).metin, t.metin);
+      }
+    });
+
+    test('görünüm yoksa temadan türetilir (milli bayramlar tek takım)', () {
+      for (final ad in ['mayis19', 'agustos30', 'ekim29']) {
+        expect(PinTemasi.coz({'tema': ad}).gorunum, 'milli');
+      }
+      expect(PinTemasi.coz(const {'tema': 'ramazan'}).gorunum, 'ramazan');
+      expect(PinTemasi.coz(const {'tema': 'yilbasi'}).gorunum, 'yilbasi');
+      expect(PinTemasi.coz(const {'tema': 'ekim29', 'gorunum': 'milli'}).gorunum, 'milli');
+    });
+
+    test('bilinmeyen görünüm = standart', () {
+      expect(PinTemasi.coz(const {'tema': 'ramazan', 'gorunum': 'uzay'}), PinTemasi.standart);
+      expect(PinTemasi.coz(const {'tema': 'ekim29', 'gorunum': 42}), PinTemasi.standart);
+      expect(PinTemasi.coz(const {'tema': 'yilbasi', 'gorunum': 'yeni_yil_v9'}), PinTemasi.standart);
+    });
+
+    test('rol öğeleri: kapalı olanlar, metin boş alanları yok sayılır', () {
+      final t = PinTemasi.coz(const {
+        'tema': 'sevgililer',
+        'ogeler': {'zincir': false, 'tane': true, 'rozet': 0, 'kose': '1'},
+        'metin': {'selam': '  ', 'kisa': 'Sevgililer Günü', 'serit': 5},
+      });
+      expect(t.oge('zincir'), isFalse);
+      expect(t.oge('rozet'), isFalse);
+      expect(t.oge('tane'), isTrue);
+      expect(t.oge('kose'), isTrue);
+      expect(t.oge('gezen'), isTrue); // alan yok → açık
+      expect(t.metin, {'kisa': 'Sevgililer Günü'});
+      expect(t.metinSelam, isNull);
+      expect(t.ton, isNull); // ton yok → bugünkü mor
+    });
+
+    test('10 Kasım her zaman durgun', () {
+      expect(PinTemasi.coz(const {'tema': 'kasim10', 'durgun': false}).durgun, isTrue);
+      expect(PinTemasi.coz(const {'tema': 'ramazan'}).durgun, isFalse);
+    });
+
+    test('yılbaşı eski anahtarlarla aynen; eşitlik görünüm / metin / ton farkını görür', () {
+      final y = PinTemasi.coz(const {'tema': 'yilbasi', 'ogeler': {'kar': true, 'isik': false}});
+      expect(y.oge('kar'), isTrue);
+      expect(y.oge('isik'), isFalse);
+      expect(y.oge('sapka'), isTrue);
+      expect(y.metin, isEmpty);
+      expect(PinTemasi.coz(y.toJson()), y);
+      final a = PinTemasi.coz(ozelGunTemalari['ramazan']);
+      expect(a == PinTemasi.coz({...ozelGunTemalari['ramazan']!, 'metin': {'selam': 'Başka'}}), isFalse);
+      expect(a == PinTemasi.coz({...ozelGunTemalari['ramazan']!, 'gorunum': 'kurban'}), isFalse);
+      expect(a == PinTemasi.coz({...ozelGunTemalari['ramazan']!}..remove('ton')), isFalse);
+      expect(a == PinTemasi.coz({...ozelGunTemalari['ramazan']!}), isTrue);
+    });
   });
 }

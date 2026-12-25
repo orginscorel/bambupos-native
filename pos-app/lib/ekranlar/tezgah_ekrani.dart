@@ -5336,17 +5336,20 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
     super.dispose();
   }
 
-  List<String> get _selamlar {
+  /// [kisa]: özel gün teması `metin.kisa` (ör. "Hayırlı Ramazanlar") — saat selamının yerine.
+  List<String> _selamlar(String? kisa) {
     final s = DateTime.now().hour;
-    return [s < 5 ? 'İYİ GECELER' : s < 12 ? 'GÜNAYDIN' : s < 18 ? 'İYİ GÜNLER' : 'İYİ AKŞAMLAR', 'HOŞ GELDİNİZ', 'AFİYET OLSUN'];
+    return [kisa ?? (s < 5 ? 'İYİ GECELER' : s < 12 ? 'GÜNAYDIN' : s < 18 ? 'İYİ GÜNLER' : 'İYİ AKŞAMLAR'), 'HOŞ GELDİNİZ', 'AFİYET OLSUN'];
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OzelGunSerit.temaIle(builder: (_, t) => _kur(t.metinKisa?.replaceAll('i', 'İ').toUpperCase()));
+
+  Widget _kur(String? kisa) {
     final isim = widget.isim;
     final n = isim.trim().length;
     final punto = n <= 16 ? 21.0 : n <= 22 ? 18.0 : n <= 28 ? 16.0 : 14.5;
-    final selam = _hareket ? _selamlar[_selam % 3] : 'HOŞ GELDİNİZ';
+    final selam = _hareket ? _selamlar(kisa)[_selam % 3] : (kisa ?? 'HOŞ GELDİNİZ');
     // Daire süsü: 9 sn'lik gidiş-dönüş (7 sn'lik döngüden türetilir, ayrı denetleyici gerekmez).
     double orb(double kaydir) => (math.sin((_dongu.value + kaydir) * 2 * math.pi) + 1) / 2;
 
@@ -5417,6 +5420,8 @@ class _CanliLogoKartiState extends State<CanliLogoKarti> with TickerProviderStat
                       },
                       child: Text(selam,
                           key: ValueKey(selam),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: Color(0xBFFFFFFF))),
                     ),

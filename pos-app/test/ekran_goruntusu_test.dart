@@ -47,6 +47,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hs_gorsel_yardim.dart';
+import 'ozel_gun_veri.dart';
 
 import 'yazi_tipleri.dart';
 
@@ -1302,7 +1303,7 @@ void main() {
       for (var i = 0; i < 30; i++) {
         await t.pump(const Duration(milliseconds: 100));
       }
-      expect(PinTemasi.guncel.value.etkin, tema != null && tema['tema'] == 'yilbasi');
+      expect(PinTemasi.guncel.value.etkin, tema != null && PinTemasi.bilinenTemalar.contains(tema['tema']));
       await _yaz(t, ad);
       await t.pumpWidget(const SizedBox());
     }
@@ -1326,6 +1327,115 @@ void main() {
       expect(File('$_dizin/app-standart2-1366.png').readAsBytesSync(), a);
       expect(File('$_dizin/app-standart3-1366.png').readAsBytesSync(), a);
     }, skip: _dizin == null);
+
+    // ÖZEL GÜN v3 (2026-12-25): her görünüm için 1366 PIN + 1024 örnekleri; durgun (animasyonsuz) kare.
+    for (final MapEntry(key: ad, value: v) in ozelGunTemalari.entries) {
+      testWidgets('pin-tema v3 $ad 1366', (t) => ciz(t, const Size(1366, 768), v, 'v3-pin-$ad-1366'), skip: _dizin == null);
+    }
+    for (final ad in ['ramazan', 'ekim29', 'nisan23']) {
+      testWidgets('pin-tema v3 $ad 1024', (t) => ciz(t, const Size(1024, 768), ozelGunTemalari[ad], 'v3-pin-$ad-1024'), skip: _dizin == null);
+      testWidgets('pin-tema v3 $ad 390', (t) => ciz(t, const Size(390, 844), ozelGunTemalari[ad], 'v3-pin-$ad-390'), skip: _dizin == null);
+    }
+    testWidgets('pin-tema v3 mayis19 (görünüm sunucudan yok → milli) 1366',
+        (t) => ciz(t, const Size(1366, 768), {...ozelGunTemalari['ekim29']!, 'tema': 'mayis19', 'gorunum': null, 'metin': {'selam': '19 Mayıs kutlu olsun'}}, 'v3-pin-mayis19-1366'),
+        skip: _dizin == null);
+
+    // Müşteri ekranı (v5 kavis) — sunucu şablon renkleri tona göre (web tonMe eşlemesi).
+    Map<String, String> meRenk(Map ton) => {
+          'marka': ton['marka'], 'toplam_zemin': ton['marka'], 'toplam_2': ton['marka2'], 'harf_1': ton['marka2'], 'harf_2': ton['marka'],
+          'panel_1': ton['arka1'], 'panel_2': ton['arka2'], 'panel_3': ton['arka3'], 'kavis_1': ton['z1'], 'kavis_2': ton['z2'], 'kavis_3': ton['z3'],
+          'parilti': ton['parlak'], 'kavis_cizgi': ton['soluk'], 'kose': ton['koyu_alt'], 'marka_acik': ton['acik'],
+        }.cast<String, String>();
+    for (final ad in ['ramazan', 'ekim29', 'sevgililer', 'kahve1', 'kasim10', 'nisan23', 'kadinlar8', 'ogretmen24', 'ramazan_bayrami', 'kurban']) {
+      for (final durum in ['bos', 'siparis']) {
+        testWidgets('pin-tema v3 musteri $ad $durum', (t) async {
+          await _boyut(t, const Size(1366, 768));
+          final v = ozelGunTemalari[ad]!;
+          await t.pumpWidget(RepaintBoundary(
+              key: _sinir,
+              child: MusteriEkraniUygulamasi(ilkVeri: {
+                'durum': durum,
+                'kalemler': durum == 'siparis'
+                    ? [
+                        {'ad': 'Caffè Latte', 'varyant': 'Büyük', 'adet': 2, 'birim_fiyat_minor': 14500, 'tutar_minor': 29000},
+                        {'ad': 'San Sebastian Cheesecake', 'adet': 1, 'birim_fiyat_minor': 21000, 'tutar_minor': 21000},
+                      ]
+                    : <Object>[],
+                'ara_toplam_minor': 50000, 'indirim_minor': 0, 'toplam_minor': 50000, 'odenen_minor': 0, 'kalan_minor': 50000,
+                'marka': 'BamBum Kafe',
+                'ayar': {'karsilama': 'Hoş geldiniz'},
+                'kunye': {'sube': 'Merkez Şube', 'kasa': 'Kasa 1', 'kasiyer': 'Ayşe Kaya'},
+                'ek': {
+                  'tema': {'sablon': 'pin', 'duzen': 'kavis', 'goster': {'konfeti': false}, 'renk': meRenk(v['ton'] as Map)},
+                  'gorseller': <String, String>{},
+                  'ozel_gun': {...v, 'alanlar': {'pin': true, 'musteri_ekrani': true, 'ust_alt': true}},
+                },
+              })));
+          for (var i = 0; i < 12; i++) {
+            await t.pump(const Duration(milliseconds: 250));
+          }
+          expect(t.takeException(), isNull);
+          await _yaz(t, 'v3-me-$ad-$durum');
+          await t.pumpWidget(const SizedBox());
+        }, skip: _dizin == null);
+      }
+    }
+
+    // POS üst bölüm + alt şerit (tezgâh ve kasa kabuğu).
+    for (final ad in ['ramazan', 'ekim29', 'sevgililer', 'kahve1', 'kasim10', 'nisan23', 'kadinlar8', 'ogretmen24']) {
+      for (final (bAd, boyut) in [('1366', const Size(1366, 768)), if (ad == 'ramazan' || ad == 'ekim29') ('1024', const Size(1024, 768))]) {
+        testWidgets('pin-tema v3 pos-tezgah $ad $bAd', (t) async {
+          await _boyut(t, boyut);
+          OzelGunSerit.testTema = PinTemasi.coz(ozelGunTemalari[ad]);
+          addTearDown(() => OzelGunSerit.testTema = null);
+          final d = await _durum(oturumDegis: {
+            'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+          }, ek: {
+            '/api/v1/orders/catalog': _servisliKatalog(),
+            '/api/v1/tezgah/ayarlar': jsonEncode({
+              'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}],
+              'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+            }),
+            '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
+            '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': []}),
+          });
+          await t.runAsync(d.oturumuYenile);
+          await t.pumpWidget(_uygulama(d, Scaffold(
+            body: const SafeArea(child: TezgahEkrani()),
+            bottomNavigationBar: Builder(builder: (c) => posAltSerit(c, secili: PosEkrani.tezgah, git: (_) {})),
+          )));
+          await _bekle(t);
+          await _yaz(t, 'v3-pos-tezgah-$ad-$bAd');
+          await t.pumpWidget(const SizedBox());
+          d.ajan?.dispose();
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+          await t.pump(const Duration(seconds: 30));
+        }, skip: _dizin == null);
+      }
+      testWidgets('pin-tema v3 pos-kasa $ad 1366', (t) async {
+        await _boyut(t, const Size(1366, 768));
+        OzelGunSerit.testTema = PinTemasi.coz(ozelGunTemalari[ad]);
+        addTearDown(() => OzelGunSerit.testTema = null);
+        final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+        final cihaz = Map<String, dynamic>.from(ham['cihaz'] as Map)..['istasyon'] = 'kasa';
+        final d = await _durum(oturumDegis: {
+          'cihaz': cihaz,
+          'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.view'],
+        }, ek: _kasaVerisi());
+        await t.runAsync(d.oturumuYenile);
+        await t.pumpWidget(_uygulama(d, Scaffold(
+          appBar: UstCubuk(baslik: d.oturum!.isletme, altSatir: 'MERKEZ', rozet: 'Kasa', zil: true),
+          body: const KasaEkrani(),
+          bottomNavigationBar: Builder(builder: (c) => posAltSerit(c, secili: PosEkrani.kasa, git: (_) {})),
+        )));
+        await _bekle(t);
+        await _yaz(t, 'v3-pos-kasa-$ad-1366');
+        await t.pumpWidget(const SizedBox());
+        d.ajan?.dispose();
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await t.pump(const Duration(seconds: 30));
+      }, skip: _dizin == null);
+    }
   }
 
   // Windows küçük / orta ekran (1.2.180 giriş sahnesi orantılı küçülür).
