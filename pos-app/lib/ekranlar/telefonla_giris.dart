@@ -154,7 +154,7 @@ class _TelefonlaGirisState extends State<TelefonlaGiris> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(color: GirisRenk.alan, borderRadius: BorderRadius.circular(99)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.autorenew_rounded, size: 14, color: GirisRenk.marka),
+              Icon(Icons.autorenew_rounded, size: 14, color: GirisRenk.marka),
               const SizedBox(width: 5),
               Text(
                 _adres == null ? 'Bekleniyor' : _sureMetni(kalan),

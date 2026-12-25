@@ -264,7 +264,7 @@ class _AktivasyonEkraniState extends State<AktivasyonEkrani> {
       SizedBox(
         height: 56,
         child: _durum == 'yukleniyor' || kod == null
-            ? const Center(child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: GirisRenk.marka)))
+            ? Center(child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: GirisRenk.marka)))
             : FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [

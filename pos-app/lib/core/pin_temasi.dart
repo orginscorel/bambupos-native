@@ -15,11 +15,12 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:shared_preferences/shared_preferences.dart';
 
 @immutable
 class PinTemasi {
-  const PinTemasi._(this.tema, this.ogeler, this.karTaban, this.durgun, this.surum);
+  const PinTemasi._(this.tema, this.ogeler, this.karTaban, this.durgun, this.surum, [this.ton]);
 
   static const standart = PinTemasi._('standart', <String>{}, 0, false, '');
 
@@ -41,6 +42,10 @@ class PinTemasi {
   /// İşletme "Tüm animasyonlar kapalı" (sunucu); uygulama ayrıca kendi durumuna bakar.
   final bool durgun;
   final String surum;
+
+  /// RENK TONU (2026-12-25): işletmenin seçtiği ton (yalnız tema yayındayken gelir; varsayılanda null).
+  /// PIN / kilit ekranının zemin + vurgu rengi ve müşteri ekranının köşesi buna uyar.
+  final PinTonu? ton;
 
   bool get etkin => tema != 'standart';
   bool oge(String ad) => ogeler.contains(ad);
@@ -66,7 +71,7 @@ class PinTemasi {
     }
     final yog = karYogunluklari[v['kar_yogunluk']] ?? karYogunluklari['orta']!;
     final durgun = v['durgun'] == true || v['durgun'] == 1;
-    return PinTemasi._(tema, ogeler, yog, durgun, (v['surum'] ?? '').toString());
+    return PinTemasi._(tema, ogeler, yog, durgun, (v['surum'] ?? '').toString(), PinTonu.coz(v['ton']));
   }
 
   Map<String, Object> toJson() => etkin
@@ -76,15 +81,16 @@ class PinTemasi {
           'kar_yogunluk': karYogunluklari.entries.firstWhere((e) => e.value == karTaban, orElse: () => const MapEntry('orta', 90)).key,
           'durgun': durgun,
           'surum': surum,
+          if (ton != null) 'ton': ton!.toJson(),
         }
       : {'tema': 'standart'};
 
   @override
   bool operator ==(Object other) =>
-      other is PinTemasi && other.tema == tema && setEquals(other.ogeler, ogeler) && other.karTaban == karTaban && other.durgun == durgun && other.surum == surum;
+      other is PinTemasi && other.tema == tema && setEquals(other.ogeler, ogeler) && other.karTaban == karTaban && other.durgun == durgun && other.surum == surum && other.ton?.ad == ton?.ad;
 
   @override
-  int get hashCode => Object.hash(tema, Object.hashAllUnordered(ogeler), karTaban, durgun, surum);
+  int get hashCode => Object.hash(tema, Object.hashAllUnordered(ogeler), karTaban, durgun, surum, ton?.ad);
 
   /// PIN ekranı dinler.
   static final guncel = ValueNotifier<PinTemasi>(standart);
@@ -104,4 +110,50 @@ class PinTemasi {
     guncel.value = t;
     SharedPreferences.getInstance().then((p) => p.setString(onbellekAnahtari, jsonEncode(t.toJson()))).ignore();
   }
+}
+
+/// RENK TONU (2026-12-25) — sunucu `ton` nesnesi:
+/// {ad, z1, z2, z3, parlak, arka1, arka2, arka3, koyu_alt, marka, marka2, koyu, acik, soluk} (#rrggbb).
+/// Eksik / bozuk renk varsa ton yok sayılır (ekran bugünkü mor görünümde kalır).
+@immutable
+class PinTonu {
+  const PinTonu._(this.ad, this._r, this._h);
+
+  static const alanlar = ['z1', 'z2', 'z3', 'parlak', 'arka1', 'arka2', 'arka3', 'koyu_alt', 'marka', 'marka2', 'koyu', 'acik', 'soluk'];
+
+  final String ad;
+  final Map<String, Color> _r;
+  final Map<String, String> _h;
+
+  Color get z1 => _r['z1']!;
+  Color get z2 => _r['z2']!;
+  Color get z3 => _r['z3']!;
+  Color get parlak => _r['parlak']!;
+  Color get arka1 => _r['arka1']!;
+  Color get arka2 => _r['arka2']!;
+  Color get arka3 => _r['arka3']!;
+  Color get koyuAlt => _r['koyu_alt']!;
+  Color get marka => _r['marka']!;
+  Color get marka2 => _r['marka2']!;
+  Color get koyu => _r['koyu']!;
+  Color get acik => _r['acik']!;
+  Color get soluk => _r['soluk']!;
+
+  static final _hex = RegExp(r'^#[0-9a-fA-F]{6}$');
+
+  static PinTonu? coz(Object? v) {
+    if (v is! Map) return null;
+    final ad = v['ad'];
+    if (ad is! String || ad.isEmpty) return null;
+    final r = <String, Color>{}, hx = <String, String>{};
+    for (final k in alanlar) {
+      final h = v[k];
+      if (h is! String || !_hex.hasMatch(h)) return null;
+      r[k] = Color(int.parse('FF${h.substring(1)}', radix: 16));
+      hx[k] = h;
+    }
+    return PinTonu._(ad, r, hx);
+  }
+
+  Map<String, String> toJson() => {'ad': ad, ..._h};
 }
