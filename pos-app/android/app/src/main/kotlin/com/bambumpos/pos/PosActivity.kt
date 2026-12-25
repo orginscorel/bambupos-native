@@ -26,6 +26,7 @@ class PosActivity : FlutterActivity() {
         musteri = MusteriEkraniKopru(this, flutterEngine.dartExecutor.binaryMessenger)
         ses = SesKopru(flutterEngine.dartExecutor.binaryMessenger)
         simge = SimgeKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        SimgeIsi.planla(applicationContext) // uygulama kapalıyken de simge takvime uysun
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
