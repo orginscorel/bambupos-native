@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../core/cizim_modu.dart';
 import '../core/pin_temasi.dart';
 import 'giris_sahnesi.dart';
 import 'yilbasi_cizim.dart';
@@ -56,8 +55,9 @@ class _PinTemaKatmaniState extends State<PinTemaKatmani> with SingleTickerProvid
   }
 
   bool get _durgun =>
-      // 2026-12-25: işletmenin "Tüm animasyonlar kapalı" ayarı PIN süslemesini durdurmaz (kullanıcı isteği).
-      widget.tema.durgun || MediaQuery.disableAnimationsOf(context) || CizimModu.zayif;
+      // 2026-12-25: PIN / kilit ekranı süslemesi animasyon ayarlarından (işletme "Tüm animasyonlar kapalı",
+      // Akıcılık / zayıf çizim, işletim sistemi "Hareketi azalt") etkilenmez — yalnız tema durgunsa durur (kullanıcı isteği).
+      widget.tema.durgun;
 
   void _ayarla() {
     final d = _durgun;

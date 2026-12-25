@@ -99,7 +99,7 @@ typedef TemaCizici = void Function(Canvas c, Size boyut, TemaKare k);
 /// Ticker'lı, dokunma almayan çizim katmanı. [imza] değişince (öğeler yer değiştirdi,
 /// menü sayısı değişti) durgunken de yeniden boyar (en çok 4 kez/sn ölçülür).
 class TemaCizimKatmani extends StatefulWidget {
-  const TemaCizimKatmani({super.key, required this.tema, required this.ciz, this.imza, this.hareketli = true, this.durgunZorla = false});
+  const TemaCizimKatmani({super.key, required this.tema, required this.ciz, this.imza, this.hareketli = true, this.durgunZorla = false, this.ayardanBagimsiz = false});
   final PinTemasi tema;
   final TemaCizici ciz;
   final String Function(RenderBox ben)? imza;
@@ -107,6 +107,10 @@ class TemaCizimKatmani extends StatefulWidget {
 
   /// Testlerde / durağan istenince.
   final bool durgunZorla;
+
+  /// true: animasyon ayarları (Animasyonsuz, Akıcılık/zayıf çizim, OS "Hareketi azalt") durdurmaz.
+  /// Müşteri 2. ekranı süslemesi için (2026-12-25 kullanıcı isteği).
+  final bool ayardanBagimsiz;
 
   @override
   State<TemaCizimKatmani> createState() => _TemaCizimKatmaniState();
@@ -117,7 +121,8 @@ class _TemaCizimKatmaniState extends State<TemaCizimKatmani> with SingleTickerPr
   final _zaman = ValueNotifier<double>(0);
 
   bool get _durgun =>
-      widget.durgunZorla || widget.tema.durgun || Animasyonsuz.of(context) || (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || CizimModu.zayif;
+      widget.durgunZorla || widget.tema.durgun ||
+      (!widget.ayardanBagimsiz && (Animasyonsuz.of(context) || (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || CizimModu.zayif));
 
   void _ayarla() {
     // TickerMode kapalıyken (reklam, üstte tam sayfa) Ticker kendiliğinden susar.
@@ -590,6 +595,7 @@ class _MusteriTemaKatmaniState extends State<MusteriTemaKatmani> {
   @override
   Widget build(BuildContext context) => TemaCizimKatmani(
         tema: widget.tema,
+        ayardanBagimsiz: true,
         // Kardan adam / kızak / kar sallanır; durgunken hepsi sabit.
         ciz: widget.on ? _on : _arka,
         imza: _imza,
