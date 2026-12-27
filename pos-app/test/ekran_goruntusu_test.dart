@@ -1798,6 +1798,33 @@ void main() {
     d2.ajan?.dispose();
   });
 
+  // 1.2.206: hazır indirim yokken Sadakat ince şerit (web .tz-serit), İndirim düğmesi yok.
+  testWidgets('tezgah sadakat şeridi (indirimsiz)', (t) async {
+    await _boyut(t, const Size(1366, 600));
+    final d = await _durum(oturumDegis: {
+      'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+    }, ek: {
+      '/api/v1/orders/catalog': _servisliKatalog(),
+      '/api/v1/tezgah/ayarlar': jsonEncode({
+        'yontemler': [{'k': 'cash', 'ad': 'Nakit'}, {'k': 'credit_card', 'ad': 'Kredi kartı'}],
+        'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 42,
+        'sadakat': true, 'indirim_yetkisi': true, 'manuel_indirim': false, 'onay_esigi': 10, 'indirimler': [],
+      }),
+      '/api/v1/tezgah/yazici': jsonEncode({'yazicilar': [], 'ayarYetkisi': true, 'etiketDestekli': true, 'isletme': 'Demo Kafe'}),
+      '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 42, 'siparisler': []}),
+    });
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+    await _bekle(t);
+    expect(find.byKey(const ValueKey('tz-sadakat-serit')), findsOneWidget);
+    expect(find.text('Üye bul'), findsOneWidget);
+    expect(find.text('Hazır indirimler'), findsNothing);
+    if (_dizin != null) await _yaz(t, '14-tezgah-sadakat-serit-cofil');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(minutes: 1));
+    d.ajan?.dispose();
+  });
+
   for (final (ad, boyut) in [('posbank', posbank), ('genis', const Size(1440, 900)), ('cofil', const Size(1366, 600)), ('telefon', const Size(400, 860))]) {
     testWidgets('tezgah $ad', (t) async {
       await _boyut(t, boyut);
