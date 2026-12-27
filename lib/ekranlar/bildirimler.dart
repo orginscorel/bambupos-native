@@ -236,6 +236,8 @@ class _TurSimgesi extends StatelessWidget {
       'low_stock' => (Icons.inventory_2_rounded, r.uyari),
       'purchase_invoice' => (Icons.receipt_long_rounded, r.birincil),
       'supplier_due' => (Icons.event_busy_rounded, r.eksi),
+      'supplier_payment' => (Icons.payments_rounded, r.arti),
+      'stock_received' => (Icons.move_to_inbox_rounded, r.birincil),
       'order_placed' || 'order_needs_approval' => (Icons.room_service_rounded, r.birincil),
       'item_moved' => (Icons.swap_horiz_rounded, r.birincil),
       'item_ready' || 'order_served' => (Icons.done_all_rounded, r.arti),

@@ -522,6 +522,9 @@ class _KpiIzgara extends StatelessWidget {
                         : null),
       Kpi('İptal', k.i('iptal_adet'), Bicim.sayi, Icons.cancel_rounded,
           alt: k.i('iptal_minor') > 0 ? '${_tl(k.i('iptal_minor'))} tutarında' : 'İptal yok', kotu: k.i('iptal_adet') > 0),
+      if (k.i('tezgah_iptal_adet') > 0 || k.i('tezgah_iptal_minor') > 0)
+        Kpi('Tezgâh iptali', k.i('tezgah_iptal_adet'), Bicim.sayi, Icons.remove_shopping_cart_rounded,
+            alt: '${_tl(k.i('tezgah_iptal_minor'))} · ödeme öncesi', kotu: true),
       if (z != null) Kpi('İndirim + ikram', z.i('indirim_minor') + z.i('ikram_minor'), para, Icons.local_offer_rounded, alt: 'İkram ${_tl(z.i('ikram_minor'))}'),
     ];
     return KpiDuzeni(kartlar, enCokSutun: 3);

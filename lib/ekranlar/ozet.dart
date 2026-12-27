@@ -1231,6 +1231,15 @@ class _KpiIzgara extends StatelessWidget {
         alt: ops.d('cancellation_rate') != null ? 'Oran ${Bicim.yuzde(ops.d('cancellation_rate'))}' : null,
         kotu: s.i('cancelled_orders') > 0,
       ),
+      // 1.1.21: tezgâh (ödeme öncesi sepetten) iptalleri — kalem bazlı, ayrı kart.
+      if (ops['tezgah_iptal_adet'] is num) Kpi(
+        'Tezgâh iptali',
+        ops.i('tezgah_iptal_adet'),
+        Bicim.sayi,
+        Icons.remove_shopping_cart_rounded,
+        alt: ops.i('tezgah_iptal_minor') > 0 ? '${Bicim.para(ops.i('tezgah_iptal_minor'), tam: true)} · ödeme öncesi' : 'Tezgâh iptali yok',
+        kotu: ops.i('tezgah_iptal_adet') > 0,
+      ),
       Kpi(
         'İndirim + ikram',
         verilen,

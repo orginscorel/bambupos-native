@@ -12,6 +12,7 @@ import '../../ortak/ortak.dart';
 import '../../ortak/ust_serit.dart' show KapakIzgarasi;
 import '../kabuk.dart' show git;
 import 'faturalar.dart';
+import 'tedarikciler.dart' show TedarikciDetayEkrani;
 
 /// STOK & TEDARİK — ortak durum, biçim yardımcıları ve liste satırları.
 ///
@@ -536,6 +537,12 @@ bool tedarikBaglantisiAc(BuildContext context, String? url) {
     final id = int.tryParse(seg[i + 2]);
     if (id == null) return false;
     git(context, FaturaDetayEkrani(id: id));
+    return true;
+  }
+  if (alt == 'tedarikci' && seg.length > i + 2) {
+    final id = int.tryParse(seg[i + 2]);
+    if (id == null) return false;
+    git(context, TedarikciDetayEkrani(id: id));
     return true;
   }
   if (alt == 'faturalar') {
