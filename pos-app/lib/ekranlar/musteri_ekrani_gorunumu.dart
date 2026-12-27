@@ -821,8 +821,17 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
   Map get _reklam => (_ek['reklam'] as Map?) ?? const {};
 
+  /* NEREDE YAYINLANIR (2026-12-27, web ile birebir): her öğenin 'yer'i — 'hepsi' | 'bos'
+     (yalnız boştayken tam ekran) | 'siparis' (yalnız sipariş sırasında, bölünmüş ekranda solda). */
+  List<Map> get _medyaBos => [for (final x in _tumMedya) if (x['yer'] != 'siparis') x];
+  List<Map> get _medyaSiparis => [for (final x in _tumMedya) if (x['yer'] != 'bos') x];
+
+  /// Şu an dönen liste: bölünmüş siparişte sipariş listesi, boştayken boş listesi.
+  List<Map> get _medya => _bolunmus ? _medyaSiparis : _medyaBos;
+  String _medyaTuru = '';
+
   /// Bugün yayında olan reklamlar (ekran günlerce açık kalır → tarih burada da süzülür).
-  List<Map> get _medya {
+  List<Map> get _tumMedya {
     if (_reklam['acik'] != true || _ayar['reklam'] == false) return const [];
     final bugun = DateTime.now().toIso8601String().substring(0, 10);
     return [
@@ -845,7 +854,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
      ikiye bölünür — solda reklamlar dönmeye devam eder, sağda mevcut sipariş ekranı.
      Reklam yoksa ya da ödendi ekranında tam ekran (eski davranış). */
   bool get _bolunmus {
-    if (_reklam['siparis'] != 'bolunmus' || _medya.isEmpty) return false;
+    if (_reklam['siparis'] != 'bolunmus' || _medyaSiparis.isEmpty) return false;
     final durum = '${_d['durum'] ?? 'bos'}';
     if (durum == 'odendi') return false;
     // "Yanında bu da gider" (pencere önerisi ya da sepet altı öneri) varken TAM ekran: öneri görselleri
@@ -866,6 +875,21 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       if (_reklamda) setState(() => _reklamda = false);
       return;
     }
+    // Boştan siparişe (ya da tersi) geçişte liste değiştiyse yeni listenin başından başla.
+    final tur = _bolunmus ? 'siparis' : 'bos';
+    if (_reklamda && tur != _medyaTuru) {
+      final eski = [for (final x in (_medyaTuru == 'siparis' ? _medyaSiparis : _medyaBos)) x['id']].join(',');
+      final yeni = [for (final x in _medya) x['id']].join(',');
+      _medyaTuru = tur;
+      if (eski != yeni) {
+        setState(() {
+          _reklamI = 0;
+          _reklamTur++;
+        });
+        _ogeBaslat();
+      }
+      return;
+    }
     if (_reklamda) return;
     // Bölünmüş düzende sipariş gelince boşta gecikmesi beklenmez: reklam hemen sol yarıda başlar.
     if (_reklamBekle != null && !_bolunmus) return;
@@ -874,6 +898,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     _reklamBekle = Timer(Duration(seconds: sn), () {
       _reklamBekle = null;
       if (!mounted || !_oynayabilir || _medya.isEmpty) return;
+      _medyaTuru = _bolunmus ? 'siparis' : 'bos';
       setState(() {
         _reklamda = true;
         _reklamI = 0;
