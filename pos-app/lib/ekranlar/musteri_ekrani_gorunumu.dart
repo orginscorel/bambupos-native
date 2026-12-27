@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app/hareket.dart';
+import 'istah_susu.dart';
 import '../core/bicim.dart';
 import '../core/ekran_bilgisi.dart';
 import '../core/kalici_dosya.dart';
@@ -501,7 +502,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         style: TextStyle(fontSize: (dikey ? 3.3 : 3.4) * em, fontWeight: FontWeight.w800, letterSpacing: -.035 * 3.4 * em, height: 1.04, color: _ink),
       ),
       SizedBox(height: .3 * em),
-      Text('Almak ister misiniz?', style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w600, color: _ikinci)),
+      Text('Kasiyerimize söylemeniz yeterli, hemen ekleyelim.', style: TextStyle(fontSize: 1.5 * em, fontWeight: FontWeight.w600, color: _ikinci)),
     ]);
 
     // Öneri kartı
@@ -516,7 +517,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       final eski = t != null && t['eski_fiyat_minor'] is num && t['yeni_fiyat_minor'] is num ? _i(t['eski_fiyat_minor']) : 0;
       final ikram = t != null && t['yeni_fiyat_minor'] is num && yeni == 0;
       final rozet = t == null ? '' : ('${t['rozet'] ?? ''}'.trim().isNotEmpty ? '${t['rozet']}' : (_ikram(t) ? 'İKRAM' : 'FIRSAT'));
-      final oran = n > 3 ? 9 / 16 : ((dikey && n == 3) ? 1.0 : .75);
+      final oran = n > 4 ? 9 / 16 : ((dikey && n == 3) ? 1.0 : .75);
       final gw = w - 1.6 * em;
       Widget gorsel = ClipRRect(
         borderRadius: BorderRadius.circular(1.1 * em),
@@ -525,6 +526,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           height: gw * oran,
           child: Stack(fit: StackFit.expand, children: [
             _pkGorsel(ad, o['gorsel'] as String?, 3 * em),
+            if (!azHareket) IstahSusu(tur: istahTuru(ad), animasyon: _pkParilti, kayma: i * .23),
             if (!azHareket && !on)
               AnimatedBuilder(
                 animation: _pkParilti,
@@ -581,14 +583,47 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             Padding(
               padding: EdgeInsets.symmetric(horizontal: .35 * em),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, letterSpacing: -.015 * 1.35 * em, height: 1.15)),
+                Wrap(spacing: .4 * em, runSpacing: .3 * em, children: [
+                  IstahCipi(tur: istahTuru(ad), em: em),
+                  if (i == 0 && n > 1)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: .6 * em, vertical: .22 * em),
+                      decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(999)),
+                      child: Text('EN UYUMLU', style: TextStyle(fontSize: .8 * em, fontWeight: FontWeight.w800, letterSpacing: .1 * em, color: Colors.white)),
+                    ),
+                ]),
+                SizedBox(height: .4 * em),
+                Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (n == 4 ? 1.2 : 1.35) * em, fontWeight: FontWeight.w800, letterSpacing: -.015 * 1.35 * em, height: 1.15)),
                 SizedBox(height: .25 * em),
-                Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: .55 * em, children: [
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .55 * em, runSpacing: .3 * em, children: [
                   if (t != null && eski > yeni) Text(para(eski), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough)),
-                  fiyatYazi(ikram ? 'İkram' : para(yeni), ikramMi: ikram),
+                  fiyatYazi(ikram ? 'İkram' : '+${para(yeni)}', ikramMi: ikram),
+                  if (t != null && eski > yeni)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: .6 * em, vertical: .2 * em),
+                      decoration: BoxDecoration(color: const Color(0x2416A34A), borderRadius: BorderRadius.circular(999)),
+                      child: Text('${para(eski - yeni)} kazanç', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, color: const Color(0xFF15803D))),
+                    ),
                 ]),
               ]),
             ),
+            if (!on) ...[
+              SizedBox(height: .9 * em),
+              Container(
+                width: gw,
+                padding: EdgeInsets.symmetric(vertical: .55 * em),
+                decoration: BoxDecoration(
+                  color: i == 0 ? (kv ? null : _marka) : _marka.withValues(alpha: .1),
+                  gradient: i == 0 && kv ? kvGrad : null,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.add_rounded, size: 1.3 * em, color: i == 0 ? Colors.white : _marka),
+                  SizedBox(width: .3 * em),
+                  Text('Yanına ekle', style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w800, color: i == 0 ? Colors.white : _marka)),
+                ]),
+              ),
+            ],
           ]),
           // Seçildi: etiket + tik (yaylı ölçek) + yayılan halka
           Positioned(
@@ -659,9 +694,49 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       );
     }
 
+    // "Siparişiniz ₺T → <ilk öneri> ile ₺T+X" (web .pk-toplam).
+    Widget toplamSerit() {
+      final top = _i(_d['toplam_minor']);
+      Map? ilk;
+      for (final o in l) {
+        if (o['secili'] != true) {
+          ilk = o;
+          break;
+        }
+      }
+      if (ilk == null || top <= 0) return const SizedBox.shrink();
+      final t = ilk['teklif'] is Map ? ilk['teklif'] as Map : null;
+      final f = t != null && t['yeni_fiyat_minor'] is num ? _i(t['yeni_fiyat_minor']) : _i(ilk['fiyat_minor']);
+      final st = TextStyle(fontSize: 1.2 * em, fontWeight: FontWeight.w600, color: _ikinci);
+      final kalin = st.copyWith(fontWeight: FontWeight.w800, color: _ink, fontFeatures: _tab);
+      return Padding(
+        padding: EdgeInsets.only(top: 1.6 * em),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 1.2 * em, vertical: .7 * em),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(_marka.withValues(alpha: .07), _kart),
+            borderRadius: BorderRadius.circular(em),
+            border: Border.all(color: _marka.withValues(alpha: .18)),
+          ),
+          child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .7 * em, runSpacing: .3 * em, children: [
+            Text.rich(TextSpan(text: 'Siparişiniz ', style: st, children: [TextSpan(text: para(top), style: kalin)])),
+            Icon(Icons.arrow_forward_rounded, size: 1.2 * em, color: _soluk),
+            Text.rich(TextSpan(style: st, children: [
+              TextSpan(text: '${ilk['ad'] ?? ''}', style: kalin),
+              const TextSpan(text: ' ile '),
+              TextSpan(text: para(top + f), style: kalin.copyWith(color: _marka)),
+            ])),
+          ]),
+        ),
+      );
+    }
+
     Widget kartlar(double genislik) {
-      final sutun = dikey ? (n == 3 ? 3 : (n == 1 ? 1 : 2)) : math.min(n, 3);
+      // 4 öneri → dört sütun; 5–6 → üç sütun iki sıra (web .pk--dort / .pk--cok).
       final ara = 1.3 * em;
+      // Dar ekranda (1024×768 kavis) dört sütun sığmazsa 2×2.
+      final dortSigar = (genislik - 3 * ara) / 4 >= 13 * em;
+      final sutun = dikey ? (n == 3 ? 3 : (n == 1 ? 1 : 2)) : (n <= 3 ? n : (n == 4 ? (dortSigar ? 4 : 2) : 3));
       final w = math.min((genislik - ara * (sutun - 1)) / sutun, dikey ? 26 * em : 30 * em);
       return Wrap(
         alignment: dikey ? WrapAlignment.center : WrapAlignment.start,
@@ -689,6 +764,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     _pkBelir(.06, .5, em, bas),
                     SizedBox(height: 2 * em),
                     kartlar(k2.maxWidth),
+                    toplamSerit(),
                   ]),
                 ),
               );
@@ -721,6 +797,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 _pkBelir(.06, .5, em, bas),
                 SizedBox(height: 2.2 * em),
                 kartlar(k.maxWidth),
+                toplamSerit(),
               ])
             : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 _pkBelir(0, .5, em, anaKart(math.max(16 * em, k.maxWidth * .3))),
@@ -731,6 +808,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                       _pkBelir(.06, .5, em, bas),
                       SizedBox(height: 2 * em),
                       kartlar(k2.maxWidth),
+                      toplamSerit(),
                     ]),
                   ),
                 ),
