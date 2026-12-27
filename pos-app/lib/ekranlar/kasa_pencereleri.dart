@@ -14,6 +14,7 @@ import 'ekran_klavyesi.dart';
 import 'urun_gorseli.dart';
 import 'ortak.dart';
 import '../app/dokun.dart';
+import '../core/gorsel_onbellek.dart';
 
 /// Kasa ekranının pencereleri (web Cashier.vue §5). Şartname:
 /// /root/work/spec/kasa.md.
@@ -1209,6 +1210,7 @@ class _UrunSatiri extends StatelessWidget {
                 : svgMi(g)
                     ? UrunGorseli(g, genislik: _boy, yukseklik: _boy, yedek: yer)
                     : CachedNetworkImage(
+                    cacheManager: GorselOnbellek.yonetici,
                     imageUrl: g,
                     width: _boy,
                     height: _boy,

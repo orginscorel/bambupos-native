@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'durum.dart';
+import 'gorsel_onbellek.dart';
 import 'modeller.dart';
 
 /// Sipariş kataloğu: bellekte tek kopya + diskte kalıcı + ETag.
@@ -64,10 +67,27 @@ class KatalogDeposu {
         await durum.onbellekYaz(ad, ham);
         await durum.tercihYaz('${ad}_etag', r.etag);
       }
+      // KALICI GÖRSEL ÖNBELLEĞİ (1.2.208): menü değişince ya da oturumda ilk kez —
+      // kalkan görseller cihazdan silinir, yeniler arka planda bir kez iner.
+      if (r != null || !_gorselEsitlendi) {
+        _gorselEsitlendi = true;
+        final k = katalog;
+        if (k != null) unawaited(GorselOnbellek.esitle(gorselAdresleri(k)));
+      }
     } catch (_) {
       // Ağ yoksa elimizdeki katalogla devam.
       if (katalog == null) rethrow;
     }
     return katalog;
+  }
+
+  bool _gorselEsitlendi = false;
+
+  /// Katalogdaki tüm ürün görselleri (kartın küçük boyu + büyütme/KDS için asıl boy).
+  static Iterable<String?> gorselAdresleri(Katalog k) sync* {
+    for (final u in k.urunler) {
+      yield u.ham['image_thumb_url'] as String?;
+      yield u.ham['image_url'] as String?;
+    }
   }
 }

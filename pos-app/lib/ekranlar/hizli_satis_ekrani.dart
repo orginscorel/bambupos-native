@@ -34,6 +34,7 @@ import 'ozel_siparis/os_panel.dart';
 import 'ortak.dart';
 import 'ozel_gun_katmani.dart';
 import '../app/dokun.dart';
+import '../core/gorsel_onbellek.dart';
 
 /// HIZLI SATIŞ (web Panel/HizliSatis/Index.vue birebir) — market / manav / bakkal,
 /// kuruyemişçi, tekel, büfe, tatlıcı. Yalnız işletme türünün akışı 'hizli_satis' ise.
@@ -295,8 +296,11 @@ class _HizliSatisEkraniState extends State<HizliSatisEkrani> {
     try {
       final ham = await _hs.katalogHam();
       if (!mounted) return;
-      _katalogKoy(HsKatalog(ham));
+      final k = HsKatalog(ham);
+      _katalogKoy(k);
       unawaited(_d.onbellekYaz(_katalogDepo, ham));
+      // Kalıcı görsel önbelleği (1.2.208): kalkan görsel silinir, yeni görsel bir kez iner.
+      unawaited(GorselOnbellek.esitle(k.urunler.map((u) => u.gorsel), kume: 'hizli'));
     } on ApiHata catch (e) {
       if (mounted) context.bildir2('Ürünler yüklenemedi', e.mesaj, hata: true);
     } finally {

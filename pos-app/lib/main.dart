@@ -27,6 +27,7 @@ import 'ekranlar/dogum_gunu.dart';
 import 'ekranlar/kabuk.dart';
 import 'ekranlar/kasa_hatirlatma.dart';
 import 'ekranlar/musteri_ekrani_gorunumu.dart';
+import 'core/gorsel_onbellek.dart';
 import 'ekranlar/pin_ekrani.dart';
 import 'ekranlar/ortak.dart';
 import 'ekranlar/performans_gostergesi.dart';
@@ -42,6 +43,7 @@ Future<void> main([List<String> args = const []]) async {
   // ikinci kez açar; çalıştırıcı bu pencereyi ikinci monitöre tam ekran koyar.
   if (args.contains('--musteri-ekrani')) {
     OrtamDongusu.musteriEkrani = true;
+    GorselOnbellek.ikinciEkran = true; // ayrı süreç: kendi görsel önbellek klasörü
     final port = int.tryParse(args.firstWhere((a) => a.startsWith('--port='), orElse: () => '').replaceFirst('--port=', ''));
     // 1.2.185: son şablon/marka/logo cihaz önbelleğinden — ilk kare doğru şablonla çizilir.
     final ilk = await musteriEkraniOnbellegi(args.firstWhere((a) => a.startsWith('--onbellek='), orElse: () => '').replaceFirst('--onbellek=', ''));
@@ -229,5 +231,6 @@ class _BamBumPosUygulamasiState extends State<BamBumPosUygulamasi> {
 @pragma('vm:entry-point')
 void secondaryDisplayMain() {
   WidgetsFlutterBinding.ensureInitialized();
+  GorselOnbellek.ikinciEkran = true;
   runApp(const MusteriEkraniUygulamasi());
 }

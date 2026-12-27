@@ -11,6 +11,7 @@ import '../app/tema.dart';
 import '../core/modeller.dart';
 import 'ortak.dart';
 import 'urun_gorseli.dart';
+import '../core/gorsel_onbellek.dart';
 
 /// Kategori simgesi (web AppIcon adları; bilinmeyende simge yok).
 IconData? kategoriIkonu(String? ad) => switch (ad) {
@@ -376,6 +377,7 @@ class UrunKarti extends StatelessWidget {
       Widget resim(BoxFit fit) => UrunGorseli.testCizici?.call(gorsel!, fit) ?? (svgMi(gorsel!)
           ? UrunGorseli(gorsel, fit: fit, yedek: monogram(20))
           : CachedNetworkImage(
+            cacheManager: GorselOnbellek.yonetici,
             imageUrl: gorsel,
             fit: fit,
             memCacheWidth: (400 * oran).round().clamp(200, 800),
@@ -398,6 +400,7 @@ class UrunKarti extends StatelessWidget {
               // bulanıklığı (ImageFiltered) ve saydamlık katmanı yok; ürün
               // ızgarası kaydırılırken kart başına iki ekran dışı katman açılıyordu.
               if (svgMi(gorsel)) ColoredBox(color: Renk.ic) else CachedNetworkImage(
+                cacheManager: GorselOnbellek.yonetici,
                 imageUrl: gorsel,
                 fit: BoxFit.cover,
                 memCacheWidth: 16,
