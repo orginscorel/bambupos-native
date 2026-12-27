@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -226,37 +227,114 @@ class Guncelleme {
       if (!ok) mesaj.value = 'Kurulum açılamadı. Tekrar deneyin.';
       return;
     }
+    yedek.value = false;
+    if (!await _izinVar()) {
+      // 2026-12-27: Android 8+ "bilinmeyen uygulamaları yükle" izni yoksa APK indikten
+      // sonra kurulum açılmıyordu. Önce izin ekranı; izin verilip dönülünce kendiliğinden sürer.
+      _izinBekleyen = b;
+      _dinleyici ??= AppLifecycleListener(onResume: _izindenDonus);
+      var acildi = false;
+      try {
+        acildi = await _kurulum.invokeMethod<bool>('izinAc') ?? false;
+      } catch (_) {}
+      mesaj.value = acildi
+          ? 'Açılan ayarda “Bu kaynaktan izin ver”i aç, sonra geri dön — güncelleme kendiliğinden başlar'
+          : 'Ayarlar › Uygulamalar › BamBumPOS Personel › “Bilinmeyen uygulamaları yükle” iznini açıp tekrar dene';
+      yedek.value = !acildi;
+      return;
+    }
+    _izinBekleyen = null;
+    await _indirKur(b);
+  }
+
+  static const _kurulum = MethodChannel('bambumpos/kurulum');
+  static GuncellemeBilgi? _izinBekleyen;
+  static AppLifecycleListener? _dinleyici;
+  static Timer? _bekci;
+
+  /// Hata/takılmada kartta "Tarayıcıdan indir" çıkar (her durumda çalışan yol).
+  static final yedek = ValueNotifier<bool>(false);
+
+  static Future<bool> _izinVar() async {
+    try {
+      return await _kurulum.invokeMethod<bool>('izin') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> _izindenDonus() async {
+    final b = _izinBekleyen;
+    if (b == null || ilerleme.value != null) return;
+    if (await _izinVar()) {
+      _izinBekleyen = null;
+      await _indirKur(b);
+    } else {
+      mesaj.value = 'Kurulum izni verilmedi. “Güncelle”ye dokunup izni aç.';
+      yedek.value = true;
+    }
+  }
+
+  static void _hata(String m) {
+    _bekci?.cancel();
+    ilerleme.value = null;
+    mesaj.value = m;
+    yedek.value = true;
+  }
+
+  /// 90 sn hiç olay gelmezse (eklenti/ağ takıldı) bırak → "Güncelle" geri gelir.
+  static void _bekciKur() {
+    _bekci?.cancel();
+    _bekci = Timer(const Duration(seconds: 90), () {
+      _ota?.cancel();
+      _ota = null;
+      _hata('İndirme yanıt vermiyor. Tekrar dene ya da tarayıcıdan indir.');
+    });
+  }
+
+  static Future<void> tarayicidan() async {
+    final b = bulunan.value;
+    if (b == null) return;
+    try {
+      await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+      mesaj.value = 'Tarayıcıda iniyor — bitince bildirimdeki dosyaya dokunup “Güncelle”yi seç';
+    } catch (_) {
+      mesaj.value = 'Tarayıcı açılamadı.';
+    }
+  }
+
+  static Future<void> _indirKur(GuncellemeBilgi b) async {
     ilerleme.value = 0;
     mesaj.value = 'İndiriliyor…';
     await _ota?.cancel();
+    _bekciKur();
     _ota = OtaUpdate().execute(b.adres, destinationFilename: 'BamBumPOS-Personel-${b.surum}.apk').listen(
       (e) {
         switch (e.status) {
           case OtaStatus.DOWNLOADING:
+            _bekciKur();
             final y = double.tryParse(e.value ?? '') ?? 0;
             ilerleme.value = y / 100;
             mesaj.value = 'İndiriliyor… %${y.round()}';
           case OtaStatus.INSTALLING:
           case OtaStatus.INSTALLATION_DONE:
+            _bekci?.cancel();
             ilerleme.value = null;
-            mesaj.value = 'Kurulum ekranı açıldı — “Güncelle”ye dokunun';
+            mesaj.value = 'Kurulum ekranı açıldı — “Güncelle”ye dokun. Açılmadıysa tekrar dene.';
+            yedek.value = true;
           case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
-            ilerleme.value = null;
-            mesaj.value = 'Bu uygulamaya “bilinmeyen uygulamaları yükleme” izni verin, sonra tekrar deneyin.';
+            _hata('Bu uygulamaya “bilinmeyen uygulamaları yükleme” izni ver, sonra tekrar dene.');
           case OtaStatus.ALREADY_RUNNING_ERROR:
-            mesaj.value = 'Güncelleme zaten sürüyor…';
+            // Eskiden bu yazıda kalıyordu; önceki indirme takılmış demektir.
+            _hata('Önceki indirme takılı kaldı. Uygulamayı kapatıp aç ya da tarayıcıdan indir.');
           case OtaStatus.CANCELED:
-            ilerleme.value = null;
-            mesaj.value = 'Güncelleme iptal edildi.';
+            _hata('Güncelleme iptal edildi.');
           default:
-            ilerleme.value = null;
-            mesaj.value = 'Güncelleme tamamlanamadı. Tekrar deneyin.';
+            _hata('Güncelleme tamamlanamadı. Tekrar dene.');
         }
       },
-      onError: (Object _) {
-        ilerleme.value = null;
-        mesaj.value = 'İndirme başarısız. İnternet bağlantısını kontrol edin.';
-      },
+      onError: (Object _) => _hata('İndirme başarısız. İnternet bağlantısını kontrol et.'),
+      onDone: () => _bekci?.cancel(),
     );
   }
 
@@ -438,13 +516,25 @@ class _Kart extends StatelessWidget {
                 ] else
                   const Padding(padding: EdgeInsets.only(right: 10), child: Yukleyici(boyut: 22)),
               ]),
+              ValueListenableBuilder<bool>(
+                valueListenable: Guncelleme.yedek,
+                builder: (_, yedek, _) => yedek && ilerleme == null && Platform.isAndroid && !Guncelleme.playMagaza
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 49, top: 4),
+                          child: PaMetinDugme(yazi: 'Tarayıcıdan indir', onTap: Guncelleme.tarayicidan),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               if (ilerleme != null) ...[
                 const SizedBox(height: 10),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(value: ilerleme, minHeight: 6, backgroundColor: r.ic, color: Marka.mor),
+                    child: LinearProgressIndicator(value: ilerleme > 0 ? ilerleme : null, minHeight: 6, backgroundColor: r.ic, color: Marka.mor),
                   ),
                 ),
               ],
