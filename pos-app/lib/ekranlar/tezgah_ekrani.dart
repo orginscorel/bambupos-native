@@ -3250,10 +3250,11 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     // GÖRSEL ORANI (2026-12-27): sabit yükseklik geniş kartta kare ürün fotoğrafını üstten/alttan
     // kesiyordu (büyük boy, 3–4 sütun). Yükseklik kart GENİŞLİĞİyle orantılı; eski sabitler taban.
     final taban = switch (boyut) { 'komp' => alcak ? 46.0 : 52.0, 'normal' => alcak ? 56.0 : 62.0, 'buyuk' => alcak ? 88.0 : 100.0, _ => alcak ? 64.0 : 74.0 };
-    final oran = switch (boyut) { 'komp' => .42, 'normal' => .52, 'buyuk' => .8, _ => .62 } * (alcak ? .85 : 1);
-    final gorselY = (kartG.isFinite ? kartG * oran : taban).clamp(taban, alcak ? 220.0 : 300.0).roundToDouble();
-    final adY = switch (boyut) { 'komp' => 12.5, 'buyuk' => 15.5, _ => 13.5 };
-    final fiyatY = switch (boyut) { 'komp' => 12.0, 'buyuk' => 14.0, _ => 12.5 };
+    // Ürün fotoğrafları kare: büyük boy 1:1 (hiç kesilmez), otomatik ~1:0.85, normal 4:3, kompakt 16:10.
+    final oran = switch (boyut) { 'komp' => .62, 'normal' => .75, 'buyuk' => 1.0, _ => .85 } * (alcak ? .88 : 1);
+    final gorselY = (kartG.isFinite ? kartG * oran : taban).clamp(taban, alcak ? 320.0 : 440.0).roundToDouble();
+    final adY = switch (boyut) { 'komp' => 13.5, 'buyuk' => 17.5, _ => 15.0 }; // 2026-12-27 bir kademe büyük
+    final fiyatY = switch (boyut) { 'komp' => 13.0, 'buyuk' => 15.5, _ => 14.0 };
     final eylemY = switch (boyut) { 'komp' => 32.0, 'buyuk' => 46.0, _ => 38.0 };
     final boylar = u.varyantlar;
     final fiyat = boylar.isNotEmpty ? para(boylar.map((v) => v.fiyat).reduce(math.min)) : para(u.fiyat);
@@ -3354,7 +3355,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9),
                     child: hhF == null
-                        ? Text('$fiyat${boylar.length > 1 ? '’den' : ''}', textAlign: TextAlign.center, style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka))
+                        ? Text('$fiyat${boylar.length > 1 ? '’den' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: fiyatY, fontWeight: FontWeight.w700, color: Renk.marka))
                         : Text.rich(
                             TextSpan(children: [
                               TextSpan(text: '${para(hhF.l)} ', style: TextStyle(fontSize: fiyatY - 1.5, fontWeight: FontWeight.w500, color: Renk.soluk, decoration: TextDecoration.lineThrough)),
