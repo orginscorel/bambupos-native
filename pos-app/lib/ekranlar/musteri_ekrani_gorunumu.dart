@@ -696,7 +696,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
     // "Siparişiniz ₺T → <ilk öneri> ile ₺T+X" (web .pk-toplam).
     Widget toplamSerit() {
-      final top = _i(_d['toplam_minor']);
+      // Seçilen ürün (tetik) henüz sepette değil: sepet + tetik (web penTaban birebir).
+      final top = _i(_d['toplam_minor']) + tf;
       Map? ilk;
       for (final o in l) {
         if (o['secili'] != true) {
