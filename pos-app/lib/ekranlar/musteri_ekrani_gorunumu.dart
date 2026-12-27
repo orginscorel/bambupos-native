@@ -842,21 +842,36 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     return durum == 'bos' || (durum == 'siparis' && kalemler.isEmpty);
   }
 
-  /// Sepet boşaldı → gecikmeden sonra reklam; sipariş gelince hemen durur.
+  /* BÖLÜNMÜŞ SİPARİŞ (1.2.207, web ile birebir): ayar 'bolunmus' ise sipariş anında ekran
+     ikiye bölünür — solda reklamlar dönmeye devam eder, sağda mevcut sipariş ekranı.
+     Reklam yoksa ya da ödendi ekranında tam ekran (eski davranış). */
+  bool get _bolunmus {
+    if (_reklam['siparis'] != 'bolunmus' || _medya.isEmpty) return false;
+    final durum = '${_d['durum'] ?? 'bos'}';
+    if (durum == 'odendi') return false;
+    return _penOneri != null || (durum == 'siparis' && (_d['kalemler'] as List? ?? const []).isNotEmpty);
+  }
+
+  bool get _oynayabilir => _bosta || _bolunmus;
+
+  /// Sepet boşaldı → gecikmeden sonra reklam; sipariş gelince hemen durur (bölünmüş düzende sürer).
   void _reklamDenetle() {
     if (!mounted) return;
-    if (!_bosta || _medya.isEmpty) {
+    if (!_oynayabilir || _medya.isEmpty) {
       _reklamBekle?.cancel();
       _reklamBekle = null;
       _gorselSure?.cancel();
       if (_reklamda) setState(() => _reklamda = false);
       return;
     }
-    if (_reklamda || _reklamBekle != null) return;
-    final sn = _i(_reklam['gecikme_sn']).clamp(0, 600);
+    if (_reklamda) return;
+    // Bölünmüş düzende sipariş gelince boşta gecikmesi beklenmez: reklam hemen sol yarıda başlar.
+    if (_reklamBekle != null && !_bolunmus) return;
+    _reklamBekle?.cancel();
+    final sn = _bolunmus ? 0 : _i(_reklam['gecikme_sn']).clamp(0, 600);
     _reklamBekle = Timer(Duration(seconds: sn), () {
       _reklamBekle = null;
-      if (!mounted || !_bosta || _medya.isEmpty) return;
+      if (!mounted || !_oynayabilir || _medya.isEmpty) return;
       setState(() {
         _reklamda = true;
         _reklamI = 0;
@@ -888,7 +903,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
   void _sonraki() {
     if (!mounted || !_reklamda) return;
     final l = _medya;
-    if (l.isEmpty || !_bosta) return _reklamDenetle();
+    if (l.isEmpty || !_oynayabilir) return _reklamDenetle();
     setState(() {
       _reklamI = (_reklamI + 1) % l.length;
       _reklamTur++;
@@ -1135,15 +1150,37 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     return Scaffold(
       backgroundColor: _kavis ? _c('panel_1', 0xFF2E2A8F) : _zemin,
       body: EnBoyTelafisi(oran: oran, child: LayoutBuilder(builder: (_, k) {
+        final bol = _bolunmus && _reklamda;
+        if (!bol) return _ekranSahnesi(k, durum, kalemler, siparis, bol: false);
+        // Sol yarı reklam, sağ yarı mevcut sipariş sahnesi (kendi ölçüsüyle).
+        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            key: const ValueKey('me-bol-reklam'),
+            width: k.maxWidth / 2,
+            child: _reklam['yerlesim'] == 'serit'
+                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _reklamOgesi()), _reklamSeridi()])
+                : _reklamOgesi(),
+          ),
+          Expanded(child: LayoutBuilder(builder: (_, k2) => _ekranSahnesi(k2, durum, kalemler, siparis, bol: true))),
+        ]);
+      })),
+    );
+  }
+
+  /// Müşteri ekranı sahnesi (bekleme / sipariş / teşekkür + tam ekran reklam katmanı).
+  /// [bol]: bölünmüş düzenin sağ yarısı — reklam katmanı yok, kavis sol paneli yok, ölçü yarım genişliğe göre.
+  Widget _ekranSahnesi(BoxConstraints k, String durum, List<Map> kalemler, bool siparis, {required bool bol}) {
         // web: font-size clamp(14px, min(.84vw, 1.5vh), 26px) × şablon ölçeği
-        final em = (k.maxWidth * .0084 < k.maxHeight * .015 ? k.maxWidth * .0084 : k.maxHeight * .015).clamp(14.0, 26.0) * _olcek;
+        final em = bol
+            ? (k.maxWidth * .0112 < k.maxHeight * .012 ? k.maxWidth * .0112 : k.maxHeight * .012).clamp(12.0, 20.0) * _olcek
+            : (k.maxWidth * .0084 < k.maxHeight * .015 ? k.maxWidth * .0084 : k.maxHeight * .015).clamp(14.0, 26.0) * _olcek;
         final dikey = k.maxWidth <= k.maxHeight;
         final govde = durum == 'odendi'
             ? _tesekkurEkrani(em)
             : siparis
                 ? _siparisEkrani(kalemler, em, dikey)
                 : _beklemeEkrani(em);
-        final reklamda = _reklamda && _medya.isNotEmpty && _bosta;
+        final reklamda = !bol && _reklamda && _medya.isNotEmpty && _bosta;
         if (reklamda != _sahneBekliyor) {
           _sahneBekliyor = reklamda;
           for (final o in _ortam) {
@@ -1152,7 +1189,12 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         }
         final kavis = _kavis;
         // v5 birimi (web --u): 16:9'da genişliğin %1'i, dikeyde yükseklikle sınırlı.
-        final u = (dikey ? math.min(k.maxWidth * .019, k.maxHeight * .011) : math.min(k.maxWidth * .01, k.maxHeight * .017778)) * _olcek;
+        final u = (bol
+                ? math.min(k.maxWidth * .016, k.maxHeight * .014)
+                : dikey
+                    ? math.min(k.maxWidth * .019, k.maxHeight * .011)
+                    : math.min(k.maxWidth * .01, k.maxHeight * .017778)) *
+            _olcek;
         return DefaultTextStyle(
           style: TextStyle(fontFamily: kavis ? 'Inter' : 'Poppins', color: _ink, fontSize: em, fontFeatures: _tab),
           child: Stack(fit: StackFit.expand, children: [
@@ -1164,7 +1206,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 enabled: !reklamda,
                 child: Stack(fit: StackFit.expand, children: [
                   if (kavis)
-                    _kavisEkrani(u, k.biggest, kalemler, durum, siparis)
+                    _kavisEkrani(u, k.biggest, kalemler, durum, siparis, solsuz: bol)
                   else ...[
                     if (_goster('bulut')) _bulutZemin(k.biggest),
                     if (_ozelGun.etkin) MusteriTemaKatmani(tema: _ozelGun, on: false, anahtarlar: _tk, durum: durum, kavis: false),
@@ -1195,8 +1237,6 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
             ),
           ]),
         );
-      })),
-    );
   }
 
   // ───────────────────────── v5 KAVİS DÜZENİ (Kurumsal şablon, 2026-12-22; web .kv birebir) ─────────────────────────
@@ -1221,13 +1261,13 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
 
   String _sayi(int m) => para(m).replaceAll('₺', '').trim();
 
-  Widget _kavisEkrani(double u, Size alan, List<Map> kalemler, String durum, bool siparis) {
+  Widget _kavisEkrani(double u, Size alan, List<Map> kalemler, String durum, bool siparis, {bool solsuz = false}) {
     final kd = durum == 'odendi' ? 'odendi' : (siparis ? 'siparis' : 'karsilama');
     final kucuk = kd != 'karsilama';
     final dikey = alan.width <= alan.height;
     final sol = _kvSol(u, kd, kucuk, dikey: dikey);
     final sag = Padding(
-      padding: dikey ? EdgeInsets.all(2 * u) : EdgeInsets.fromLTRB(4.2 * u, 2.6 * u, 3 * u, 2.6 * u),
+      padding: dikey ? EdgeInsets.all(2 * u) : (solsuz ? EdgeInsets.fromLTRB(3 * u, 2.6 * u, 3 * u, 2.6 * u) : EdgeInsets.fromLTRB(4.2 * u, 2.6 * u, 3 * u, 2.6 * u)),
       child: KeyedSubtree(key: _tk.kart, child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: KeyedSubtree(
@@ -1251,9 +1291,11 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0, .45, 1], colors: [_c('panel_1', 0xFF2E2A8F), _c('panel_2', 0xFF3B30C4), _c('panel_3', 0xFF2A2378)]),
         ),
       ),
-      if (!dikey) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE), _c('kose', 0xFF1E1B4B)))),
+      if (!dikey && !solsuz) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE), _c('kose', 0xFF1E1B4B)))),
       if (og.etkin) MusteriTemaKatmani(tema: og, on: false, anahtarlar: _tk, durum: kd, dikey: dikey),
-      if (dikey)
+      if (solsuz)
+        sag
+      else if (dikey)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(colors: [_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5)])),

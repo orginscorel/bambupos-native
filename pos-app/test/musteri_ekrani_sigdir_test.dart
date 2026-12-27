@@ -44,7 +44,7 @@ List<int> _ornekEdid({int mmW = 287, int mmH = 165, int cmW = 29, int cmH = 17})
   return b;
 }
 
-Map<String, dynamic> _veri(String durum, {String sablon = 'pin', double? oran}) {
+Map<String, dynamic> _veri(String durum, {String sablon = 'pin', double? oran, bool bolunmus = false}) {
   final kalemler = [
     for (final (ad, v, adet, f) in [
       ('Caffè Latte', 'Büyük · Yulaf sütü', 2, 14500),
@@ -76,6 +76,7 @@ Map<String, dynamic> _veri(String durum, {String sablon = 'pin', double? oran}) 
     'ek': {
       'tema': sablon == 'pin' ? {'sablon': 'pin', 'duzen': 'kavis', 'goster': {'konfeti': false}, 'yazi': {'kampanya': '10 kahveye 1 kahve bizden'}} : {'sablon': sablon, 'goster': {'konfeti': false}},
       'gorseller': <String, String>{},
+      if (bolunmus) 'reklam': {'acik': true, 'gecikme_sn': 0, 'yerlesim': 'tam', 'siparis': 'bolunmus', 'medya': [{'tur': 'gorsel', 'url': 'https://ornek.invalid/a.png', 'sure_ms': 8000}]},
     },
   };
 }
@@ -179,6 +180,45 @@ void main() {
               final fb = find.byType(FittedBox).first;
               expect(t.getSize(fb), boyut);
             }
+            await t.pumpWidget(const SizedBox());
+          });
+        }
+      }
+    }
+  });
+
+  // 1.2.207: bölünmüş sipariş — solda reklam, sağda mevcut sipariş ekranı (yarım genişlikte taşmasız).
+  group('bölünmüş sipariş', () {
+    setUpAll(yaziTipleriniYukle);
+    for (final (ad, boyut) in [('1024x768', const Size(1024, 768)), ('1366x768', const Size(1366, 768)), ('1920x1080', const Size(1920, 1080)), ('3840x2160', const Size(3840, 2160))]) {
+      for (final sablon in ['pin', 'acik']) {
+        for (final durum in ['bos', 'siparis', 'odendi']) {
+          testWidgets('$sablon $durum $ad', (t) async {
+            t.view.physicalSize = boyut;
+            t.view.devicePixelRatio = 1;
+            addTearDown(t.view.reset);
+            final hatalar = <FlutterErrorDetails>[];
+            final eski = FlutterError.onError;
+            FlutterError.onError = (e) {
+              if (!e.exceptionAsString().contains('ornek.invalid') && e.library != 'image resource service') hatalar.add(e);
+            };
+            try {
+              await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: _veri(durum, sablon: sablon, bolunmus: true))));
+              for (var i = 0; i < 4; i++) {
+                await t.pump(const Duration(milliseconds: 400));
+              }
+              await _yaz(t, 'bol-$sablon-$ad-$durum');
+              final sol = find.byKey(const ValueKey('me-bol-reklam'));
+              if (durum == 'siparis') {
+                expect(sol, findsOneWidget);
+                expect(t.getSize(sol).width, boyut.width / 2);
+              } else {
+                expect(sol, findsNothing, reason: 'boşta/ödendi tam ekran kalır');
+              }
+            } finally {
+              FlutterError.onError = eski;
+            }
+            expect(hatalar.map((e) => e.exceptionAsString()).toList(), isEmpty, reason: 'taşma/çizim hatası');
             await t.pumpWidget(const SizedBox());
           });
         }
