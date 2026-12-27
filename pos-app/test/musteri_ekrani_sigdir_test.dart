@@ -225,4 +225,47 @@ void main() {
       }
     }
   });
+  // 2026-12-27: bölünmüşte sadakat QR sağda; "Yanında bu da gider" önerisi varken tam ekran.
+  group('bölünmüş: sadakat + öneri', () {
+    setUpAll(yaziTipleriniYukle);
+    Future<void> kur(WidgetTester t, Map<String, dynamic> v) async {
+      t.view.physicalSize = const Size(1920, 1080);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final eski = FlutterError.onError;
+      FlutterError.onError = (e) {
+        if (!e.exceptionAsString().contains('ornek.invalid') && e.library != 'image resource service') eski?.call(e);
+      };
+      addTearDown(() => FlutterError.onError = eski);
+      await t.pumpWidget(MusteriEkraniUygulamasi(ilkVeri: v));
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    testWidgets('sadakat QR sağ tarafta görünür', (t) async {
+      final v = _veri('siparis', sablon: 'pin', bolunmus: true);
+      v.remove('sadakat'); // üye yokken QR
+      v['sadakat_qr'] = {'url': 'https://ornek.invalid/s/abc', 'program': 'Cofil Kart', 'bitis': 0};
+      await kur(t, v);
+      expect(find.byKey(const ValueKey('me-bol-reklam')), findsOneWidget);
+      expect(find.text('Sadakat kartınıza ekleyin'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('sadakat üyesi sağ tarafta görünür', (t) async {
+      await kur(t, _veri('siparis', sablon: 'pin', bolunmus: true));
+      expect(find.byKey(const ValueKey('me-bol-reklam')), findsOneWidget);
+      expect(find.textContaining('damga'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('öneri varken bölünmez (tam ekran)', (t) async {
+      final v = _veri('siparis', sablon: 'pin', bolunmus: true);
+      v['oneri'] = {'urun_id': 1, 'ad': 'Brownie', 'fiyat_minor': 9000};
+      await kur(t, v);
+      expect(find.byKey(const ValueKey('me-bol-reklam')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
 }
