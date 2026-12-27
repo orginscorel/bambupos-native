@@ -849,7 +849,10 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     if (_reklam['siparis'] != 'bolunmus' || _medya.isEmpty) return false;
     final durum = '${_d['durum'] ?? 'bos'}';
     if (durum == 'odendi') return false;
-    return _penOneri != null || (durum == 'siparis' && (_d['kalemler'] as List? ?? const []).isNotEmpty);
+    // "Yanında bu da gider" (pencere önerisi ya da sepet altı öneri) varken TAM ekran: öneri görselleri
+    // büyük ve dikkat çekici görünsün (işletme isteği 2026-12-27). Öneri kalkınca bölünmüş düzene döner.
+    if (_penOneri != null || _d['oneri'] is Map) return false;
+    return durum == 'siparis' && (_d['kalemler'] as List? ?? const []).isNotEmpty;
   }
 
   bool get _oynayabilir => _bosta || _bolunmus;
@@ -1265,7 +1268,8 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
     final kd = durum == 'odendi' ? 'odendi' : (siparis ? 'siparis' : 'karsilama');
     final kucuk = kd != 'karsilama';
     final dikey = alan.width <= alan.height;
-    final sol = _kvSol(u, kd, kucuk, dikey: dikey);
+    final sol = solsuz ? null : _kvSol(u, kd, kucuk, dikey: dikey);
+    final uyeSag = solsuz && kd == 'siparis' ? _kvSol(u, kd, kucuk, yalnizUye: true) : null;
     final sag = Padding(
       padding: dikey ? EdgeInsets.all(2 * u) : (solsuz ? EdgeInsets.fromLTRB(3 * u, 2.6 * u, 3 * u, 2.6 * u) : EdgeInsets.fromLTRB(4.2 * u, 2.6 * u, 3 * u, 2.6 * u)),
       child: KeyedSubtree(key: _tk.kart, child: AnimatedSwitcher(
@@ -1294,25 +1298,30 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
       if (!dikey && !solsuz) RepaintBoundary(child: CustomPaint(painter: _KavisBoya(_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5), _c('parilti', 0xFFA5B4FC), _c('kavis_cizgi', 0xFFC7D2FE), _c('kose', 0xFF1E1B4B)))),
       if (og.etkin) MusteriTemaKatmani(tema: og, on: false, anahtarlar: _tk, durum: kd, dikey: dikey),
       if (solsuz)
-        sag
+        uyeSag == null
+            ? sag
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: EdgeInsets.fromLTRB(3 * u, 2.2 * u, 3 * u, 0), child: uyeSag),
+                Expanded(child: sag),
+              ])
       else if (dikey)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(colors: [_c('kavis_1', 0xFF6366F1), _c('kavis_2', 0xFF7C3AED), _c('kavis_3', 0xFF4F46E5)])),
-            child: sol,
+            child: sol!,
           ),
           Expanded(child: sag),
         ])
       else
         Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: alan.width * (alan.width / alan.height < 1.5 ? .31 : .36), child: sol),
+          SizedBox(width: alan.width * (alan.width / alan.height < 1.5 ? .31 : .36), child: sol!),
           Expanded(child: sag),
         ]),
       if (og.etkin) MusteriTemaKatmani(tema: og, on: true, anahtarlar: _tk, durum: kd, dikey: dikey),
     ]);
   }
 
-  Widget _kvSol(double u, String kd, bool kucuk, {bool dikey = false}) {
+  Widget? _kvSol(double u, String kd, bool kucuk, {bool dikey = false, bool yalnizUye = false}) {
     final simdi = DateTime.now();
     final marka = '${_d['marka'] ?? 'BamBumPOS'}';
     final kasa = _kunyeAl('kasa');
@@ -1357,6 +1366,43 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(1.2 * u), border: Border.all(color: const Color(0x38FFFFFF))),
           child: Row(children: c),
         );
+    final Widget? uye = (sad != null && kd != 'karsilama')
+        ?           uyeKutu([
+            Container(
+              width: 3 * u,
+              height: 3 * u,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: Text(uyeAd.isEmpty ? '?' : uyeAd.characters.first.toUpperCase(), style: TextStyle(fontSize: 1.25 * u, fontWeight: FontWeight.w800, color: _marka)),
+            ),
+            SizedBox(width: u),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(uyeAd, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.2 * u, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text(uyeAlt(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * u, color: const Color(0xBFFFFFFF))),
+                if (kart != null && dar) Padding(padding: EdgeInsets.only(top: .5 * u), child: Wrap(runSpacing: .3 * u, children: damgalar())),
+              ]),
+            ),
+            if (kart != null && !dar) ...damgalar(),
+          ])
+        : _qrGecerli
+        ?           uyeKutu([
+            Container(
+              padding: EdgeInsets.all(.3 * u),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(.6 * u)),
+              child: QrImageView(data: '${_qr!['url']}', size: 6 * u, padding: EdgeInsets.zero),
+            ),
+            SizedBox(width: u),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('Sadakat kartınıza ekleyin', style: TextStyle(fontSize: 1.2 * u, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text('${_qr!['program'] ?? 'Kameranızla okutun'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * u, color: const Color(0xBFFFFFFF))),
+              ]),
+            ),
+          ])
+        : null;
+    // Bölünmüş sipariş ekranı (sol panel yok): üye/QR kutusu sağ tarafta tek başına.
+    if (yalnizUye) return uye;
     return Padding(
       key: _tk.sol,
       padding: EdgeInsets.fromLTRB(3 * u, 3 * u, 3 * u, 2.4 * u),
@@ -1431,40 +1477,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           ),
         // Dikey ekranda sol panel üstte, yüksekliği içeriği kadar (sınırsız yükseklikte Spacer çöker).
         dikey ? SizedBox(height: 1.4 * u) : const Spacer(),
-        if (sad != null && kd != 'karsilama')
-          uyeKutu([
-            Container(
-              width: 3 * u,
-              height: 3 * u,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              child: Text(uyeAd.isEmpty ? '?' : uyeAd.characters.first.toUpperCase(), style: TextStyle(fontSize: 1.25 * u, fontWeight: FontWeight.w800, color: _marka)),
-            ),
-            SizedBox(width: u),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(uyeAd, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.2 * u, fontWeight: FontWeight.w700, color: Colors.white)),
-                Text(uyeAlt(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * u, color: const Color(0xBFFFFFFF))),
-                if (kart != null && dar) Padding(padding: EdgeInsets.only(top: .5 * u), child: Wrap(runSpacing: .3 * u, children: damgalar())),
-              ]),
-            ),
-            if (kart != null && !dar) ...damgalar(),
-          ])
-        else if (_qrGecerli)
-          uyeKutu([
-            Container(
-              padding: EdgeInsets.all(.3 * u),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(.6 * u)),
-              child: QrImageView(data: '${_qr!['url']}', size: 6 * u, padding: EdgeInsets.zero),
-            ),
-            SizedBox(width: u),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('Sadakat kartınıza ekleyin', style: TextStyle(fontSize: 1.2 * u, fontWeight: FontWeight.w700, color: Colors.white)),
-                Text('${_qr!['program'] ?? 'Kameranızla okutun'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * u, color: const Color(0xBFFFFFFF))),
-              ]),
-            ),
-          ]),
+        ?uye,
         SizedBox(height: .8 * u),
         Row(key: _tk.alt, children: [
           Container(
