@@ -545,14 +545,16 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                   ),
                 ),
               ),
-            if (t != null)
-              Positioned(
-                left: .7 * em,
-                right: .7 * em,
-                bottom: .7 * em,
-                child: Container(
+          ]),
+        ),
+      );
+      // Teklif şeridi görselin ALTINDA (2026-12-27): görselin üstüne binip ürünü örtüyordu.
+      final Widget? teklifSerit = t == null
+          ? null
+          : Container(
+                  width: gw,
                   padding: EdgeInsets.all(.5 * em),
-                  decoration: BoxDecoration(color: _kart, borderRadius: BorderRadius.circular(.9 * em), boxShadow: _pkGolge(em, a: .35)),
+                  decoration: BoxDecoration(color: const Color(0x0A0F172A), borderRadius: BorderRadius.circular(.9 * em)),
                   child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .6 * em, runSpacing: .3 * em, children: [
                     Container(
                       padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .25 * em),
@@ -561,11 +563,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     ),
                     if ('${t['metin'] ?? ''}'.trim().isNotEmpty) Text('${t['metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, height: 1.2)),
                   ]),
-                ),
-              ),
-          ]),
-        ),
-      );
+                );
       final govde = Container(
         width: w,
         padding: EdgeInsets.fromLTRB(.8 * em, .8 * em, .8 * em, 1.1 * em),
@@ -578,6 +576,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         child: Stack(clipBehavior: Clip.none, children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             gorsel,
+            if (teklifSerit != null) ...[SizedBox(height: .6 * em), teklifSerit],
             SizedBox(height: .85 * em),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: .35 * em),
