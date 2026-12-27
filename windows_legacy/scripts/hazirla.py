@@ -520,10 +520,10 @@ YAMALAR: list[tuple[str, str, str]] = [
      "if (dahaYeni(yeni, context.durum.surum)) _bulundu(yeni, adres, r['notlar']",
      "if (BbLegacy.dahaYeni(yeni)) _bulundu(yeni, adres, r['notlar']"),
     ('lib/ekranlar/guncelleme.dart',
-     "      await yaz.close();\n      istemci.close();\n",
-     "      await yaz.close();\n      istemci.close();\n"
-     "      // Windows Legacy: kurulum dosyası SHA-256 ile doğrulanmadan çalıştırılmaz.\n"
-     "      if (Platform.isWindows) await BbLegacy.dogrula(dosya, adres);\n"),
+     "        if (toplam > 0 && inen < toplam) throw 'indirme yarım kaldı';\n",
+     "        if (toplam > 0 && inen < toplam) throw 'indirme yarım kaldı';\n"
+     "        // Windows Legacy: kurulum dosyası SHA-256 ile doğrulanmadan çalıştırılmaz.\n"
+     "        if (Platform.isWindows) await BbLegacy.dogrula(dosya, adres);\n"),
 ]
 
 YAMALAR += [
