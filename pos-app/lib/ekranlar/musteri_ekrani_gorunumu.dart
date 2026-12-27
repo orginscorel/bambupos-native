@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app/hareket.dart';
-import 'istah_susu.dart';
+import 'istah_susu.dart' show IstahSusu, istahTuru;
 import '../core/bicim.dart';
 import '../core/ekran_bilgisi.dart';
 import '../core/kalici_dosya.dart';
@@ -550,22 +550,6 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
           ]),
         ),
       );
-      // Teklif şeridi görselin ALTINDA (2026-12-27): görselin üstüne binip ürünü örtüyordu.
-      final Widget? teklifSerit = t == null
-          ? null
-          : Container(
-                  width: gw,
-                  padding: EdgeInsets.all(.5 * em),
-                  decoration: BoxDecoration(color: const Color(0x0A0F172A), borderRadius: BorderRadius.circular(.9 * em)),
-                  child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .6 * em, runSpacing: .3 * em, children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: .7 * em, vertical: .25 * em),
-                      decoration: BoxDecoration(color: kv ? null : _vurgu, gradient: kv ? kvGrad : null, borderRadius: BorderRadius.circular(.6 * em)),
-                      child: Text(rozet, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, letterSpacing: .06 * em, color: Colors.white)),
-                    ),
-                    if ('${t['metin'] ?? ''}'.trim().isNotEmpty) Text('${t['metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: em, fontWeight: FontWeight.w700, height: 1.2)),
-                  ]),
-                );
       final govde = Container(
         width: w,
         padding: EdgeInsets.fromLTRB(.8 * em, .8 * em, .8 * em, 1.1 * em),
@@ -578,49 +562,51 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
         child: Stack(clipBehavior: Clip.none, children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             gorsel,
-            if (teklifSerit != null) ...[SizedBox(height: .6 * em), teklifSerit],
-            SizedBox(height: .85 * em),
+            // SADE KART (2026-12-27, işletme isteği "rozetler fazla, göz yoruyor"): ad, fiyat, tek satır fırsat;
+            // tür çipi / EN UYUMLU / kazanç hapları kaldırıldı. Yanına ekle yalnız ilk kartta.
+            SizedBox(height: .9 * em),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: .35 * em),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Wrap(spacing: .4 * em, runSpacing: .3 * em, children: [
-                  IstahCipi(tur: istahTuru(ad), em: em),
-                  if (i == 0 && n > 1)
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: .6 * em, vertical: .22 * em),
-                      decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(999)),
-                      child: Text('EN UYUMLU', style: TextStyle(fontSize: .8 * em, fontWeight: FontWeight.w800, letterSpacing: .1 * em, color: Colors.white)),
-                    ),
+                Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (n >= 4 ? 1.25 : 1.4) * em, fontWeight: FontWeight.w800, letterSpacing: -.015 * 1.35 * em, height: 1.15, color: _ink)),
+                SizedBox(height: .3 * em),
+                Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                  Flexible(
+                    child: Text(ikram ? 'İkram' : para(yeni),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.35 * em, fontWeight: FontWeight.w800, color: ikram ? _vurgu : _marka, fontFeatures: _tab)),
+                  ),
+                  if (t != null && eski > yeni) ...[
+                    SizedBox(width: .5 * em),
+                    Text(para(eski), style: TextStyle(fontSize: 1.0 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough, fontFeatures: _tab)),
+                  ],
                 ]),
-                SizedBox(height: .4 * em),
-                Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (n == 4 ? 1.2 : 1.35) * em, fontWeight: FontWeight.w800, letterSpacing: -.015 * 1.35 * em, height: 1.15)),
-                SizedBox(height: .25 * em),
-                Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: .55 * em, runSpacing: .3 * em, children: [
-                  if (t != null && eski > yeni) Text(para(eski), style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w600, color: _soluk, decoration: TextDecoration.lineThrough)),
-                  fiyatYazi(ikram ? 'İkram' : '+${para(yeni)}', ikramMi: ikram),
-                  if (t != null && eski > yeni)
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: .6 * em, vertical: .2 * em),
-                      decoration: BoxDecoration(color: const Color(0x2416A34A), borderRadius: BorderRadius.circular(999)),
-                      child: Text('${para(eski - yeni)} kazanç', style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, color: const Color(0xFF15803D))),
+                if (t != null) ...[
+                  SizedBox(height: .35 * em),
+                  Row(children: [
+                    Icon(Icons.local_offer_rounded, size: 1.05 * em, color: _vurgu),
+                    SizedBox(width: .35 * em),
+                    Flexible(
+                      child: Text(
+                        '${t['metin'] ?? ''}'.trim().isNotEmpty ? '${t['metin']}' : (eski > yeni ? '${para(eski - yeni)} indirim' : rozet),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w700, color: _vurgu),
+                      ),
                     ),
-                ]),
+                  ]),
+                ],
               ]),
             ),
-            if (!on) ...[
+            if (!on && i == 0) ...[
               SizedBox(height: .9 * em),
               Container(
                 width: gw,
                 padding: EdgeInsets.symmetric(vertical: .55 * em),
-                decoration: BoxDecoration(
-                  color: i == 0 ? (kv ? null : _marka) : _marka.withValues(alpha: .1),
-                  gradient: i == 0 && kv ? kvGrad : null,
-                  borderRadius: BorderRadius.circular(999),
-                ),
+                decoration: BoxDecoration(color: kv ? null : _marka, gradient: kv ? kvGrad : null, borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.add_rounded, size: 1.3 * em, color: i == 0 ? Colors.white : _marka),
+                  Icon(Icons.add_rounded, size: 1.3 * em, color: Colors.white),
                   SizedBox(width: .3 * em),
-                  Text('Yanına ekle', style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w800, color: i == 0 ? Colors.white : _marka)),
+                  Text('Yanına ekle', style: TextStyle(fontSize: 1.05 * em, fontWeight: FontWeight.w800, color: Colors.white)),
                 ]),
               ),
             ],

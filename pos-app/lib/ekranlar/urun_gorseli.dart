@@ -55,7 +55,8 @@ class UrunGorseli extends StatelessWidget {
           memCacheWidth: cozum,
           fadeInDuration: const Duration(milliseconds: 120),
           placeholder: (_, _) => alt,
-          errorWidget: (_, _, _) => alt,
+          // Önbellek yolu hata verirse görsel doğrudan ağdan denenir (yer tutucuda takılı kalmasın).
+          errorWidget: (_, _, _) => Image.network(url, fit: fit, width: genislik, height: yukseklik, cacheWidth: cozum, errorBuilder: (_, _, _) => alt),
         );
     if (onbellekGenislik != null) return resim(onbellekGenislik);
     /* BELLEK/AKICILIK (2026-12-16): genişlik verilmemişse resim kutunun boyunda
