@@ -36,7 +36,11 @@ class GorselOnbellek {
   static String get _anahtar => ikinciEkran ? 'bambum_gorsel_me' : 'bambum_gorsel';
 
   /// Tüm ürün / kategori görselleri bu yöneticiden geçer (CachedNetworkImage.cacheManager).
-  static final CacheManager yonetici = CacheManager(Config(
+  /// Müşteri ekranı (ikinci süreç/motor) 1.2.208 öncesindeki gibi varsayılan önbelleği kullanır:
+  /// kalıcı yönetici orada görsel getiremiyordu (müşteri ekranında harf yer tutucu kalıyordu, 2026-12-27).
+  static BaseCacheManager get yonetici => ikinciEkran ? DefaultCacheManager() : _kalici;
+
+  static final CacheManager _kalici = CacheManager(Config(
     _anahtar,
     stalePeriod: _gecerlilik,
     maxNrOfCacheObjects: 5000,
@@ -54,7 +58,7 @@ class GorselOnbellek {
   /// ancak HİÇBİR kümede kalmadıysa silinir.
   static Future<void> esitle(Iterable<String?> adresler, {String kume = 'menu'}) async {
     // Test ortamında (ağ/eklenti yok) eşitleme yapılmaz.
-    if (kIsWeb || io.Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (kIsWeb || ikinciEkran || io.Platform.environment.containsKey('FLUTTER_TEST')) return;
     final yeni = <String>{
       for (final a in adresler)
         if (a != null && a.startsWith('http') && !_svg(a)) a,
@@ -95,7 +99,7 @@ class GorselOnbellek {
     // 1) Hiçbir listede kalmayan görseller: cihazdan sil.
     for (final a in eski.difference(hepsi)) {
       try {
-        await yonetici.removeFile(a);
+        await _kalici.removeFile(a);
       } catch (_) {}
     }
 
@@ -108,7 +112,7 @@ class GorselOnbellek {
     final eksik = <String>[];
     for (final a in yeni) {
       try {
-        if (await yonetici.getFileFromCache(a) == null) eksik.add(a);
+        if (await _kalici.getFileFromCache(a) == null) eksik.add(a);
       } catch (_) {
         eksik.add(a);
       }
@@ -118,7 +122,7 @@ class GorselOnbellek {
       while (i < eksik.length) {
         final a = eksik[i++];
         try {
-          await yonetici.downloadFile(a);
+          await _kalici.downloadFile(a);
         } catch (_) {}
       }
     }
