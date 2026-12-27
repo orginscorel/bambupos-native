@@ -1819,7 +1819,7 @@ void main() {
     expect(find.byKey(const ValueKey('tz-sadakat-serit')), findsOneWidget);
     expect(find.text('Üye bul'), findsOneWidget);
     expect(find.text('Hazır indirimler'), findsNothing);
-    await _yaz(t, '14-tezgah-sadakat-serit-cofil');
+    if (_dizin != null) await _yaz(t, '14-tezgah-sadakat-serit-cofil');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(minutes: 1));
     d.ajan?.dispose();
