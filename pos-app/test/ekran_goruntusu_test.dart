@@ -1453,6 +1453,31 @@ void main() {
       await t.pumpWidget(const SizedBox());
     }, skip: _dizin == null);
 
+    // 1.2.205: "Şimdi güncelle" şerit durumundan bağımsız işi başlatır; iş
+    // başarısız olursa şeritte "Tekrar dene" (takılı kalmaz).
+    testWidgets('guncelleme-baslat $ad', (t) async {
+      await _boyut(t, boyut);
+      GuncellemeSeridi.testSifirla();
+      addTearDown(GuncellemeSeridi.testSifirla);
+      final d = await _durum(ek: {
+        '/indir/pos/surum.json': jsonEncode({
+          'surum': '1.2.176',
+          'indir': {'android': 'https://bambumpos.com/indir/pos/BamBumPOS-1.2.176.apk'},
+        }),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const PinEkrani()));
+      await _bekle(t);
+      await t.pump(const Duration(seconds: 1));
+      await _bekle(t);
+      await t.tap(find.text('Şimdi güncelle'));
+      await _bekle(t);
+      expect(find.text('Yeni sürüm hazır'), findsNothing);
+      expect(find.text('Tekrar dene'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 21));
+    }, skip: _dizin == null);
+
     // Yeni sürüm penceresi: PIN ekranı açıldıktan sonra ortada (bir kez).
     testWidgets('guncelleme-modal $ad', (t) async {
       await _boyut(t, boyut);

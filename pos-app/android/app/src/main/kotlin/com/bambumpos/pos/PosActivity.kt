@@ -19,6 +19,8 @@ class PosActivity : FlutterActivity() {
     private var ses: SesKopru? = null
     /** Özel gün simgesi (lib/core/uygulama_simgesi.dart). */
     private var simge: SimgeKopru? = null
+    /** Uygulama içi güncelleme kurulum izni (lib/ekranlar/guncelleme.dart). */
+    private var kurulum: KurulumKopru? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +28,7 @@ class PosActivity : FlutterActivity() {
         musteri = MusteriEkraniKopru(this, flutterEngine.dartExecutor.binaryMessenger)
         ses = SesKopru(flutterEngine.dartExecutor.binaryMessenger)
         simge = SimgeKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        kurulum = KurulumKopru(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         SimgeIsi.planla(applicationContext) // uygulama kapalıyken de simge takvime uysun
     }
 
@@ -38,6 +41,8 @@ class PosActivity : FlutterActivity() {
         ses = null
         simge?.kapat()
         simge = null
+        kurulum?.kapat()
+        kurulum = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
