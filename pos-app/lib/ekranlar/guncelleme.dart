@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:path_provider/path_provider.dart';
@@ -75,15 +76,12 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   static String? _pencereGosterilen;
 
   static void testSifirla() {
+    _Is.testSifirla();
     _bulunan = null;
     _sonBakis = null;
     _pencereGosterilen = null;
   }
 
-  bool _gizli = false;
-  double? _ilerleme;
-  String? _mesaj;
-  StreamSubscription<OtaEvent>? _ota;
   Timer? _saat;
 
   @override
@@ -104,7 +102,6 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _saat?.cancel();
-    _ota?.cancel();
     super.dispose();
   }
 
@@ -144,8 +141,6 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     } catch (_) {}
     return false;
   }
-
-  bool get _magaza => _bulunan?.kaynak == _Kaynak.apple;
 
   /// Bulunanı kaydet; şeridi çiz ve (ilk kez) pencereyi aç.
   void _bulundu(String surum, String adres, String? notlar, _Kaynak kaynak) {
@@ -266,7 +261,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     _planli = true;
     Future<void>.delayed(Duration(milliseconds: deneme == 0 ? 700 : 3000), () {
       _planli = false;
-      if (!mounted || _bulunan == null || _pencereGosterilen == _bulunan!.surum || _ilerleme != null) return;
+      if (!mounted || _bulunan == null || _pencereGosterilen == _bulunan!.surum || _Is.ilerleme.value != null) return;
       if (!(ModalRoute.of(context)?.isCurrent ?? true)) return _pencereyiPlanla(deneme + 1);
       _pencereGosterilen = _bulunan!.surum;
       _pencereAc();
@@ -288,44 +283,179 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
         },
       ),
     );
-    if (simdi == true && mounted) await _guncelle();
+    // 2026-12-27: pencere PIN ekranından açılıp kullanıcı bu arada giriş
+    // yaptıysa bu şerit kapanmış olur (mounted=false) — eskiden "Şimdi
+    // güncelle" hiçbir şey yapmıyordu. Güncelleme artık şeritten bağımsız
+    // (statik _Is) yürür; açık olan şerit ilerlemeyi gösterir.
+    if (simdi == true) await _Is.baslat(b);
   }
 
-  Future<void> _guncelle() async {
-    final b = _bulunan!;
-    if (b.kaynak == _Kaynak.play) return _play();
-    if (_magaza) {
-      // Mağaza sayfası (iOS: App Store, macOS: Mac App Store); indirme yok.
-      await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
-      return;
-    }
-    if (Platform.isAndroid) return _android(b.adres, b.surum);
-    if (Platform.isWindows || Platform.isMacOS) return _masaustu(b.adres);
-    await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+  void _guncelle() {
+    final b = _bulunan;
+    if (b != null) _Is.baslat(b);
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_Is.ilerleme, _Is.mesaj, _Is.yedek, _Is.gizli]),
+      builder: (context, _) {
+        final b = _bulunan;
+        if (b == null || _Is.gizli.value) return const SizedBox.shrink();
+        final ilerleme = _Is.ilerleme.value;
+        final mesaj = _Is.mesaj.value;
+        final yedek = _Is.yedek.value && ilerleme == null && b.kaynak == _Kaynak.dogrudan;
+        return Material(
+          color: Renk.markaAcik,
+          child: Container(
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.markaKenar))),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Icon(Icons.system_update_rounded, color: Renk.marka, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    mesaj ??
+                        switch (b.kaynak) {
+                          _Kaynak.apple => '${Platform.isIOS ? 'App Store' : 'Mac App Store'}\'da yeni sürüm var: ${b.surum} — güncellemek için dokunun',
+                          _Kaynak.play => 'Google Play\'de yeni sürüm var — güncellemek için dokunun',
+                          _Kaynak.dogrudan => 'Yeni sürüm hazır: ${b.surum}${b.notlar != null ? ' — ${b.notlar}' : ''}',
+                        },
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+                if (yedek)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34)),
+                      onPressed: () => _Is.tarayicidan(b.adres),
+                      child: const Text('Tarayıcıdan indir'),
+                    ),
+                  ),
+                if (ilerleme == null) ...[
+                  const SizedBox(width: 6),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 34)),
+                    onPressed: _guncelle,
+                    child: Text(mesaj != null ? 'Tekrar dene' : 'Güncelle'),
+                  ),
+                  IconButton(onPressed: () => _Is.gizli.value = true, icon: const Icon(Icons.close_rounded, size: 18)),
+                ],
+              ]),
+              if (ilerleme != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(value: ilerleme > 0 ? ilerleme : null, minHeight: 4, backgroundColor: Colors.white),
+                  ),
+                ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// GÜNCELLEME İŞİ (2026-12-27) — şerit örneğinden BAĞIMSIZ, uygulama başına tek.
+///
+/// Eskiden indirme/kurulum düğmeye basılan şeridin State'inde yürüyordu:
+///   • Windows: PIN ekranındaki şeritten başlayıp giriş yapılınca şerit kapanıyor,
+///     indirme bitince `if (!mounted) return` kurulumu HİÇ açmıyordu; pencereden
+///     "Şimdi güncelle" de aynı nedenle tepkisiz kalıyordu.
+///   • Android: kurulum ekranı açılınca ilerleme 1'de kalıp düğme bir daha
+///     çıkmıyordu (kurulum iptal edilir / izin ekranına gidilirse takılı kalırdı);
+///     "bilinmeyen uygulama" izni sorulmuyordu; eklenti takılınca "zaten sürüyor"
+///     yazısında kalıyordu.
+/// Şimdi: durum ValueNotifier'larda, açık olan her şerit dinler; hata/takılmada
+/// "Tekrar dene" + "Tarayıcıdan indir" çıkar.
+class _Is {
+  static final ilerleme = ValueNotifier<double?>(null);
+  static final mesaj = ValueNotifier<String?>(null);
+  static final yedek = ValueNotifier<bool>(false);
+  static final gizli = ValueNotifier<bool>(false);
+
+  static const _kurulum = MethodChannel('bambumpos/kurulum');
+  static StreamSubscription<OtaEvent>? _ota;
+  static Timer? _bekci;
+  static ({String surum, String adres, String? notlar, _Kaynak kaynak})? _izinBekleyen;
+  static AppLifecycleListener? _dinleyici;
+
+  static void testSifirla() {
+    ilerleme.value = null;
+    mesaj.value = null;
+    yedek.value = false;
+    gizli.value = false;
+    _izinBekleyen = null;
+  }
+
+  static void _hata(String m) {
+    _bekci?.cancel();
+    ilerleme.value = null;
+    mesaj.value = m;
+    yedek.value = true;
+  }
+
+  static Future<void> baslat(({String surum, String adres, String? notlar, _Kaynak kaynak}) b) async {
+    if (ilerleme.value != null) return; // sürüyor
+    gizli.value = false;
+    yedek.value = false;
+    mesaj.value = null;
+    try {
+      if (b.kaynak == _Kaynak.play) return await _play();
+      if (b.kaynak == _Kaynak.apple) {
+        await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+        return;
+      }
+      if (Platform.isAndroid) return await _android(b);
+      if (Platform.isWindows || Platform.isMacOS) return await _masaustu(b.adres);
+      await launchUrl(Uri.parse(b.adres), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      _hata('Güncelleme başlatılamadı: $e');
+    }
+  }
+
+  /// İndirme adresini tarayıcıda aç (her durumda çalışan yedek yol).
+  static Future<void> tarayicidan(String adres) async {
+    try {
+      await launchUrl(Uri.parse(adres), mode: LaunchMode.externalApplication);
+      mesaj.value = Platform.isAndroid
+          ? 'Tarayıcıda iniyor — bitince bildirimdeki dosyaya dokunup “Güncelle”yi seçin'
+          : 'Tarayıcıda iniyor — bitince dosyayı açıp kurun';
+    } catch (_) {
+      mesaj.value = 'Tarayıcı açılamadı. Adres: $adres';
+    }
+  }
+
+  static const _playAdres = 'https://play.google.com/store/apps/details?id=com.bambumpos.pos';
 
   /// Play uygulama içi güncelleme: esnek (arka planda iner, bitince kurulup
   /// yeniden açılır) → izin yoksa anında (tam ekran Play akışı) → hata olursa
   /// Play mağaza sayfası.
-  Future<void> _play() async {
+  static Future<void> _play() async {
     try {
       final i = await InAppUpdate.checkForUpdate();
       if (i.updateAvailability == UpdateAvailability.updateAvailable && i.flexibleUpdateAllowed) {
-        if (mounted) setState(() => _mesaj = 'Google Play güncellemeyi indiriyor…');
+        mesaj.value = 'Google Play güncellemeyi indiriyor…';
         final r = await InAppUpdate.startFlexibleUpdate();
         if (r == AppUpdateResult.success) {
-          if (mounted) setState(() => _mesaj = 'Güncelleme kuruluyor — uygulama yeniden açılacak');
+          mesaj.value = 'Güncelleme kuruluyor — uygulama yeniden açılacak';
           await InAppUpdate.completeFlexibleUpdate();
           return;
         }
-        if (mounted) setState(() => _mesaj = null);
+        mesaj.value = null;
         if (r == AppUpdateResult.userDeniedUpdate) return;
       } else if (i.updateAvailability == UpdateAvailability.updateAvailable && i.immediateUpdateAllowed) {
         final r = await InAppUpdate.performImmediateUpdate();
         if (r != AppUpdateResult.inAppUpdateFailed) return;
       }
     } catch (_) {
-      if (mounted) setState(() => _mesaj = null);
+      mesaj.value = null;
     }
     // Akış başlamadı → Play mağaza sayfası (önce Play uygulaması, olmazsa tarayıcı).
     try {
@@ -334,59 +464,98 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     await launchUrl(Uri.parse(_playAdres), mode: LaunchMode.externalApplication);
   }
 
-  void _android(String adres, String surum) {
-    setState(() {
-      _ilerleme = 0;
-      _mesaj = 'İndiriliyor…';
+  /// Android 8+: "bilinmeyen uygulamaları yükle" izni. Kanal yoksa (eski
+  /// derleme / test) izin var sayılır — eski davranış.
+  static Future<bool> _izinVar() async {
+    try {
+      return await _kurulum.invokeMethod<bool>('izin') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> _android(({String surum, String adres, String? notlar, _Kaynak kaynak}) b) async {
+    if (!await _izinVar()) {
+      // İzin ekranı açılır; kullanıcı izni verip uygulamaya dönünce kendiliğinden sürer.
+      _izinBekleyen = b;
+      _dinleyici ??= AppLifecycleListener(onResume: _izindenDonus);
+      bool acildi = false;
+      try {
+        acildi = await _kurulum.invokeMethod<bool>('izinAc') ?? false;
+      } catch (_) {}
+      mesaj.value = acildi
+          ? 'Açılan ayarda “Bu kaynaktan izin ver”i açın, sonra geri dönün — güncelleme kendiliğinden başlar'
+          : 'Ayarlar › Uygulamalar › BamBumPOS › “Bilinmeyen uygulamaları yükle” iznini açıp tekrar deneyin';
+      yedek.value = !acildi;
+      return;
+    }
+    _izinBekleyen = null;
+    _indirKur(b.adres, b.surum);
+  }
+
+  static Future<void> _izindenDonus() async {
+    final b = _izinBekleyen;
+    if (b == null || ilerleme.value != null) return;
+    if (await _izinVar()) {
+      _izinBekleyen = null;
+      _indirKur(b.adres, b.surum);
+    } else {
+      mesaj.value = 'Kurulum izni verilmedi. “Tekrar dene”ye dokunup izni açın.';
+      yedek.value = true;
+    }
+  }
+
+  /// İndirme bekçisi: 90 sn hiç olay gelmezse (eklenti/ağ takıldı) bırak.
+  static void _bekciKur() {
+    _bekci?.cancel();
+    _bekci = Timer(const Duration(seconds: 90), () {
+      _ota?.cancel();
+      _ota = null;
+      _hata('İndirme yanıt vermiyor. Tekrar deneyin ya da tarayıcıdan indirin.');
     });
+  }
+
+  static void _indirKur(String adres, String surum) {
+    ilerleme.value = 0;
+    mesaj.value = 'İndiriliyor…';
+    yedek.value = false;
     _ota?.cancel();
+    _bekciKur();
     _ota = OtaUpdate().execute(adres, destinationFilename: 'BamBumPOS-$surum.apk').listen(
       (e) {
-        if (!mounted) return;
-        setState(() {
-          switch (e.status) {
-            case OtaStatus.DOWNLOADING:
-              _ilerleme = (double.tryParse(e.value ?? '') ?? 0) / 100;
-              _mesaj = 'İndiriliyor… %${e.value ?? 0}';
-            case OtaStatus.INSTALLING:
-            case OtaStatus.INSTALLATION_DONE:
-              _ilerleme = 1;
-              _mesaj = 'Kurulum ekranı açılıyor — “Güncelle”ye dokunun';
-            case OtaStatus.INSTALLATION_ERROR:
-            case OtaStatus.DOWNLOAD_ERROR:
-            case OtaStatus.CHECKSUM_ERROR:
-            case OtaStatus.INTERNAL_ERROR:
-              _ilerleme = null;
-              _mesaj = 'Güncelleme tamamlanamadı (${e.value ?? e.status.name}). Tekrar deneyin.';
-            case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
-              _ilerleme = null;
-              _mesaj = 'Bu uygulamaya “bilinmeyen uygulamaları yükleme” izni verin, sonra tekrar deneyin.';
-            case OtaStatus.ALREADY_RUNNING_ERROR:
-              _mesaj = 'Güncelleme zaten sürüyor…';
-            case OtaStatus.CANCELED:
-              _ilerleme = null;
-              _mesaj = 'Güncelleme iptal edildi.';
-          }
-        });
-      },
-      onError: (Object e) {
-        if (mounted) {
-          setState(() {
-            _ilerleme = null;
-            _mesaj = 'Güncelleme tamamlanamadı: $e';
-          });
+        switch (e.status) {
+          case OtaStatus.DOWNLOADING:
+            _bekciKur();
+            final y = double.tryParse(e.value ?? '') ?? 0;
+            ilerleme.value = y / 100;
+            mesaj.value = 'İndiriliyor… %${y.round()}';
+          case OtaStatus.INSTALLING:
+          case OtaStatus.INSTALLATION_DONE:
+            // Kurulum ekranı sistemde; iptal edilirse geri haber gelmez →
+            // düğme geri gelsin (eskiden ilerleme 1'de kalıp düğme kayboluyordu).
+            _bekci?.cancel();
+            ilerleme.value = null;
+            mesaj.value = 'Kurulum ekranı açıldı — “Güncelle”ye dokunun. Açılmadıysa “Tekrar dene”.';
+            yedek.value = true;
+          case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
+            _hata('Bu uygulamaya “bilinmeyen uygulamaları yükleme” izni verin, sonra tekrar deneyin.');
+          case OtaStatus.ALREADY_RUNNING_ERROR:
+            _hata('Önceki indirme takılı kaldı. Uygulamayı kapatıp açın ya da tarayıcıdan indirin.');
+          case OtaStatus.CANCELED:
+            _hata('Güncelleme iptal edildi.');
+          case OtaStatus.INSTALLATION_ERROR:
+          case OtaStatus.DOWNLOAD_ERROR:
+          case OtaStatus.CHECKSUM_ERROR:
+          case OtaStatus.INTERNAL_ERROR:
+            _hata('Güncelleme tamamlanamadı (${e.value ?? e.status.name}). Tekrar deneyin.');
         }
       },
+      onError: (Object e) => _hata('Güncelleme tamamlanamadı: $e'),
+      onDone: () => _bekci?.cancel(),
     );
   }
 
-  /// MAC KENDİ KENDİNE GÜNCELLEME (2026-10-27 işletme talebi: "her güncellemede
-  /// Applications'a tekrar sürüklemek zorunda kalıyoruz").
-  /// DMG arka planda bağlanır, içindeki .app bulunur; küçük bir betik bu uygulama
-  /// kapanınca eski .app'i yenisiyle değiştirir (başarısızsa eskisini geri koyar),
-  /// karantina işaretini temizler, DMG'yi ayırır ve uygulamayı yeniden açar.
-  /// Uygulama klasörüne yazma izni yoksa macOS bir kez yönetici parolası sorar.
-  Future<void> _macKendiniGuncelle(File dmg) async {
+  static Future<void> _macKendiniGuncelle(File dmg) async {
     final exe = File(Platform.resolvedExecutable); // …/BamBumPOS.app/Contents/MacOS/BamBumPOS
     final app = exe.parent.parent.parent.path;
     if (!app.endsWith('.app')) throw 'uygulama yolu bulunamadı';
@@ -419,7 +588,7 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     ].join('\n'));
     final yazilabilir = (await Process.run('test', ['-w', File(app).parent.path])).exitCode == 0 &&
         (await Process.run('test', ['-w', app])).exitCode == 0;
-    if (mounted) setState(() => _mesaj = 'Güncelleme kuruluyor — uygulama birkaç saniye içinde yeniden açılacak');
+    mesaj.value = 'Güncelleme kuruluyor — uygulama birkaç saniye içinde yeniden açılacak';
     if (yazilabilir) {
       await Process.start('/bin/bash', [betik.path], mode: ProcessStartMode.detached);
     } else {
@@ -433,11 +602,9 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
     exit(0);
   }
 
-  Future<void> _masaustu(String adres) async {
-    setState(() {
-      _ilerleme = 0;
-      _mesaj = 'İndiriliyor…';
-    });
+  static Future<void> _masaustu(String adres) async {
+    ilerleme.value = 0;
+    mesaj.value = 'İndiriliyor…';
     try {
       // macOS'ta ~/Library/Caches/<paket> klasörü ilk kurulumda YOK olabiliyor
       // (PathNotFoundException) → önce oluştur; olmazsa İndirilenler'e düş.
@@ -448,94 +615,58 @@ class _GuncellemeSeridiState extends State<GuncellemeSeridi> with WidgetsBinding
         dizin = (await getDownloadsDirectory()) ?? dizin;
       }
       final dosya = File('${dizin.path}${Platform.pathSeparator}${Uri.parse(adres).pathSegments.last}');
-      final istemci = HttpClient();
-      final yanit = await (await istemci.getUrl(Uri.parse(adres))).close();
-      if (yanit.statusCode != 200) throw 'HTTP ${yanit.statusCode}';
-      final toplam = yanit.contentLength;
-      var inen = 0;
-      final yaz = dosya.openWrite();
-      await for (final parca in yanit) {
-        yaz.add(parca);
-        inen += parca.length;
-        if (toplam > 0 && mounted) {
-          setState(() {
-            _ilerleme = inen / toplam;
-            _mesaj = 'İndiriliyor… %${(inen * 100 / toplam).round()}';
-          });
+      final istemci = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+      try {
+        final yanit = await (await istemci.getUrl(Uri.parse(adres))).close().timeout(const Duration(seconds: 60));
+        if (yanit.statusCode != 200) throw 'HTTP ${yanit.statusCode}';
+        final toplam = yanit.contentLength;
+        var inen = 0;
+        final yaz = dosya.openWrite();
+        try {
+          // Parça gelmeden 60 sn geçerse (ağ takıldı) hata → "Tekrar dene".
+          await for (final parca in yanit.timeout(const Duration(seconds: 60))) {
+            yaz.add(parca);
+            inen += parca.length;
+            if (toplam > 0) {
+              ilerleme.value = inen / toplam;
+              mesaj.value = 'İndiriliyor… %${(inen * 100 / toplam).round()}';
+            } else {
+              mesaj.value = 'İndiriliyor… ${(inen / 1048576).toStringAsFixed(1)} MB';
+            }
+          }
+        } finally {
+          await yaz.close();
         }
+        if (toplam > 0 && inen < toplam) throw 'indirme yarım kaldı';
+      } finally {
+        istemci.close(force: true);
       }
-      await yaz.close();
-      istemci.close();
-      if (!mounted) return;
-      setState(() => _mesaj = 'Kurulum açılıyor — bitince uygulamayı yeniden başlatın');
       if (Platform.isWindows) {
-        await Process.start(dosya.path, const [], mode: ProcessStartMode.detached);
+        // Kurulum sihirbazı açılır (UAC sorabilir). Uygulama açık kalır; kurulum
+        // dosyaları değiştirmek için uygulamayı kendisi kapatır (Restart Manager).
+        // Doğrudan başlatma olmazsa (yetki / ilke) kabuk üzerinden aç.
+        try {
+          await Process.start(dosya.path, const [], mode: ProcessStartMode.detached);
+        } catch (_) {
+          if (!await launchUrl(Uri.file(dosya.path))) rethrow;
+        }
+        ilerleme.value = null;
+        mesaj.value = 'Kurulum penceresi açıldı — adımları tamamlayın. Görünmüyorsa görev çubuğuna bakın ya da “Tekrar dene”.';
+        yedek.value = true;
       } else {
         // Mac: DMG'yi elle sürüklemek YOK — uygulama kendini değiştirip yeniden açılır.
         // Olmazsa (beklenmedik DMG yapısı vb.) eski yol: DMG açılır.
         try {
           await _macKendiniGuncelle(dosya);
         } catch (_) {
-          if (mounted) setState(() => _mesaj = 'Kurulum açılıyor — BamBumPOS\'u Uygulamalar klasörüne sürükleyin');
+          ilerleme.value = null;
+          mesaj.value = 'Kurulum açılıyor — BamBumPOS\'u Uygulamalar klasörüne sürükleyin';
           await Process.run('open', [dosya.path]);
         }
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _ilerleme = null;
-          _mesaj = 'İndirilemedi: $e';
-        });
-      }
+      _hata('İndirilemedi: $e');
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = _bulunan;
-    if (b == null || _gizli) return const SizedBox.shrink();
-    return Material(
-      color: Renk.markaAcik,
-      child: Container(
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Renk.markaKenar))),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            Icon(Icons.system_update_rounded, color: Renk.marka, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _mesaj ??
-                    switch (b.kaynak) {
-                      _Kaynak.apple => '${Platform.isIOS ? 'App Store' : 'Mac App Store'}\'da yeni sürüm var: ${b.surum} — güncellemek için dokunun',
-                      _Kaynak.play => 'Google Play\'de yeni sürüm var — güncellemek için dokunun',
-                      _Kaynak.dogrudan => 'Yeni sürüm hazır: ${b.surum}${b.notlar != null ? ' — ${b.notlar}' : ''}',
-                    },
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ),
-            if (_ilerleme == null)
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 34)),
-                onPressed: _guncelle,
-                child: const Text('Güncelle'),
-              ),
-            if (_ilerleme == null)
-              IconButton(onPressed: () => setState(() => _gizli = true), icon: const Icon(Icons.close_rounded, size: 18)),
-          ]),
-          if (_ilerleme != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(value: _ilerleme, minHeight: 4, backgroundColor: Colors.white),
-              ),
-            ),
-        ]),
-      ),
-    );
   }
 }
 
