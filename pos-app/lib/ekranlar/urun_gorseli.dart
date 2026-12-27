@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../core/gorsel_onbellek.dart';
 
 /// Adres SVG mi (demo/otomatik ürün görselleri `/storage/tenants/<id>/demo/*.svg`).
 bool svgMi(String url) {
@@ -46,6 +47,7 @@ class UrunGorseli extends StatelessWidget {
       );
     }
     Widget resim(int? cozum) => CachedNetworkImage(
+          cacheManager: GorselOnbellek.yonetici,
           imageUrl: url,
           fit: fit,
           width: genislik,
