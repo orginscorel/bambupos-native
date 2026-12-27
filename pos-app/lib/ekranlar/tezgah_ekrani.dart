@@ -3459,6 +3459,61 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
             for (final k in ((uye['kartlar'] as List?) ?? const []).whereType<Map>())
               if (((k['hedef'] as num?) ?? 0) > 0) '${k['ad']} ${k['damga']}/${k['hedef']}',
           ].join(' · ');
+    // 1.2.206 (web .tz-serit, 2026-12-27 Cofil): İndirim yokken Sadakat tek kalınca
+    // tüm satıra yayılan kutu yerine ince şerit — solda durum, sağda "Üye bul".
+    if (_sadakatVar && !_indirimVar) {
+      final on = uye != null;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+        child: Material(
+          key: const ValueKey('tz-sadakat-serit'),
+          color: on ? Renk.markaAcik : Renk.ic,
+          borderRadius: BorderRadius.circular(12),
+          child: Dokun(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _sadakatAc(tazele),
+            child: SizedBox(
+              height: 42,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+                child: Row(children: [
+                  Icon(Icons.card_giftcard_rounded, size: 16, color: on ? Renk.marka : Renk.soluk),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: on ? '${uye['ad']}' : 'Sadakat', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi)),
+                        TextSpan(
+                          text: '  ${on ? (odul != null ? '${odul['ad']}' : (kartlar.isEmpty ? 'Sadakat üyesi' : kartlar)) : 'ödül · puan'}',
+                          style: TextStyle(fontSize: 11.5, color: on ? Renk.marka : Renk.soluk),
+                        ),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    height: 30,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: on ? Renk.marka : Renk.yuzey,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 2, offset: Offset(0, 1))],
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(on ? 'Değiştir' : 'Üye bul', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Renk.durumUstu : Renk.marka)),
+                      const SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: on ? Renk.durumUstu : Renk.marka),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
       child: Row(children: [
