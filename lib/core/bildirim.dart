@@ -19,6 +19,10 @@ class BildirimMerkezi {
   static Timer? _zaman;
   static bool _mesgul = false;
 
+  /// Bildirimi ilgili ekranda açan işlev (kabukta bağlanır; katman ayrımı için
+  /// burada ekran bilgisi yok). Kısa bildirimdeki "Aç" bunu çağırır.
+  static void Function(Map<String, dynamic> n)? acici;
+
   static void basla() {
     unawaited(yokla(ilk: true));
     _zaman?.cancel();
@@ -61,7 +65,19 @@ class BildirimMerkezi {
             unawaited(DogumGunu.bak());
             continue;
           }
-          bildir(n.s('title', 'Bildirim'), mesaj: n.s('body'), tur: BildirimTur.bilgi);
+          final ac = acici;
+          bildir(
+            n.s('title', 'Bildirim'),
+            mesaj: n.s('body'),
+            tur: BildirimTur.bilgi,
+            eylem: ac == null ? null : 'Aç',
+            eylemde: ac == null
+                ? null
+                : () {
+                    unawaited(okundu(n.i('id')));
+                    ac(n);
+                  },
+          );
           HapticFeedback.mediumImpact();
         }
       }
@@ -73,19 +89,35 @@ class BildirimMerkezi {
   }
 
   static Future<void> okundu(int id) async {
+    final once = liste.value.where((n) => n.i('id') == id && !n.b('read')).length;
+    if (once > 0) {
+      liste.value = [for (final n in liste.value) n.i('id') == id ? {...n, 'read': true} : n];
+      okunmamis.value = (okunmamis.value - once).clamp(0, 1 << 30);
+    }
     try {
       await Uyg.api.post('/api/v1/notifications/$id/read');
     } on ApiHata {
       return;
     }
-    await yokla(ilk: true);
+    await _tazele();
   }
 
   static Future<void> hepsiOkundu() async {
+    liste.value = [for (final n in liste.value) n.b('read') ? n : {...n, 'read': true}];
+    okunmamis.value = 0;
     try {
       await Uyg.api.post('/api/v1/notifications/read-all');
     } on ApiHata {
       return;
+    }
+    await _tazele();
+  }
+
+  /// Süren bir yoklama varsa bitmesini bekleyip yeniden çek (eskiden atlanıyor,
+  /// sayaç 60 sn eski kalıyordu).
+  static Future<void> _tazele() async {
+    for (var i = 0; i < 20 && _mesgul; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
     }
     await yokla(ilk: true);
   }

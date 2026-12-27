@@ -52,7 +52,7 @@ void main() {
     await _kur(t, DemoSunucu(gecikme: Duration.zero), boy: const Size(390, 844));
     await t.pumpWidget(const PatronUygulamasi(ana: Kabuk()));
     await _bekle(t, 20);
-    for (final ad in ['Özet', 'Raporlar', 'Oluştur', 'Ekip', 'Daha fazla']) {
+    for (final ad in ['Özet', 'Raporlar', 'Oluştur', 'Asistan', 'Daha fazla']) {
       expect(find.text(ad), findsWidgets);
     }
     // Demo: 2 izin + 1 değişim bekliyor → Ekip rozeti en az 3

@@ -16,7 +16,7 @@ final mesajci = GlobalKey<ScaffoldMessengerState>();
 
 enum BildirimTur { basari, hata, uyari, bilgi }
 
-void bildir(String baslik, {String? mesaj, BildirimTur tur = BildirimTur.basari}) {
+void bildir(String baslik, {String? mesaj, BildirimTur tur = BildirimTur.basari, String? eylem, VoidCallback? eylemde}) {
   final m = mesajci.currentState;
   if (m == null) return;
   final (ikon, renk) = switch (tur) {
@@ -29,6 +29,9 @@ void bildir(String baslik, {String? mesaj, BildirimTur tur = BildirimTur.basari}
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       backgroundColor: Marka.murekkep,
+      // Bildirimden ekrana (2026-12-27): "Aç" ile ilgili kayıt açılır.
+      action: eylem != null && eylemde != null ? SnackBarAction(label: eylem, textColor: Marka.gok, onPressed: eylemde) : null,
+      duration: eylem != null ? const Duration(seconds: 6) : const Duration(milliseconds: 4000),
       content: Row(children: [
         Icon(ikon, color: renk, size: 22),
         const SizedBox(width: 10),

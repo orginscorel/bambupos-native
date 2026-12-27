@@ -14,6 +14,7 @@ import '../core/durum.dart';
 import '../core/guncelleme.dart';
 import '../core/tema.dart';
 import '../ortak/ust_serit.dart';
+import 'bildirimler.dart' show bildirimAc;
 import 'daha_fazla.dart';
 import 'asistan.dart';
 import 'olustur.dart';
@@ -71,6 +72,10 @@ class _KabukState extends State<Kabuk>
     Uyg.oturumlu = true;
     Kabuk.sekme.value = 0;
     Kabuk.sekme.addListener(_sekmeDegisti);
+    BildirimMerkezi.acici = (n) {
+      final c = Uyg.navigator.currentContext;
+      if (c != null && c.mounted) bildirimAc(c, n);
+    };
     BildirimMerkezi.basla();
     Canli.basla();
     WidgetsBinding.instance.addObserver(this);
