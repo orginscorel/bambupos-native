@@ -267,5 +267,21 @@ void main() {
       expect(find.byKey(const ValueKey('me-bol-reklam')), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
+
+    testWidgets('yalnız boştayken yayınlanan medya siparişte bölmez', (t) async {
+      final v = _veri('siparis', sablon: 'pin', bolunmus: true);
+      (((v['ek'] as Map)['reklam'] as Map)['medya'] as List)[0] = {'tur': 'gorsel', 'url': 'https://ornek.invalid/a.png', 'sure_ms': 8000, 'yer': 'bos'};
+      await kur(t, v);
+      expect(find.byKey(const ValueKey('me-bol-reklam')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('yalnız siparişte yayınlanan medya bölünmüş ekranda döner', (t) async {
+      final v = _veri('siparis', sablon: 'pin', bolunmus: true);
+      (((v['ek'] as Map)['reklam'] as Map)['medya'] as List)[0] = {'tur': 'gorsel', 'url': 'https://ornek.invalid/a.png', 'sure_ms': 8000, 'yer': 'siparis'};
+      await kur(t, v);
+      expect(find.byKey(const ValueKey('me-bol-reklam')), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
   });
 }

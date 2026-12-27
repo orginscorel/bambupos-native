@@ -24,7 +24,7 @@ Map<String, dynamic> _veri(String sablon, int n, {bool secili = false}) => {
       'oneri_pencere': {
         'tetik': {'ad': 'Caffè Latte', 'fiyat_minor': 14500},
         'oneriler': [
-          for (final (i, (ad, f)) in [('San Sebastian Cheesecake', 21000), ('Tereyağlı Kruvasan', 9500), ('Brownie', 12500), ('Çikolatalı Cookie', 6500)].indexed.take(n))
+          for (final (i, (ad, f)) in [('San Sebastian Cheesecake', 21000), ('Tereyağlı Kruvasan', 9500), ('Brownie', 12500), ('Çikolatalı Cookie', 6500), ('Iced Latte', 15500), ('Türk Kahvesi', 9000)].indexed.take(n))
             {
               'urun_id': i + 1,
               'ad': ad,
@@ -44,7 +44,7 @@ void main() {
   setUpAll(yaziTipleriniYukle);
   for (final (ad, boyut) in [('yatay', const Size(1920, 1080)), ('dikey', const Size(1080, 1920)), ('kucuk', const Size(1024, 768))]) {
     for (final sablon in ['pin', 'acik']) {
-      for (final n in [2, 3, 4]) {
+      for (final n in [2, 3, 4, 6]) {
         testWidgets('öneri $sablon $ad $n', (t) async {
           t.view.physicalSize = boyut;
           t.view.devicePixelRatio = 1;
