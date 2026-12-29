@@ -85,6 +85,7 @@ const _olayAdlari = {
   'discount_removed': 'İndirim kaldırıldı',
   'debt_transferred': 'Borca taşındı',
   'payment_reconciled': 'Ödeme tamamlandı, adisyon kapandı',
+  'payment_transferred': 'Ödeme taşınan ürünlerle aktarıldı',
   'auto_closed_empty': 'Boş adisyon otomatik kapatıldı',
 };
 
