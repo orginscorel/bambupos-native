@@ -322,6 +322,9 @@ void main() {
 
   testWidgets('telefonda araç çubuğu tek satırda kalır', (t) async {
     final (d, _) = await _kur(t, manuel: false, boyut: const Size(360, 800));
+    // 1.2.217: telefonda kasa "Ödeme al" sekmesiyle açılır; döküm "Adisyon" sekmesinde.
+    await t.tap(find.text('Adisyon').first);
+    await _bekle(t);
     expect(find.text('İndirim'), findsOneWidget);
     expect(find.text('Ürün ekle'), findsOneWidget);
     // Tek satır: bütün araçlar aynı yükseklikte.

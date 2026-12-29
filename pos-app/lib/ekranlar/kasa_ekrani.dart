@@ -83,6 +83,9 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   /* seçim kipi */
   String _sekme = 'orders'; // orders | debts | paid
+  /// TELEFON (<700 px, 2026-12-29): kasada "Adisyon | Ödeme al" sekmesi. Ödeme bölümü
+  /// dökümün altında kalıyor, uzun kaydırma gerekiyordu. Tablet / masaüstü değişmez.
+  bool _tlOdeme = true;
   List<AdisyonOzet> _adisyonlar = const [];
   bool _yukleniyor = true;
   List<Json> _borclular = const [];
@@ -727,7 +730,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
   /// kalan/seçime göre yeniden kurulur.
   void _tutariEsitle() {
     if (!mounted || _secili == null || !_taze || _hedef != 'amount') return;
-    _tutar = _kalan > 0 ? paraGirdisi(_secim.bos ? _kalan : _seciliToplam.clamp(0, _kalan)) : '';
+    _tutar = _kalan > 0 ? paraGirdisi(_secim.bos ? _kalan : _seciliTahsil) : '';
     _odemeTetik.tetikle();
   }
 
@@ -813,7 +816,7 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
     if (liste) _yukle(sessiz: true);
     if (mounted) {
       setState(() {
-        _tutar = _kalan > 0 ? paraGirdisi(_secim.bos ? _kalan : _seciliToplam.clamp(0, _kalan)) : '';
+        _tutar = _kalan > 0 ? paraGirdisi(_secim.bos ? _kalan : _seciliTahsil) : '';
         _taze = true;
       });
     }
@@ -1043,6 +1046,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
             _secimDegisti(); // oyun sabitlendi → seçili tutar nihai değerle yazılır
           }
         }
+      }
+      if (_tutarMinor <= 0 && _serbesttenKapanir) {
+        _odeniyor = false;
+        await _serbesttenKapat();
+        return;
       }
       if (_tutarMinor <= 0) {
         context.bildir2('Tutar geçersiz', 'Pozitif bir tutar girin.', hata: true);
@@ -1305,11 +1313,47 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       0, (t, x) => t + (_oyunKalemiMi(x.kalem) && _oyunGoster ? _oyunCanli : _payTutari(x.kalem, x.adet)));
   int get _seciliAdet => _seciliKalemler.fold(0, (t, x) => t + x.adet);
 
+  /* SERBEST ÖDEME (2026-12-29, "Taşımada kısmi ödemeyi aktar"): tutarla alınmış, kaleme
+     bağlanmamış para. Ürün seçerek ödemede önce bu düşülür — fazla tahsil olmaz (web eşi). */
+  int get _serbest => _secim.bos ? 0 : tamSayi(_secili?.ham['serbest_odeme_minor']);
+  int get _serbestDusulen => _serbest < _seciliToplam ? _serbest : _seciliToplam;
+  int get _seciliTahsil => (_seciliToplam - _serbestDusulen).clamp(0, _kalan);
+  bool get _serbesttenKapanir => _seciliKalemler.isNotEmpty && _seciliToplam > 0 && _serbest >= _seciliToplam;
+
+  Future<void> _serbesttenKapat() async {
+    final s = _secili;
+    if (s == null || _odeniyor || !_serbesttenKapanir) return;
+    final secilenler = _seciliKalemler;
+    final tutar = _seciliToplam;
+    _odeniyor = true;
+    setState(() {});
+    try {
+      await _api.post('/api/v1/orders/${s.id}/serbest-kapat', {
+        'items': [for (final x in secilenler) {'id': x.kalem.id, 'qty': x.adet}],
+      }, {'Idempotency-Key': _api.yeniIslemKimligi()});
+      if (!mounted) return;
+      context.bildir2('Ürünler ödendi işaretlendi', '${para(tutar)} önceden alınan ödemeden karşılandı; yeni tahsilat yapılmadı.');
+      _secim.temizle();
+      _acikKalem.value = null;
+      await Future.wait([_seciliyiTazele(), _detayiTazele()]);
+      _yukle(sessiz: true);
+      _formuSifirla();
+    } on ApiHata catch (e) {
+      if (mounted) {
+        context.bildir2('İşaretlenemedi', e.mesaj, hata: true);
+        await Future.wait([_seciliyiTazele(), _detayiTazele()]);
+      }
+    } finally {
+      _odeniyor = false;
+      if (mounted) setState(() {});
+    }
+  }
+
   /// Seçim değişince tahsil tutarı canlı güncellenir — yalnız ödeme
   /// bölmesi yeniden çizilir (setState YOK).
   void _secimDegisti() {
     if (_secili == null) return;
-    _tutar = paraGirdisi(_secim.bos ? _kalan : _seciliToplam.clamp(0, _kalan));
+    _tutar = paraGirdisi(_secim.bos ? _kalan : _seciliTahsil);
     _hedef = 'amount';
     _taze = true;
     _odemeTetik.tetikle();
@@ -2265,6 +2309,16 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           Container(width: 1, color: Renk.cizgi),
           SizedBox(width: sag, child: dokum),
         ]);
+      } else if (g < 700) {
+        govde = Column(children: [
+          ListenableBuilder(listenable: Listenable.merge([_odemeTetik, _secim]), builder: (_, _) => _telefonKasaSekme()),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.all(10), children: [
+              _kart(_tlOdeme ? odeme : dokum),
+            ]),
+          ),
+          if (_borclu == null && _secili != null && _kalan > 0) ListenableBuilder(listenable: _odemeTetik, builder: (_, _) => _mobilOdemeCubugu()),
+        ]);
       } else {
         govde = Column(children: [
           Expanded(
@@ -2296,6 +2350,55 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         clipBehavior: Clip.antiAlias,
         child: c,
       );
+
+  /// Telefon kasa sekmesi: Adisyon (seçim) | Ödeme al (kalan ya da seçilen tutar).
+  Widget _telefonKasaSekme() {
+    final secimVar = _borclu == null && !_secim.bos;
+    Widget dugme(bool on, VoidCallback bas, IconData ikon, String yazi, String? ek) {
+      final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi));
+      final renk = on ? Colors.white : Renk.ikinci;
+      return Material(
+        color: on ? Renk.marka : Renk.yuzey,
+        shape: sekil,
+        child: Dokun(
+          customBorder: sekil,
+          onTap: bas,
+          child: SizedBox(
+            height: 44,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(ikon, size: 17, color: renk),
+              const SizedBox(width: 6),
+              Text(yazi, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: renk)),
+              if (ek != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(ek, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: renk)),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: Renk.zemin, border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: Row(children: [
+        Expanded(
+          flex: 10,
+          child: dugme(!_tlOdeme, () => setState(() => _tlOdeme = false), Icons.receipt_long_outlined, 'Adisyon',
+              secimVar ? '${_seciliKalemler.length} seçili' : null),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 13,
+          child: dugme(_tlOdeme, () => setState(() => _tlOdeme = true), Icons.payments_outlined, 'Ödeme al',
+              _borclu != null ? null : (secimVar && _serbesttenKapanir ? 'önceden ödendi' : para(secimVar ? _seciliTahsil : _kalan))),
+        ),
+      ]),
+    );
+  }
 
   /* ── §1.3 seçim kipi ── */
 
@@ -3987,12 +4090,21 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
       ]),
     ]);
 
-    final tutarKutusu = _girdiKutusu(
+    final tutarGirdi = _girdiKutusu(
       etiket: 'Tahsil edilecek (₺)',
       hedef: 'amount',
       metin: _tutar,
       buyuk: true,
     );
+    final dusulen = _serbestDusulen;
+    final tutarKutusu = dusulen <= 0
+        ? tutarGirdi
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            tutarGirdi,
+            const SizedBox(height: 4),
+            Text('Seçilen ${para(_seciliToplam)} · önceden alınan ${para(dusulen)} düşüldü',
+                key: const ValueKey('kasa-serbest'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.basari)),
+          ]);
     final verilenKutusu = _girdiKutusu(
       etiket: 'Verilen para (₺)',
       hedef: 'tendered',
@@ -4032,10 +4144,11 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         ]),
       ],
       SizedBox(height: ara),
-      if (g >= 768) ...[
+      // Telefonda (<700) de tuş takımı: elle tutar girişi (2026-12-29). 700–767 eski düzen.
+      if (g >= 768 || g < 700) ...[
         _numpad(borc: false),
-        if (!sik) const SizedBox(height: 6),
-        if (!sik)
+        if (!sik && g >= 700) const SizedBox(height: 6),
+        if (!sik && g >= 700)
         Text.rich(
           TextSpan(children: [
             const TextSpan(text: 'Klavye de çalışır: rakamlar '),
@@ -4773,6 +4886,15 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
 
   Widget _odemeDugmesi({double yukseklik = 48, bool buyuk = false}) {
     if (!_odemeYetkisi) return const SizedBox.shrink();
+    if (_serbesttenKapanir) {
+      return FilledButton(
+        style: FilledButton.styleFrom(minimumSize: Size.fromHeight(yukseklik), backgroundColor: Renk.basari, textStyle: TextStyle(fontSize: buyuk ? 18 : 16, fontWeight: FontWeight.w800)),
+        onPressed: _odeniyor ? null : _serbesttenKapat,
+        child: _odeniyor
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : FittedBox(fit: BoxFit.scaleDown, child: Text('Önceki ödemeden kapat — ${para(_seciliToplam)}')),
+      );
+    }
     if (_yontem == null) {
       return Container(
         height: yukseklik,
@@ -4820,10 +4942,101 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
           ] else
             Text('Yöntem seçilmedi', style: TextStyle(color: Renk.uyari, fontWeight: FontWeight.w600)),
         ]),
+        // TELEFON (<700): yöntem seçimi alt çubukta — kaydırmadan tek dokunuşla ödeme.
+        if (MediaQuery.sizeOf(context).width < 700 && _yontemler.isNotEmpty && !_serbesttenKapanir) ...[
+          const SizedBox(height: 6),
+          _telefonYontemSatiri(),
+        ],
         const SizedBox(height: 6),
         _odemeDugmesi(),
       ]),
     );
+  }
+
+  Widget _telefonYontemSatiri() {
+    Widget kutu((String, String, String, bool) y) {
+      final on = _seciliYontem(y.$1);
+      final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: on ? Renk.marka : Renk.cizgi, width: on ? 2 : 1));
+      return Material(
+        color: on ? Renk.markaAcik : Renk.yuzey,
+        shape: sekil,
+        child: Dokun(
+          customBorder: sekil,
+          onTap: () => _yontemBas(y.$1),
+          child: SizedBox(
+            height: 42,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(yontemSimgesi(y.$1, y.$3), size: 17, color: on ? Renk.marka : Renk.yazi),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(y.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Renk.marka : Renk.yazi)),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    final l = _yontemler;
+    if (l.length <= 4) {
+      return Row(children: [
+        for (var i = 0; i < l.length; i++) ...[if (i > 0) const SizedBox(width: 6), Expanded(child: kutu(l[i]))],
+      ]);
+    }
+    // Çok yöntem: ilk 3 + "Diğer" (kalanlar alttan açılan listede); seçili yöntem öndeyse görünür kalır.
+    final ilk = l.take(3).toList();
+    final kalan = l.skip(3).toList();
+    final kalanSecili = kalan.where((y) => _seciliYontem(y.$1)).firstOrNull;
+    final digerSekil = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10), side: BorderSide(color: kalanSecili != null ? Renk.marka : Renk.cizgi, width: kalanSecili != null ? 2 : 1));
+    final diger = Material(
+      color: kalanSecili != null ? Renk.markaAcik : Renk.yuzey,
+      shape: digerSekil,
+      child: Dokun(
+        customBorder: digerSekil,
+        onTap: () async {
+          final kod = await showModalBottomSheet<String>(
+            context: context,
+            backgroundColor: Renk.yuzey,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+            builder: (ctx) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const Text('Ödeme yöntemi', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  for (final y in kalan)
+                    ListTile(
+                      leading: Icon(yontemSimgesi(y.$1, y.$3)),
+                      title: Text(y.$2, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      selected: _seciliYontem(y.$1),
+                      onTap: () => Navigator.of(ctx).pop(y.$1),
+                    ),
+                ]),
+              ),
+            ),
+          );
+          if (kod != null && mounted) await _yontemBas(kod);
+        },
+        child: SizedBox(
+          height: 42,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(
+              child: Text(kalanSecili?.$2 ?? 'Diğer',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kalanSecili != null ? Renk.marka : Renk.yazi)),
+            ),
+            Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: Renk.yazi),
+          ]),
+        ),
+      ),
+    );
+    return Row(children: [
+      for (final y in ilk) ...[Expanded(child: kutu(y)), const SizedBox(width: 6)],
+      Expanded(child: diger),
+    ]);
   }
 
   /// Mali cihaz / POS entegrasyonu açık mı (terminal-status.fiscal.active).
@@ -5242,7 +5455,8 @@ class _KasaEkraniState extends State<KasaEkrani> with WidgetsBindingObserver {
         ]),
       ],
       const SizedBox(height: 10),
-      if (g >= 768) ...[
+      // Telefonda (<700) borç tahsilatında da tuş takımı (elle tutar).
+      if (g >= 768 || g < 700) ...[
         _numpad(borc: true),
         const SizedBox(height: 6),
         Text.rich(
