@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 enum IstahTuru { sicak, soguk, tatli, yemek }
 
 final _soguk = RegExp(r'(ice|iced|buzlu|so[gğ]uk|frappe|frapp|frozen|limonata|smoothie|milkshake|shake|(^|\s)kola|(^|\s)cola|soda|gazoz|maden suyu|(^|\s)su($|\s)|ayran|meyve suyu|cool|mojito|cold|bubble|boba|şerbet|serbet|portakal suyu|sıkma|churchill)');
-final _tatli = RegExp(r'(tatl|pasta|kek|cheesecake|brownie|kurabiye|cookie|tiramisu|sufle|souffle|baklava|dondurma|waffle|cupcake|muffin|profiterol|lokum|cake|magnolia|trile[cç]e|s[uü]tla[cç]|kazandibi|makaron|macaron|tart|ekler|donut|çikolatalı|cikolatali|san sebastian|lotus|künefe|kunefe|revani|puding|helva)');
+final _tatli = RegExp(r'(tatl|pasta|kek|cheesecake|brownie|kurabiye|cookie|tiramisu|sufle|souffle|baklava|dondurma|waffle|cupcake|muffin|profiterol|lokum|cake|magnolia|trile[cç]e|s[uü]tla[cç]|kazandibi|makaron|macaron|tart|ekler|donut|çikolata|cikolata|san sebastian|lotus|künefe|kunefe|revani|puding|helva)');
 final _sicak = RegExp(r'(kahve|[cç]ay|latte|espresso|americano|mocha|mokka|sahlep|salep|s[iı]cak|cappuccino|macchiato|flat white|chai|cortado|filtre|türk|turk|menengi[cç]|dibek|bitki|ihlamur|ada[cç]ay|kakao|chocolate)');
 
 // Hem Türkçe (I→ı) hem İngilizce (I→i) küçültme denenir: "Iced Latte" ve "IHLAMUR" ikisi de tutar.
