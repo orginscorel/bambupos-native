@@ -251,9 +251,17 @@ Widget posAltSerit(BuildContext context, {required PosEkrani? secili, required v
   final cekmece = cekmeceEkranlari(o);
   final VoidCallback? tumuAc = cekmece.isEmpty
       ? null
-      : () => tumBolumlerAc(context, [
-            for (final e in cekmece) CekmeceOgesi(ad: ekranAdi(o, e), ikon: e.ikon, secili: e == secili, bas: () => git(e)),
-          ]);
+      : () => tumBolumlerAc(
+            context,
+            [for (final e in cekmece) CekmeceOgesi(ad: ekranAdi(o, e), ikon: e.ikon, secili: e == secili, bas: () => git(e))],
+            // Telefon tek sıra şerit: kişi bilgisi ve menüsü çekmecenin başında (web 0.40.33).
+            telefonUst: KisiMenusuIci(
+              ad: kisi,
+              rol: rol,
+              alt: [o.isletme, sube ?? ''].where((s) => s.isNotEmpty).join(' · '),
+              personelDegistir: durum.kilitle,
+            ),
+          );
   // Tezgahın "Menü — diğer ekranlar" düğmesi (web .ub dashboard) aynı kutuyu açar.
   kabukTumuAc = tumuAc;
 

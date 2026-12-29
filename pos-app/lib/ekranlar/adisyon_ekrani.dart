@@ -132,6 +132,11 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   int _ana = 0;
   int _alt = 0;
+  /// TELEFON GÖRÜNÜMÜ (2026-12-29, web 0.40.33 ile birebir): <700 px'te ürünler ve
+  /// adisyon alt alta iç içe kayıyordu; artık üstte "Ürün ekle / Adisyon" sekmesi.
+  /// Tablet ve masaüstü bu durumu hiç kullanmaz.
+  bool _tlAdisyon = false;
+  bool _tlKuruldu = false;
   String _arama = '';
   final _aramaDenetim = TextEditingController();
   bool _gecmis = false;
@@ -1047,6 +1052,17 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
               SizedBox(width: sag, child: _panel(a, genis: true)),
             ])
           : _panel(a, genis: true);
+    } else if (g < 700) {
+      if (!_tlKuruldu) {
+        _tlKuruldu = true;
+        _tlAdisyon = a.aktifKalemler.isNotEmpty;
+      }
+      govde = !a.acik
+          ? _panel(a, genis: true, telefon: true)
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _telefonSekme(a),
+              Expanded(child: _tlAdisyon ? _panel(a, genis: true, telefon: true) : _urunBolumu(a, g, sinirli: false, telefon: true)),
+            ]);
     } else {
       final h = MediaQuery.sizeOf(context).height;
       govde = ListView(padding: const EdgeInsets.all(12), children: [
@@ -1091,6 +1107,194 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
         body: govde,
       ),
     );
+  }
+
+  /// Telefon sekmesi: Ürün ekle | Adisyon (adet + toplam).
+  Widget _telefonSekme(Adisyon a) {
+    final adet = a.aktifKalemler.fold<int>(0, (t, k) => t + k.adet);
+    Widget dugme(bool on, VoidCallback bas, List<Widget> ic) {
+      final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi));
+      return Material(
+        color: on ? Renk.marka : Renk.yuzey,
+        shape: sekil,
+        child: Dokun(
+          customBorder: sekil,
+          onTap: bas,
+          child: SizedBox(
+            height: 44,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.ikinci),
+              child: IconTheme.merge(
+                data: IconThemeData(size: 17, color: on ? Colors.white : Renk.ikinci),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: ic),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: Renk.zemin, border: Border(bottom: BorderSide(color: Renk.cizgi))),
+      child: Row(children: [
+        Expanded(
+          flex: 8,
+          child: dugme(!_tlAdisyon, () => setState(() => _tlAdisyon = false), const [
+            Icon(Icons.add_shopping_cart_rounded),
+            SizedBox(width: 6),
+            Text('Ürün ekle'),
+          ]),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 15,
+          child: dugme(_tlAdisyon, () => setState(() => _tlAdisyon = true), [
+            const Icon(Icons.receipt_long_outlined),
+            const SizedBox(width: 6),
+            const Text('Adisyon'),
+            if (adet > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                constraints: const BoxConstraints(minWidth: 20),
+                height: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _tlAdisyon ? Colors.white.withValues(alpha: .22) : Renk.markaAcik,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text('$adet', style: TextStyle(fontSize: 11.5, color: _tlAdisyon ? Colors.white : Renk.marka)),
+              ),
+            ],
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(para(a.toplam), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Telefon kategori seçici: tek satır; dokununca alttan iki sütunlu liste açılır.
+  Widget _telefonKategori(List<Kategori> ana, List<Kategori> alt) {
+    final secili = _ana == 0 ? null : ana.where((c) => c.id == _ana).firstOrNull;
+    final ikon = secili == null ? Icons.format_list_bulleted_rounded : (kategoriIkonu(secili.ham['icon']?.toString()) ?? Icons.format_list_bulleted_rounded);
+    final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Renk.cizgi));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+        child: Material(
+          color: Renk.yuzey,
+          shape: sekil,
+          child: Dokun(
+            customBorder: sekil,
+            onTap: () => _kategoriPenceresi(ana),
+            child: SizedBox(
+              height: 48,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(children: [
+                  Icon(ikon, size: 18, color: Renk.marka),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(secili?.ad ?? 'Tümü',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.marka)),
+                  ),
+                  Text('${ana.length + 1} kategori', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Renk.ikinci)),
+                  const SizedBox(width: 6),
+                  Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Renk.yazi),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (alt.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final c in [null, ...alt])
+              ChoiceChip(
+                label: Text(c?.ad ?? 'Tümü'),
+                selected: _alt == (c?.id ?? 0),
+                showCheckmark: false,
+                labelStyle: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _alt == (c?.id ?? 0) ? Colors.white : Renk.yazi),
+                selectedColor: Renk.marka,
+                backgroundColor: Renk.yuzey,
+                side: BorderSide(color: _alt == (c?.id ?? 0) ? Renk.marka : Renk.cizgi),
+                onSelected: (_) => setState(() => _alt = c?.id ?? 0),
+              ),
+          ]),
+        ),
+    ]);
+  }
+
+  Future<void> _kategoriPenceresi(List<Kategori> ana) async {
+    final secilen = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Renk.yuzey,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) {
+        Widget kutu(int id, String ad, IconData? ikon) {
+          final on = _ana == id;
+          final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: on ? Renk.marka : Renk.cizgi));
+          return Material(
+            color: on ? Renk.markaAcik : Renk.yuzey,
+            shape: sekil,
+            child: Dokun(
+              customBorder: sekil,
+              onTap: () => Navigator.of(ctx).pop(id),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 56),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(children: [
+                  if (ikon != null) ...[Icon(ikon, size: 22, color: on ? Renk.marka : Renk.yazi), const SizedBox(width: 10)],
+                  Expanded(
+                    child: Text(ad, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, height: 1.2, color: on ? Renk.marka : Renk.yazi)),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        }
+
+        final kutular = [
+          kutu(0, 'Tümü', Icons.format_list_bulleted_rounded),
+          for (final c in ana) kutu(c.id, c.ad, kategoriIkonu(c.ham['icon']?.toString())),
+        ];
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .78),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(children: [
+                  const Expanded(child: Text('Kategoriler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                  IconButton(tooltip: 'Kapat', onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded)),
+                ]),
+              ),
+              Flexible(
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 60),
+                  itemCount: kutular.length,
+                  itemBuilder: (_, i) => kutular[i],
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+    if (secilen == null || !mounted) return;
+    setState(() {
+      _ana = secilen;
+      _alt = 0;
+    });
   }
 
   Widget _kart(Widget c) => Container(
@@ -1172,7 +1376,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   /* ── §1.3 ürün bölümü ── */
 
-  Widget _urunBolumu(Adisyon a, double g, {required bool sinirli}) {
+  Widget _urunBolumu(Adisyon a, double g, {required bool sinirli, bool telefon = false}) {
     final k = _katalog;
     final kategoriler = k?.kategoriler ?? const <Kategori>[];
     final duz = kategoriler.every((c) => c.ustId == null);
@@ -1213,6 +1417,9 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
             Text('${urunler.length} ürün bulundu', style: TextStyle(fontSize: 12, color: Renk.ikinci)),
           ]),
         ),
+      if (telefon)
+        _telefonKategori(anaKategoriler, altKategoriler)
+      else
       KategoriSeritleri(
         anaKategoriler: anaKategoriler,
         altKategoriler: altKategoriler,
@@ -1230,7 +1437,8 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
           urunler: urunler,
           katalogVar: k != null,
           ekranGenisligi: g,
-          sutun: tur?.sutun ?? 0,
+          // Telefonda ekran yönetimi sütun seçmediyse 2 sütun (ad/fiyat kırpılmasın).
+          sutun: (tur?.sutun ?? 0) > 0 ? tur!.sutun : (telefon ? 2 : 0),
           kanal: a.kanal,
           gorselli: gorselli,
           boyut: boyut,
@@ -1244,10 +1452,10 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
 
   /* ── §1.4 adisyon paneli ── */
 
-  Widget _panel(Adisyon a, {required bool genis, double? icerikYuksekligi}) {
+  Widget _panel(Adisyon a, {required bool genis, double? icerikYuksekligi, bool telefon = false}) {
     final icerik = _gecmis ? _gecmisListesi(a) : _sepet(a);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: genis ? MainAxisSize.max : MainAxisSize.min, children: [
-      _kunye(a),
+      _kunye(a, telefon: telefon),
       _aracCubugu(a, genis),
       if (genis) Expanded(child: icerik) else ConstrainedBox(constraints: BoxConstraints(maxHeight: icerikYuksekligi ?? 400), child: icerik),
       _toplamSeridi(a),
@@ -1362,7 +1570,7 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
     );
   }
 
-  Widget _kunye(Adisyon a) {
+  Widget _kunye(Adisyon a, {bool telefon = false}) {
     final fark = _o.saatFarki;
     final ad = a.masaAdi ?? a.cariAdi ?? a.musteri ?? '#${a.id}';
     final varyant = a.ham['status_variant']?.toString();
@@ -1462,6 +1670,14 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
             ]),
           ),
         const SizedBox(height: 8),
+        if (telefon)
+          _telefonKunye([
+            ('Açılış', saatMetni(acilis), Renk.yazi),
+            ('Süre', sure, Renk.bilgi),
+            ('Son sipariş', saatMetni(son), bayat ? Renk.uyari : Renk.yazi),
+            ('Ürün', '$urunAdedi', Renk.marka),
+          ])
+        else
         Container(
           decoration: BoxDecoration(borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
           clipBehavior: Clip.antiAlias,
@@ -1494,6 +1710,35 @@ class _AdisyonEkraniState extends State<AdisyonEkrani> with WidgetsBindingObserv
               Expanded(child: Text(a.not!, style: TextStyle(fontSize: 12, color: Renk.uyari))),
             ]),
           ),
+      ]),
+    );
+  }
+
+  /// Telefon künyesi: 2×2 — etiket solda, değer sağda, tek satır (dar hücrede alt satıra kaymaz).
+  Widget _telefonKunye(List<(String, String, Color)> h) {
+    Widget hucre((String, String, Color) x, {bool urun = false}) => Container(
+          color: urun ? Renk.markaAcik : Renk.yuzey,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(children: [
+            Text(x.$1.toUpperCase(),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .4, color: urun ? Renk.marka.withValues(alpha: .8) : Renk.soluk)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(x.$2,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, fontWeight: urun ? FontWeight.w800 : FontWeight.w700, color: x.$3)),
+            ),
+          ]),
+        );
+    return Container(
+      decoration: BoxDecoration(color: Renk.cizgi, borderRadius: koseYuvarlak, border: Border.all(color: Renk.cizgi)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        Row(children: [Expanded(child: hucre(h[0])), const SizedBox(width: 1), Expanded(child: hucre(h[1]))]),
+        const SizedBox(height: 1),
+        Row(children: [Expanded(child: hucre(h[2])), const SizedBox(width: 1), Expanded(child: hucre(h[3], urun: true))]),
       ]),
     );
   }

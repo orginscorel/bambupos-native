@@ -819,6 +819,7 @@ class AltCubuk extends StatelessWidget {
                   sagMetin: sagMetin,
                   ek: ek,
                   cihazlar: [for (final c in cihazlar) _CihazSimgesi(c: c, telefon: true)],
+                  sorunluCihazlar: [for (final c in cihazlar) _CihazSimgesi(c: c, telefon: true, gizliIyi: true)],
                 )
               : SizedBox(
                   height: 49,
@@ -1294,8 +1295,11 @@ Future<void> cizimAyariAc(BuildContext context) {
 /// bölgesinde sekme çubuğu (simge üstte, kısa ad altta) ve sağ uçta "Tümü".
 /// Eskiden kısayollar, künye, "Tümü" ve simgeler iki satıra sıkışıyordu.
 class _TelefonSeridi extends StatelessWidget {
-  const _TelefonSeridi({required this.kim, required this.kisayollar, required this.cihazlar, this.tumu, this.sagMetin, this.ek});
+  const _TelefonSeridi({required this.kim, required this.kisayollar, required this.cihazlar, this.sorunluCihazlar = const [], this.tumu, this.sagMetin, this.ek});
   final Widget? ek;
+
+  /// Tek sıra şeritte yalnız sorun varken görünen cihaz simgeleri.
+  final List<Widget> sorunluCihazlar;
   final Widget kim;
   final List<SeritKisayol> kisayollar;
   final List<Widget> cihazlar;
@@ -1321,9 +1325,9 @@ class _TelefonSeridi extends StatelessWidget {
     );
     if (kisayollar.isEmpty && tumu == null) return durum;
 
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      durum,
-      SizedBox(
+    // TEK SIRA (2026-12-29, web 0.40.33 ile birebir): künye satırı kalktı — kişi, yetki,
+    // işletme ve personel menüsü "Tümü" kutusunun başında. Cihaz simgeleri yalnız sorunluyken.
+    return SizedBox(
         height: 62,
         child: Row(children: [
           Expanded(
@@ -1352,6 +1356,8 @@ class _TelefonSeridi extends StatelessWidget {
               );
             }),
           ),
+          ?ek,
+          ...sorunluCihazlar,
           if (tumu != null)
             Container(
               margin: const EdgeInsets.symmetric(vertical: 3),
@@ -1359,8 +1365,7 @@ class _TelefonSeridi extends StatelessWidget {
               child: _Sekme(ad: 'Tümü', ikon: Icons.more_vert_rounded, renk: Kabuk.ink, secili: false, bas: tumu!, genislik: 66),
             ),
         ]),
-      ),
-    ]);
+      );
   }
 }
 
@@ -1487,9 +1492,12 @@ String _durumAdi(String d) => switch (d) {
 /// Alt şerit cihaz simgesi: durumuna göre yeşil / sarı / kırmızı yanar;
 /// dokununca ne işe yaradığını ve şu anki durumunu anlatan kutu açılır.
 class _CihazSimgesi extends StatelessWidget {
-  const _CihazSimgesi({required this.c, required this.telefon});
+  const _CihazSimgesi({required this.c, required this.telefon, this.gizliIyi = false});
   final SeritCihaz c;
   final bool telefon;
+
+  /// Telefon tek sıra şerit (2026-12-29, web 0.40.33): durum "iyi" iken simge çizilmez.
+  final bool gizliIyi;
 
   @override
   Widget build(BuildContext context) {
@@ -1499,6 +1507,7 @@ class _CihazSimgesi extends StatelessWidget {
   }
 
   Widget _ciz(BuildContext context, SeritCihaz x) {
+    if (gizliIyi && x.durum == 'iyi') return const SizedBox.shrink();
     final simge = _simge(context, x);
     // 2026-12-16 (web ile aynı): bağlantı sorunu yalnız nokta rengiyle gözden kaçıyordu.
     if (telefon || x.ad != 'İnternet' || x.durum == 'iyi') return simge;
@@ -1560,7 +1569,7 @@ Future<void> cihazAyrintiAc(BuildContext context, SeritCihaz c) {
     pageBuilder: (ctx, _, _) {
       final mq = MediaQuery.of(ctx);
       final dar = mq.size.width <= 640;
-      final altBosluk = (mq.size.width <= 700 ? 104.0 : 49.0) + 7 + mq.padding.bottom;
+      final altBosluk = (mq.size.width <= 700 ? 62.0 : 49.0) + 7 + mq.padding.bottom;
       Widget govde(SeritCihaz x) {
         final renk = _durumRengi(x.durum);
         return Column(
@@ -1745,7 +1754,7 @@ class CekmeceOgesi {
 
 /// Şeridin ÜSTÜNDE sağa yaslı kutu: genişlik min(320, %92), ≤640 px'te iki
 /// yandan 10 px; köşe 14; başlık 55 px "Tüm bölümler"; satır 38 px; perde %45.
-Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler) {
+Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler, {Widget? telefonUst}) {
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -1755,7 +1764,7 @@ Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler) {
     pageBuilder: (ctx, _, _) {
       final mq = MediaQuery.of(ctx);
       final dar = mq.size.width <= 640;
-      final altBosluk = (mq.size.width <= 700 ? 104.0 : 49.0) + 7 + mq.padding.bottom;
+      final altBosluk = (mq.size.width <= 700 ? 62.0 : 49.0) + 7 + mq.padding.bottom;
       return Stack(
         children: [
           Positioned(
@@ -1804,6 +1813,13 @@ Future<void> tumBolumlerAc(BuildContext context, List<CekmeceOgesi> ogeler) {
                         shrinkWrap: true,
                         padding: const EdgeInsets.all(12),
                         children: [
+                          if (telefonUst != null && mq.size.width <= 700)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(color: Kabuk.sunken, borderRadius: BorderRadius.circular(12)),
+                              clipBehavior: Clip.antiAlias,
+                              child: telefonUst,
+                            ),
                           for (final o in ogeler)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 2),
