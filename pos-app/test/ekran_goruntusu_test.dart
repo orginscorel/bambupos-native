@@ -1126,6 +1126,42 @@ void main() {
     }
   }
 
+  // 1.2.216 TELEFON GÖRÜNÜMÜ (web 0.40.33 ile birebir): 390×844 adisyon — Adisyon
+  // sekmesi, Ürün ekle sekmesi, kategori penceresi.
+  testWidgets('telefon adisyon', (t) async {
+    await _boyut(t, const Size(390, 844));
+    final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+    final d = await _durum(oturumDegis: {
+      'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.update', 'orders.view'],
+    }, ek: _kasaVerisi(notlu: true));
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const AdisyonEkrani(adisyonId: 300)));
+    await _bekle(t);
+    await _yaz(t, 'telefon-adisyon-0');
+    final urun = find.text('Ürün ekle');
+    if (urun.evaluate().isNotEmpty) {
+      await t.tap(urun.first);
+      await _bekle(t);
+      await _yaz(t, 'telefon-adisyon-urun');
+      final kat = find.textContaining('kategori');
+      if (kat.evaluate().isNotEmpty) {
+        await t.tap(kat.first);
+        await _bekle(t);
+        await _yaz(t, 'telefon-adisyon-kategori');
+        await t.tap(find.text('Tümü').last);
+        await _bekle(t);
+      }
+    }
+    final tumu = find.text('Tümü');
+    if (tumu.evaluate().isNotEmpty) {
+      await t.tap(tumu.last);
+      await _bekle(t);
+      await _yaz(t, 'telefon-cekmece');
+    }
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  }, skip: _dizin == null);
+
   // 1.2.23 kalem notu: Adisyon (Not ekle / Notu düzenle, pencere) + Kasa.
   for (final (ad, boyut) in [('tablet', const Size(1280, 800)), ('1366x728', const Size(1366, 728))]) {
     testWidgets('kalem notu $ad', (t) async {
