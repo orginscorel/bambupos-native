@@ -160,7 +160,7 @@ Future<void> _bekle(WidgetTester t) async {
 }
 
 /// Kasa örnek adisyonu: 4× çay, 2× tost, tek kahve, ödenmiş su, ikram.
-Map<String, String> _kasaVerisi({bool posCihazlari = false, bool indirimli = false, bool cokKalem = false, bool ethernetPos = false, bool notlu = false}) {
+Map<String, String> _kasaVerisi({bool posCihazlari = false, bool indirimli = false, bool cokKalem = false, bool ethernetPos = false, bool notlu = false, int serbest = 0}) {
   final o = ((jsonDecode(_veri('adisyon')) as Map)['order'] as Map).cast<String, dynamic>();
   final kalemler = (o['items'] as List).cast<Map>().map((e) => e.cast<String, dynamic>()).toList();
   Map<String, dynamic> kalem(int id, String ad, int adet, int birim, {bool odendi = false, List<Map<String, dynamic>> dokum = const []}) => {
@@ -202,6 +202,7 @@ Map<String, String> _kasaVerisi({bool posCihazlari = false, bool indirimli = fal
     ..['total_minor'] = 41000
     ..['paid_minor'] = 2000
     ..['remaining_minor'] = 39000
+    ..['serbest_odeme_minor'] = serbest
     ..['payment_state'] = 'partial'
     ..['items_count'] = 5
     ..['vat_total_minor'] = 3727
@@ -1124,6 +1125,62 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }, skip: _dizin == null);
     }
+  }
+
+  // 1.2.217 TELEFON KASA: "Adisyon | Ödeme al" sekmesi + tuş takımı (elle tutar).
+  testWidgets('telefon kasa', (t) async {
+    await _boyut(t, const Size(390, 844));
+    final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+    final d = await _durum(oturumDegis: {
+      'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.discount', 'orders.update', 'orders.comp', 'orders.view'],
+    }, ek: _kasaVerisi(indirimli: true));
+    await t.runAsync(d.oturumuYenile);
+    await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: KasaEkrani()))));
+    await _bekle(t);
+    await t.tap(find.text('Bahçe 2').first);
+    await _bekle(t);
+    await _yaz(t, 'telefon-kasa-odeme');
+    await t.tap(find.text('Adisyon').first);
+    await _bekle(t);
+    await _yaz(t, 'telefon-kasa-adisyon');
+    await t.pumpWidget(const SizedBox());
+    d.ajan?.dispose();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pump(const Duration(seconds: 30));
+  }, skip: _dizin == null);
+
+  // 1.2.217 SERBEST ÖDEME: tutarla alınmış para seçimden düşülür. 110 ₺ Filtre Kahve:
+  // 100 ₺ önceden alınmışsa 10 ₺ tahsil; 120 ₺ alınmışsa "Önceki ödemeden kapat".
+  for (final (serbest, ad) in [(10000, 'fark'), (12000, 'kapat')]) {
+    testWidgets('telefon kasa serbest $ad', (t) async {
+      await _boyut(t, const Size(390, 844));
+      final ham = (jsonDecode(_veri('oturum')) as Map).cast<String, dynamic>();
+      final d = await _durum(oturumDegis: {
+        'yetkiler': [...(ham['yetkiler'] as List), 'payments.take', 'orders.discount', 'orders.update', 'orders.comp', 'orders.view'],
+      }, ek: _kasaVerisi(indirimli: true, serbest: serbest));
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: SafeArea(child: KasaEkrani()))));
+      await _bekle(t);
+      await t.tap(find.text('Bahçe 2').first);
+      await _bekle(t);
+      await t.tap(find.text('Adisyon').first);
+      await _bekle(t);
+      await t.tap(find.textContaining('Filtre Kahve').first);
+      await _bekle(t);
+      await t.tap(find.textContaining('Ödeme al').first);
+      await _bekle(t);
+      if (ad == 'fark') {
+        expect(find.textContaining('önceden alınan ₺100,00 düşüldü'), findsOneWidget);
+        expect(find.text('10,00'), findsWidgets);
+      } else {
+        expect(find.textContaining('Önceki ödemeden kapat'), findsOneWidget);
+      }
+      await _yaz(t, 'telefon-kasa-serbest-$ad');
+      await t.pumpWidget(const SizedBox());
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump(const Duration(seconds: 30));
+    }, skip: _dizin == null);
   }
 
   // 1.2.216 TELEFON GÖRÜNÜMÜ (web 0.40.33 ile birebir): 390×844 adisyon — Adisyon
