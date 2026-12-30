@@ -1,4 +1,4 @@
-; BamBumPOS POS — WINDOWS LEGACY kurulumu (Windows 7 SP1 x64 / 8.1 x64).
+﻿; BamBumPOS POS — WINDOWS LEGACY kurulumu (Windows 7 SP1 x64 / 8.1 x64).
 ; Inno Setup 6.2.2 ile derlenir (kurulum programının kendisi de Windows 7'de çalışır).
 ;
 ;   iscc /DSurum=1.2.53.1 /DKaynak=..\yapi\paket\BamBumPOS windows-legacy.iss
