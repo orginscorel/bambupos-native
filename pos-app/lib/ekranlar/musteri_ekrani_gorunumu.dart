@@ -86,6 +86,9 @@ class MusteriEkraniUygulamasi extends StatelessWidget {
       );
 }
 
+/// Müşteri ekranı görsel notu (web MusteriEkran .me-gnot ile aynı metin).
+const gorselNotu = 'Görseller temsilidir; ürünün sunumu farklılık gösterebilir.';
+
 class _MusteriEkrani extends StatefulWidget {
   const _MusteriEkrani({this.port, this.ilkVeri});
   final int? port;
@@ -1278,6 +1281,24 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 ),
               ),
             ),
+           // GÖRSEL NOTU (2026-12-30, işletme talebi): ürün görseli görünen durumlarda sağ altta küçük, okunur not.
+            if (!reklamda && (siparis || _penOneri != null))
+              Positioned(
+                right: 1.1 * em,
+                bottom: .6 * em,
+                child: IgnorePointer(
+                  child: Container(
+                    key: const ValueKey('me-gorsel-notu'),
+                    padding: EdgeInsets.fromLTRB(.6 * em, .3 * em, .8 * em, .3 * em),
+                    decoration: BoxDecoration(color: const Color(0xFF0F172A).withValues(alpha: .38), borderRadius: BorderRadius.circular(99)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.photo_camera_outlined, size: .95 * em, color: Colors.white.withValues(alpha: .85)),
+                      SizedBox(width: .4 * em),
+                      Text(gorselNotu, style: TextStyle(fontSize: .82 * em, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: .92), height: 1.2)),
+                    ]),
+                  ),
+                ),
+              ),
           ]),
         );
   }
