@@ -38,7 +38,7 @@ class MasaPanosu extends StatefulWidget {
   State<MasaPanosu> createState() => _MasaPanosuState();
 }
 
-enum _Durum { bos, rezerve, dolu, bekliyor, hesap }
+enum _Durum { bos, rezerve, dolu, bekliyor, hesap, kismi }
 
 /// Web'deki MASA_KART / MASA_HAP / MASA_VURGU sözlüğü.
 ({Color kenar, Color zemin, Color hap, Color vurgu, String etiket}) _renk(_Durum d) => switch (d) {
@@ -47,7 +47,11 @@ enum _Durum { bos, rezerve, dolu, bekliyor, hesap }
       _Durum.dolu => (kenar: Renk.hataKenar, zemin: Renk.hataZemin, hap: Renk.hata, vurgu: Renk.hata, etiket: 'AÇIK ADİSYON'),
       _Durum.bekliyor => (kenar: Renk.uyariKenar, zemin: Renk.uyariZemin, hap: Renk.uyari, vurgu: Renk.uyari, etiket: 'AÇIK ADİSYON'),
       _Durum.hesap => (kenar: Renk.marka.withValues(alpha: .55), zemin: Renk.markaAcik, hap: Renk.marka, vurgu: Renk.marka, etiket: 'HESAP İSTENDİ'),
+      _Durum.kismi => (kenar: Renk.uyariKenar, zemin: Renk.uyariZemin, hap: Renk.uyari, vurgu: Renk.uyari, etiket: 'KISMİ ÖDENDİ'),
     };
+
+/// Tahsilatı başlamış ama kapanmamış adisyon (2026-12-30, web Board ile aynı).
+bool _kismiMi(AdisyonOzet a) => a.odenen > 0 && a.kalan > 0;
 
 class _MasaPanosuState extends State<MasaPanosu> {
   Pano? _pano;
@@ -198,6 +202,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
 
   _Durum _durum(Masa m) {
     if (!m.dolu && m.bagli == null) return m.rezervasyon != null ? _Durum.rezerve : _Durum.bos;
+    if (m.adisyonlar.any(_kismiMi)) return _Durum.kismi;
     if (m.adisyonlar.any((a) => a.hesapIstendi)) return _Durum.hesap;
     if (_bayat(m)) return _Durum.bekliyor;
     return _Durum.dolu;
@@ -962,6 +967,15 @@ class _MasaPanosuState extends State<MasaPanosu> {
                   style: TextStyle(fontSize: 11.5, fontWeight: bayat ? FontWeight.w800 : FontWeight.w600, color: Renk.uyari)),
             ),
           ]),
+          if (d == _Durum.kismi) ...[
+            const SizedBox(height: 3),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.account_balance_wallet_outlined, size: 13, color: Renk.uyari),
+              const SizedBox(width: 3),
+              Text('Ödenen ${para(m.adisyonlar.fold<int>(0, (t, a) => t + a.odenen))}',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.uyari)),
+            ]),
+          ],
           if (m.adisyonlar.first.acan != null) ...[
             const SizedBox(height: 3),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -1158,7 +1172,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
               leading: Icon(Icons.receipt_long_outlined, color: Renk.hata),
               title: Text('Adisyon #${a.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${a.kalemSayisi} kalem · ${sureMetni(gecenDakika(a.acilis, saatFarki: _fark))}'),
-              trailing: Text(para(a.toplam), style: TextStyle(fontWeight: FontWeight.w800, color: Renk.hata)),
+              trailing: Text(para(a.kalan), style: TextStyle(fontWeight: FontWeight.w800, color: _kismiMi(a) ? Renk.uyari : Renk.hata)),
               onTap: () => Navigator.pop(ctx, a.id),
             ),
           const SizedBox(height: 8),
@@ -1170,9 +1184,11 @@ class _MasaPanosuState extends State<MasaPanosu> {
 
   Widget _cariKarti(CariKart c) {
     final acik = c.adisyonlar.isNotEmpty;
-    final vurgu = acik ? Renk.hata : Renk.marka;
+    final kismi = c.adisyonlar.any(_kismiMi);
+    final odenen = c.adisyonlar.fold<int>(0, (t, a) => t + a.odenen);
+    final vurgu = kismi ? Renk.uyari : (acik ? Renk.hata : Renk.marka);
     final ilk = acik ? c.adisyonlar.first : null;
-    final toplam = c.adisyonlar.fold<int>(0, (t, a) => t + a.toplam);
+    final toplam = c.adisyonlar.fold<int>(0, (t, a) => t + a.kalan);
     final kalem = c.adisyonlar.fold<int>(0, (t, a) => t + a.kalemSayisi);
     final secili = _birlestirModu && ilk != null && ilk.id == _kaynakId;
 
@@ -1194,7 +1210,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
         ),
         const SizedBox(height: 3),
         Text(c.ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-        Text(acik ? 'AÇIK ADİSYON' : 'ŞAHIS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .4, color: vurgu)),
+        Text(kismi ? 'KISMİ ÖDENDİ' : (acik ? 'AÇIK ADİSYON' : 'ŞAHIS'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .4, color: vurgu)),
       ]),
     );
 
@@ -1208,9 +1224,9 @@ class _MasaPanosuState extends State<MasaPanosu> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text.rich(TextSpan(children: [
-                  TextSpan(text: '₺', style: TextStyle(fontSize: 12, color: Renk.hata.withValues(alpha: .7))),
+                  TextSpan(text: '₺', style: TextStyle(fontSize: 12, color: vurgu.withValues(alpha: .7))),
                   TextSpan(text: para(toplam, simge: false)),
-                ]), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Renk.hata)),
+                ]), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: vurgu)),
               ),
             ),
           ),
@@ -1239,6 +1255,12 @@ class _MasaPanosuState extends State<MasaPanosu> {
                 Icon(Icons.receipt_long_outlined, size: 12, color: Renk.soluk),
                 const SizedBox(width: 3),
                 Text('${c.adisyonlar.length}', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+              ]),
+            if (kismi)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.account_balance_wallet_outlined, size: 12, color: Renk.uyari),
+                const SizedBox(width: 3),
+                Text('Ödenen ${para(odenen)}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Renk.uyari)),
               ]),
             if (c.borc > 0)
               Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1279,7 +1301,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
     }
 
     return Material(
-      color: acik ? Renk.hataZemin : Renk.markaAcik.withValues(alpha: .5),
+      color: kismi ? Renk.uyariZemin : (acik ? Renk.hataZemin : Renk.markaAcik.withValues(alpha: .5)),
       borderRadius: kartYuvarlak,
       child: Dokun(
         borderRadius: kartYuvarlak,
@@ -1287,7 +1309,7 @@ class _MasaPanosuState extends State<MasaPanosu> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: kartYuvarlak,
-            border: Border.all(color: acik ? Renk.hataKenar : Renk.marka.withValues(alpha: .45)),
+            border: Border.all(color: kismi ? Renk.uyariKenar : (acik ? Renk.hataKenar : Renk.marka.withValues(alpha: .45))),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
