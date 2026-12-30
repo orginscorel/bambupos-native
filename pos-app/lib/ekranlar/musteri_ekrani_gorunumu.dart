@@ -585,10 +585,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     SizedBox(width: .4 * em),
                     Flexible(child: Text(notYazi, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (iki ? .9 : 1) * em, fontWeight: t != null ? FontWeight.w700 : FontWeight.w600, color: notRenk))),
                   ]),
-                  if (Alerjen.listesi(o['allergens']) case final al when al.isNotEmpty) ...[
-                    SizedBox(height: .35 * em),
-                    AlerjenSeridi(al, boyut: (iki ? .78 : .88) * em),
-                  ],
+                  ?AlerjenSeridi.ham(o, boyut: (iki ? .78 : .88) * em, dolgu: EdgeInsets.only(top: .35 * em)),
                 ]),
               ),
               // Noktalı çizgi (menü)
@@ -822,8 +819,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
               Text('Bu ürünün yanında bu da gider', style: TextStyle(fontSize: .85 * em, fontWeight: FontWeight.w700, color: _marka)),
             ]),
             Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.3 * em, fontWeight: FontWeight.w800)),
-            if (Alerjen.listesi(o['allergens']) case final al when al.isNotEmpty)
-              Padding(padding: EdgeInsets.symmetric(vertical: .2 * em), child: AlerjenSeridi(al, boyut: .8 * em, tekSatir: true)),
+            ?AlerjenSeridi.ham(o, boyut: .8 * em, tekSatir: true, dolgu: EdgeInsets.symmetric(vertical: .2 * em)),
             if ('${o['teklif_metin'] ?? ''}'.trim().isNotEmpty)
               Text('${o['teklif_metin']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: .95 * em, fontWeight: FontWeight.w800, color: _vurgu))
             else
@@ -1739,8 +1735,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                     ),
                 ]),
                 if (se.isNotEmpty) Text(se, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.02 * u, color: _soluk)),
-                if (Alerjen.listesi(k['allergens']) case final al when al.isNotEmpty)
-                  Padding(padding: EdgeInsets.only(top: .3 * u), child: AlerjenSeridi(al, boyut: .9 * u, tekSatir: true)),
+                ?AlerjenSeridi.ham(k, boyut: .9 * u, tekSatir: true, dolgu: EdgeInsets.only(top: .3 * u)),
               ]),
             ),
             SizedBox(width: 1.2 * u),
@@ -2481,8 +2476,7 @@ class _MusteriEkraniState extends State<_MusteriEkrani> with TickerProviderState
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 1.2 * em, fontWeight: FontWeight.w600, height: 1.3)),
                   if (alt.isNotEmpty) Padding(padding: EdgeInsets.only(top: .1 * em), child: Wrap(spacing: .8 * em, runSpacing: .15 * em, children: alt)),
-                  if (Alerjen.listesi(k['allergens']) case final al when al.isNotEmpty)
-                    Padding(padding: EdgeInsets.only(top: .3 * em), child: AlerjenSeridi(al, boyut: .82 * em, tekSatir: true)),
+                  ?AlerjenSeridi.ham(k, boyut: .82 * em, tekSatir: true, dolgu: EdgeInsets.only(top: .3 * em)),
                 ]),
               ),
               SizedBox(

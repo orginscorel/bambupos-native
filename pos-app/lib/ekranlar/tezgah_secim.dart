@@ -1333,7 +1333,6 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     );
   }
 
-  late final List<Alerjen> _alerjen = Alerjen.listesi(u.ham['allergens']);
 
   Widget _ust(bool dar) {
     final gs = dar ? 40.0 : 44.0;
@@ -1368,10 +1367,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               listenable: Listenable.merge([_metinler, _secimN]),
               builder: (_, _) => Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
             ),
-            if (_alerjen.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              AlerjenSeridi(_alerjen, baslik: 'İçerir', boyut: 12.5, tekSatir: true),
-            ],
+            ?AlerjenSeridi.ham(u.ham, baslik: 'İçerir', boyut: 12.5, tekSatir: true, dolgu: const EdgeInsets.only(top: 4)),
           ]),
         ),
         const SizedBox(width: 8),

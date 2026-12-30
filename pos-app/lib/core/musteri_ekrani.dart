@@ -26,7 +26,7 @@ import 'monitor_windows.dart';
 
 /// Müşteri ekranına gönderilen anlık görüntü (web MusteriEkranDurum ile aynı alanlar).
 class MusteriEkranKalem {
-  const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not, this.liste, this.etiket, this.alerjen = const []});
+  const MusteriEkranKalem({required this.ad, this.varyant, required this.adet, required this.birim, required this.tutar, this.ikram = false, this.not, this.liste, this.etiket, this.alerjen = const [], this.kalori});
   final String ad;
   final String? varyant;
   final int adet;
@@ -39,9 +39,11 @@ class MusteriEkranKalem {
   final String? etiket;
   /// Alerjen (2026-12-30): ürün + seçilen seçenekler, katalog biçiminde [{code,name,kind,color}].
   final List<Map<String, dynamic>> alerjen;
+  /// Ortalama kalori (birim; 2026-12-30).
+  final int? kalori;
 
   Map<String, dynamic> json() =>
-      {'ad': ad, 'varyant': varyant, 'adet': adet, 'birim_fiyat_minor': birim, 'tutar_minor': tutar, 'ikram': ikram, 'not': not, 'liste_tutar_minor': liste, 'etiket': etiket, if (alerjen.isNotEmpty) 'allergens': alerjen};
+      {'ad': ad, 'varyant': varyant, 'adet': adet, 'birim_fiyat_minor': birim, 'tutar_minor': tutar, 'ikram': ikram, 'not': not, 'liste_tutar_minor': liste, 'etiket': etiket, if (alerjen.isNotEmpty) 'allergens': alerjen, if (kalori != null) 'kalori': kalori};
 }
 
 class MusteriEkrani {
