@@ -21,6 +21,7 @@ import '../core/cizim_modu.dart';
 import '../core/kategori_simgeleri.dart';
 import '../core/modeller.dart';
 import 'ekran_klavyesi.dart' show EkranKlavyesi, KlavyeliAlan, KlavyePayi;
+import 'alerjen.dart';
 import 'capraz_satis.dart';
 import 'hazir_not_cipleri.dart';
 import 'urun_gorseli.dart';
@@ -824,6 +825,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
                 simge: (on) => _SecenekIkon(s.ad, grup: g.ad, boyut: 22, renk: on ? Colors.white : Renk.marka),
                 ad: _kisaSecenek(s.ad, g.ad),
                 alt: s.fiyat > 0 ? '+${para(s.fiyat)}' : null,
+                alerjen: Alerjen.listesi(s.ham['allergens']),
                 on: _secim[g.id]!.contains(s.id),
                 bas: () => _dokun(g, s),
               ),
@@ -915,7 +917,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
       );
 
   /// Dizi düğmesi (web .v7-s): yatayda simge + ad/alt, dikeyde (dik) üst üste; seçili → marka geçişli.
-  Widget _v7Dugme(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas, bool dik = false}) {
+  Widget _v7Dugme(Key key, {required Widget Function(bool on) simge, required String ad, required String? alt, required bool on, required VoidCallback bas, bool dik = false, List<Alerjen> alerjen = const []}) {
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
     final yazi = TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: on ? Colors.white : Renk.yazi);
     final altS = TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.soluk);
@@ -925,6 +927,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             const SizedBox(height: 1),
             Text(ad, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: yazi),
             if (alt != null) Text(alt, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: altS),
+            for (final a in alerjen) Padding(padding: const EdgeInsets.only(top: 3), child: AlerjenHapi(a, boyut: 10, secili: on)),
           ])
         : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             simge(on),
@@ -1184,7 +1187,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
         eksik: _eksik?.id == x.id,
         cipler: [
           for (final s in x.secenekler)
-            _cip(o, ValueKey('tz-sec-${s.id}'), s.ad, s.fiyat, on: sec.contains(s.id), kutu: !tek, bas: () => _dokun(x, s)),
+            _cip(o, ValueKey('tz-sec-${s.id}'), s.ad, s.fiyat, on: sec.contains(s.id), kutu: !tek, alerjen: Alerjen.listesi(s.ham['allergens']), bas: () => _dokun(x, s)),
         ],
       ));
       });
@@ -1276,7 +1279,7 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
     );
   }
 
-  Widget _cip(_Olcu o, Key key, String ad, int fiyat, {required bool on, required VoidCallback bas, bool kutu = false, bool hap = false, bool arti = true}) {
+  Widget _cip(_Olcu o, Key key, String ad, int fiyat, {required bool on, required VoidCallback bas, bool kutu = false, bool hap = false, bool arti = true, List<Alerjen> alerjen = const []}) {
     final h = hap ? o.notH : o.cipH;
     final r = hap ? h / 2 : o.cipR;
     final marka2 = Color.lerp(Renk.marka, const Color(0xFF8B5CF6), .22)!;
@@ -1316,15 +1319,21 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
             // Fiyat adın ALTINDA (2026-12-17, işletme: "yanına yerine altına, daha az yer kaplar").
             Flexible(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: hap ? o.notYazi : o.yazi, height: 1.15, fontWeight: FontWeight.w700, color: on ? Colors.white : Renk.yazi)),
-              if (fiyat > 0)
-                Text('${arti ? '+' : ''}${para(fiyat)}',
-                    style: TextStyle(fontSize: o.fiyatYazi, height: 1.2, fontWeight: FontWeight.w800, color: on ? Colors.white.withValues(alpha: .9) : Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
+              if (fiyat > 0 || alerjen.isNotEmpty)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (fiyat > 0)
+                    Text('${arti ? '+' : ''}${para(fiyat)}',
+                        style: TextStyle(fontSize: o.fiyatYazi, height: 1.2, fontWeight: FontWeight.w800, color: on ? Colors.white.withValues(alpha: .9) : Renk.basari, fontFeatures: const [FontFeature.tabularFigures()])),
+                  for (final a in alerjen) Padding(padding: EdgeInsets.only(left: fiyat > 0 || a != alerjen.first ? 4 : 0), child: AlerjenHapi(a, boyut: o.fiyatYazi * .86, secili: on)),
+                ]),
             ])),
           ]),
         ),
       ),
     );
   }
+
+  late final List<Alerjen> _alerjen = Alerjen.listesi(u.ham['allergens']);
 
   Widget _ust(bool dar) {
     final gs = dar ? 40.0 : 44.0;
@@ -1359,6 +1368,10 @@ class _TezgahSecimDurum extends State<_TezgahSecim> {
               listenable: Listenable.merge([_metinler, _secimN]),
               builder: (_, _) => Text(_ozet, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.marka)),
             ),
+            if (_alerjen.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              AlerjenSeridi(_alerjen, baslik: 'İçerir', boyut: 12.5, tekSatir: true),
+            ],
           ]),
         ),
         const SizedBox(width: 8),

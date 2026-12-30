@@ -3044,6 +3044,88 @@ void main() {
       }, skip: _dizin == null);
     }
   }
+
+  // ALERJEN ÖNİZLEMESİ (2026-12-30): ALERJEN_KATALOG = Cofil kataloğu (alerjenli ya da değil), AL=1 → müşteri ekranı verisinde alerjen.
+  final alKat = Platform.environment['ALERJEN_KATALOG'];
+  final alVar = Platform.environment['AL'] == '1';
+  List<Map<String, Object>> al(List<String> k) => !alVar ? const [] : [
+        for (final c in k)
+          {'code': c, 'kind': c == 'glutensiz' ? 'diet' : 'allergen', 'name': c, 'color': const {'gluten': '#f59e0b', 'sut': '#3b82f6', 'yumurta': '#eab308', 'sert-kabuklu': '#a855f7', 'yer-fistigi': '#84cc16', 'soya': '#22c55e', 'glutensiz': '#16a34a'}[c]!},
+      ];
+  for (final (ad, boyut) in [('1366', const Size(1366, 768)), ('1920', const Size(1920, 1080))]) {
+    testWidgets('alerjen secim $ad', (t) async {
+      if (alKat == null) return;
+      await _boyut(t, boyut);
+      final d = await _durum(oturumDegis: {
+        'isletme_turu': {'tur': 'kafe_self', 'akis': 'adisyon', 'tezgah': true},
+      }, ek: {
+        '/api/v1/orders/catalog': File(alKat).readAsStringSync(),
+        '/api/v1/tezgah/ayarlar': jsonEncode({'yontemler': [{'k': 'cash', 'ad': 'Nakit'}], 'odeme_yetkisi': true, 'hazirlama_yetkisi': true, 'siradaki_no': 1}),
+        '/api/v1/tezgah/aktif': jsonEncode({'siradaki_no': 1, 'siparisler': []}),
+        '/api/v1/tezgah/sepetler': jsonEncode({'surum': 0, 'max': 3, 'sepetler': []}),
+        '/api/v1/capraz-satis/olay': jsonEncode({'ok': true}),
+      });
+      await t.runAsync(d.oturumuYenile);
+      await t.pumpWidget(_uygulama(d, const Scaffold(body: TezgahEkrani())));
+      await _bekle(t);
+      const sekme = 'Sıcak Kahveler';
+      if (find.text(sekme).evaluate().isEmpty) {
+        await t.dragUntilVisible(find.text(sekme), find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal).first, const Offset(-200, 0));
+      }
+      await t.tap(find.text(sekme).first);
+      await _bekle(t);
+      await t.tap(find.text('Latte').first);
+      await _bekle(t);
+      await _yaz(t, 'al-secim-$ad');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 10));
+      d.ajan?.dispose();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    }, skip: _dizin == null);
+  }
+  for (final (ad, boyut) in [('1920', const Size(1920, 1080)), ('dikey', const Size(1080, 1920))]) {
+    testWidgets('alerjen musteri-pencere $ad', (t) async {
+      await _boyut(t, boyut);
+      final veri = {
+        'durum': 'bos', 'kalemler': <Object>[], 'marka': 'Cofil Coffee', 'ayar': {'karsilama': 'Hoş geldiniz'},
+        'oneri_pencere': {
+          'tetik': {'ad': 'Latte', 'fiyat_minor': 17000},
+          'oneriler': [
+            {'urun_id': 2923, 'ad': 'Tiramisu', 'fiyat_minor': 23000, 'secili': true, 'allergens': al(['gluten', 'sut', 'yumurta'])},
+            {'urun_id': 2948, 'ad': 'San Sebastian', 'fiyat_minor': 27000, 'secili': false, 'allergens': al(['gluten', 'sut', 'yumurta'])},
+            {'urun_id': 3034, 'ad': 'Brownie', 'fiyat_minor': 23000, 'secili': false, 'allergens': al(['gluten', 'sut', 'yumurta', 'soya'])},
+          ],
+        },
+      };
+      await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
+      await _yaz(t, 'al-musteri-pencere-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+    testWidgets('alerjen musteri-siparis $ad', (t) async {
+      await _boyut(t, boyut);
+      final veri = {
+        'durum': 'siparis', 'marka': 'Cofil Coffee', 'ayar': {'karsilama': 'Hoş geldiniz'},
+        'kalemler': [
+          {'ad': 'Latte', 'varyant': 'Take Away', 'adet': 1, 'birim_fiyat_minor': 19000, 'tutar_minor': 19000, 'allergens': al(['sut'])},
+          {'ad': 'Pistachio Latte', 'adet': 1, 'birim_fiyat_minor': 21000, 'tutar_minor': 21000, 'allergens': al(['sut', 'sert-kabuklu'])},
+          {'ad': 'Dubai Cheesecake', 'adet': 1, 'birim_fiyat_minor': 32000, 'tutar_minor': 32000, 'allergens': al(['gluten', 'sut', 'yumurta', 'sert-kabuklu'])},
+          {'ad': 'Glutensiz Haşhaşlı Çubuk', 'adet': 2, 'birim_fiyat_minor': 9000, 'tutar_minor': 18000, 'allergens': al(['glutensiz'])},
+        ],
+        'ara_toplam_minor': 90000, 'indirim_minor': 0, 'toplam_minor': 90000, 'odenen_minor': 0, 'kalan_minor': 90000,
+        'oneri': {'ad': 'Brownie', 'fiyat_minor': 23000, 'urun_id': 3034, 'allergens': al(['gluten', 'sut', 'yumurta', 'soya'])},
+      };
+      await t.pumpWidget(RepaintBoundary(key: _sinir, child: MusteriEkraniUygulamasi(ilkVeri: veri)));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
+      await _yaz(t, 'al-musteri-siparis-$ad');
+      await t.pumpWidget(const SizedBox());
+    }, skip: _dizin == null);
+  }
+
 }
 
 /// Örnek menüde kahvelere "Servis · sıcak/soğuk" grubu; Latte boylu (K/O/B).

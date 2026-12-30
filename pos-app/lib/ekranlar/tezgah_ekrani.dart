@@ -1387,7 +1387,8 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
               ikram: sh?['ikram'] == true,
               not: x.not.isEmpty ? null : x.not,
               liste: hh ? ((sh?['liste_birim_minor'] as num?)?.toInt() ?? birim) * x.adet : (kmp ? birim * x.adet : null),
-              etiket: hh ? 'Happy Hour' : (cp != null ? (sh?['ikram'] == true ? 'İkram · kampanya' : 'Kampanya') : null));
+              etiket: hh ? 'Happy Hour' : (cp != null ? (sh?['ikram'] == true ? 'İkram · kampanya' : 'Kampanya') : null),
+              alerjen: _alerjenBirles(_katalog?.urun(x.urunId), x.secenekler));
         }(),
     ];
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
@@ -1819,6 +1820,27 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     unawaited(_pencere(o));
   }
 
+  /// ALERJEN (2026-12-30): ürün + seçilen seçeneklerin `allergens` listesi (kod tekil, katalog biçimi).
+  List<Map<String, dynamic>> _alerjenBirles(Urun? u, List<int> secenekIdler) {
+    if (u == null) return const [];
+    final m = <String, Map<String, dynamic>>{};
+    void ekle(Object? l) {
+      if (l is! List) return;
+      for (final a in l) {
+        if (a is Map && a['code'] != null) m['${a['code']}'] = Map<String, dynamic>.from(a);
+      }
+    }
+    ekle(u.ham['allergens']);
+    for (final g in u.gruplar) {
+      for (final o in g.secenekler) {
+        if (secenekIdler.contains(o.id)) ekle(o.ham['allergens']);
+      }
+    }
+    return m.values.toList();
+  }
+
+  List<Map<String, dynamic>> _alerjenUrun(Urun u) => _alerjenBirles(u, const []);
+
   /// Seçenek penceresi açıkken müşteri ekranına giden öneriler (seçilenler işaretli).
   Map<String, dynamic>? _musteriOneriPencere() {
     final p = _caprazPen;
@@ -1828,7 +1850,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     return {
       'tetik': {'ad': p.tetik.ad, 'gorsel': g(p.tetik), 'fiyat_minor': caprazFiyat(p.tetik)},
       'oneriler': [
-        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id), 'teklif': caprazTeklif(p.tetik, o)?.me()},
+        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id), 'teklif': caprazTeklif(p.tetik, o)?.me(), 'allergens': _alerjenUrun(o)},
       ],
     };
   }
@@ -1889,7 +1911,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (_musteri.acik.value) _caprazOlay(c.tetik, [o], 'gosterildi', 'musteri_ekrani');
     final g = o.gorsel;
     final t = caprazTeklif(c.tetik, o);
-    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': t?.yeni ?? caprazFiyat(o), 'urun_id': o.id, 'eski_fiyat_minor': t?.eski, 'teklif_metin': t == null ? null : (t.metin ?? t.rozet)};
+    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': t?.yeni ?? caprazFiyat(o), 'urun_id': o.id, 'eski_fiyat_minor': t?.eski, 'teklif_metin': t == null ? null : (t.metin ?? t.rozet), 'allergens': _alerjenUrun(o)};
   }
 
   // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine

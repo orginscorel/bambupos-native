@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/tema.dart';
 import '../core/bicim.dart';
 import '../core/modeller.dart';
+import 'alerjen.dart';
 import 'urun_gorseli.dart';
 import '../app/dokun.dart';
 
@@ -170,6 +171,8 @@ class CaprazKarti extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.marka),
                     ),
+                    if (Alerjen.listesi(urun.ham['allergens']) case final al when al.isNotEmpty)
+                      Padding(padding: const EdgeInsets.only(top: 3), child: SizedBox(width: 160, child: AlerjenSeridi(al, boyut: 10))),
                     if (tk != null)
                       Tooltip(
                         message: tk.metin ?? '',
