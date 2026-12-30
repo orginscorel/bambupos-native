@@ -1,4 +1,4 @@
-; BamBumPOS POS — Windows kurulum paketi (Inno Setup 6)
+﻿; BamBumPOS POS — Windows kurulum paketi (Inno Setup 6)
 ; CI: iscc /DSurum=1.0.0 /DKaynak=..\build\windows\x64\runner\Release dagitim\windows-kurulum.iss
 
 #ifndef Surum
