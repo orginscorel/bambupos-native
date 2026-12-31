@@ -358,7 +358,7 @@ class StokSatiri extends StatelessWidget {
     final esik = s.s('kritik').isNotEmpty ? 'eşik ${s.s('kritik')}' : s.s('asgari').isNotEmpty ? 'asgari ${s.s('asgari')}' : null;
     return Semantics(
       container: true,
-      label: '${s.s('ad')}, ${s.s('miktar')} ${s.s('birim')}, ${g.ad}',
+      label: '${s.s('ad')}, ${s.s('miktar')} ${s.s('birim')}${s.s('paket').isNotEmpty ? ', ${s.s('paket')}' : ''}, ${g.ad}',
       excludeSemantics: true,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: gruplu ? 0 : 14, vertical: gruplu ? 10 : 11),
@@ -383,12 +383,20 @@ class StokSatiri extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 10),
-          Text.rich(
-            TextSpan(children: [
-              TextSpan(text: s.s('miktar', '0'), style: gosterim(16, renk: r.metin)),
-              TextSpan(text: ' ${s.s('birim')}', style: TextStyle(color: r.silik, fontSize: 12, fontWeight: FontWeight.w500)),
-            ]),
-          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: s.s('miktar', '0'), style: gosterim(16, renk: r.metin)),
+                TextSpan(text: ' ${s.s('birim')}', style: TextStyle(color: r.silik, fontSize: 12, fontWeight: FontWeight.w500)),
+              ]),
+            ),
+            // Paket karşılığı (2026-12-31): "≈ 7,4 şişe"
+            if (s.s('paket').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(s.s('paket'), style: TextStyle(color: r.arti, fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ),
+          ]),
         ]),
       ),
     );

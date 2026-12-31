@@ -1015,7 +1015,7 @@ class _OzetEkraniState extends State<OzetEkrani> {
                         Expanded(
                           child: Text(x.s('name'), style: TextStyle(color: r.metin, fontSize: 13.5)),
                         ),
-                        Text('${x.s('on_hand')} / ${x.s('threshold')} ${x.s('unit')}', style: TextStyle(color: r.silik, fontSize: 12.5)),
+                        Text('${x.s('on_hand')} / ${x.s('threshold')} ${x.s('unit')}${x.s('paket').isNotEmpty ? ' · ${x.s('paket')}' : ''}', style: TextStyle(color: r.silik, fontSize: 12.5)),
                       ],
                     ),
                   ),
