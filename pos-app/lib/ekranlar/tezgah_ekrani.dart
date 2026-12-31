@@ -4690,6 +4690,9 @@ class _StokPaneliState extends State<_StokPaneli> {
                       ),
                       const SizedBox(height: 2),
                       Text('${miktar.toStringAsFixed(miktar == miktar.roundToDouble() ? 0 : 1)} ${x['birim'] ?? ''}', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                      // Paket karşılığı (2026-12-31): "≈ 7,4 şişe"
+                      if ((x['paket'] ?? '').toString().isNotEmpty)
+                        Text('${x['paket']}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Renk.basari)),
                     ]),
                   );
                 },

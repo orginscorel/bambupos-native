@@ -458,6 +458,7 @@ class _FireGirisState extends State<_FireGiris> {
   int _adet = 1;
   Map<String, dynamic>? _malzeme;
   bool _alt = false;
+  bool _paket = false; // 2026-12-31: miktar paket (şişe…) cinsinden
   late String _sebep = widget.ilkTur == 'malzeme' ? 'dokuldu' : 'hatali_uretim';
   bool _kaydediliyor = false;
   String? _hata;
@@ -516,6 +517,8 @@ class _FireGirisState extends State<_FireGiris> {
     final m = _malzeme;
     if (m == null) return 0;
     final c = m['alt_carpan'];
+    final pm = m['paket_milli'];
+    if (_paket && pm is num && pm > 0) return (_ondalik(_miktar.text) * pm).round();
     return (_ondalik(_miktar.text) * 1000 * (_alt && c is num && c > 0 ? 1 / c : 1)).round();
   }
 
@@ -585,7 +588,8 @@ class _FireGirisState extends State<_FireGiris> {
     } else {
       govde['item_id'] = _malzeme!['id'];
       govde['miktar'] = _miktar.text.trim();
-      govde['alt_birim'] = _alt;
+      govde['alt_birim'] = _alt && !_paket;
+      if (_paket) govde['paket'] = true;
     }
     setState(() => _kaydediliyor = true);
     try {
@@ -840,6 +844,7 @@ class _FireGirisState extends State<_FireGiris> {
           _malzeme = m;
           _miktar.text = '1';
           _alt = false;
+          _paket = false;
           _hata = null;
         }),
         child: Container(
@@ -1017,8 +1022,9 @@ class _FireGirisState extends State<_FireGiris> {
               decoration: const InputDecoration(border: InputBorder.none, isDense: true),
             ),
           ),
-          _dugme('${m['birim']}', !_alt, () => setState(() => _alt = false), minW: 64),
-          if (m['alt_birim'] != null) _dugme('${m['alt_birim']}', _alt, () => setState(() => _alt = true), minW: 64),
+          _dugme('${m['birim']}', !_alt && !_paket, () => setState(() { _alt = false; _paket = false; }), minW: 64),
+          if (m['alt_birim'] != null) _dugme('${m['alt_birim']}', _alt && !_paket, () => setState(() { _alt = true; _paket = false; }), minW: 64),
+          if (m['paket_adi'] != null && m['paket_milli'] is num) _dugme('${m['paket_adi']}', _paket, () => setState(() { _paket = true; _alt = false; }), minW: 64),
         ]),
       ]));
     }
