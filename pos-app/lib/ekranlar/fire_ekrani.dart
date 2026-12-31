@@ -459,6 +459,8 @@ class _FireGirisState extends State<_FireGiris> {
   Map<String, dynamic>? _malzeme;
   bool _alt = false;
   bool _paket = false; // 2026-12-31: miktar paket (şişe…) cinsinden
+  bool _herMod = false; // adet × miktar: "3 adet, her biri 250 ml"
+  final _her = TextEditingController();
   late String _sebep = widget.ilkTur == 'malzeme' ? 'dokuldu' : 'hatali_uretim';
   bool _kaydediliyor = false;
   String? _hata;
@@ -475,6 +477,7 @@ class _FireGirisState extends State<_FireGiris> {
     _ara.dispose();
     _kg.dispose();
     _miktar.dispose();
+    _her.dispose();
     _not.dispose();
     super.dispose();
   }
@@ -518,6 +521,7 @@ class _FireGirisState extends State<_FireGiris> {
     if (m == null) return 0;
     final c = m['alt_carpan'];
     final pm = m['paket_milli'];
+    if (_herMod) return (_ondalik(_miktar.text) * _ondalik(_her.text)).round(); // her biri g/ml = milli
     if (_paket && pm is num && pm > 0) return (_ondalik(_miktar.text) * pm).round();
     return (_ondalik(_miktar.text) * 1000 * (_alt && c is num && c > 0 ? 1 / c : 1)).round();
   }
@@ -588,8 +592,12 @@ class _FireGirisState extends State<_FireGiris> {
     } else {
       govde['item_id'] = _malzeme!['id'];
       govde['miktar'] = _miktar.text.trim();
-      govde['alt_birim'] = _alt && !_paket;
-      if (_paket) govde['paket'] = true;
+      govde['alt_birim'] = _alt && !_paket && !_herMod;
+      if (_paket && !_herMod) govde['paket'] = true;
+      if (_herMod) {
+        govde['her_biri'] = _her.text.trim();
+        govde['her_birim'] = 'alt';
+      }
     }
     setState(() => _kaydediliyor = true);
     try {
@@ -845,6 +853,8 @@ class _FireGirisState extends State<_FireGiris> {
           _miktar.text = '1';
           _alt = false;
           _paket = false;
+          _herMod = false;
+          _her.clear();
           _hata = null;
         }),
         child: Container(
@@ -1022,10 +1032,33 @@ class _FireGirisState extends State<_FireGiris> {
               decoration: const InputDecoration(border: InputBorder.none, isDense: true),
             ),
           ),
-          _dugme('${m['birim']}', !_alt && !_paket, () => setState(() { _alt = false; _paket = false; }), minW: 64),
-          if (m['alt_birim'] != null) _dugme('${m['alt_birim']}', _alt && !_paket, () => setState(() { _alt = true; _paket = false; }), minW: 64),
-          if (m['paket_adi'] != null && m['paket_milli'] is num) _dugme('${m['paket_adi']}', _paket, () => setState(() { _paket = true; _alt = false; }), minW: 64),
+          _dugme('${m['birim']}', !_alt && !_paket && !_herMod, () => setState(() { _alt = false; _paket = false; _herMod = false; }), minW: 64),
+          if (m['alt_birim'] != null) _dugme('${m['alt_birim']}', _alt && !_paket && !_herMod, () => setState(() { _alt = true; _paket = false; _herMod = false; }), minW: 64),
+          if (m['paket_adi'] != null && m['paket_milli'] is num) _dugme('${m['paket_adi']}', _paket && !_herMod, () => setState(() { _paket = true; _alt = false; _herMod = false; }), minW: 64),
+          if (m['birim'] == 'kg' || m['birim'] == 'lt') _dugme('adet ×', _herMod, () => setState(() { _herMod = true; _paket = false; _alt = false; }), minW: 64),
         ]),
+        if (_herMod) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Text('Her biri', style: TextStyle(color: Renk.ikinci, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 120,
+              child: TextField(
+                controller: _her,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(hintText: m['birim'] == 'kg' ? 'ör. 50' : 'ör. 250', suffixText: m['birim'] == 'kg' ? 'g' : 'ml', isDense: true),
+              ),
+            ),
+          ]),
+          if (_malzemeMilli > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('= ${(_malzemeMilli / 1000).toStringAsFixed(3).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '').replaceAll('.', ',')} ${m['birim']} fireye yazılacak',
+                  style: TextStyle(color: Renk.basari, fontWeight: FontWeight.w700, fontSize: 13)),
+            ),
+        ],
       ]));
     }
     ogeler.add(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
