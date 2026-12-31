@@ -1390,7 +1390,9 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
               liste: hh ? ((sh?['liste_birim_minor'] as num?)?.toInt() ?? birim) * x.adet : (kmp ? birim * x.adet : null),
               etiket: hh ? 'Happy Hour' : (cp != null ? (sh?['ikram'] == true ? 'İkram · kampanya' : 'Kampanya') : null),
               alerjen: _alerjenBirles(_katalog?.urun(x.urunId), x.secenekler),
-              kalori: AlerjenSeridi.kaloriOku(_katalog?.urun(x.urunId)?.ham['calories']));
+              kalori: AlerjenSeridi.kaloriOku(_katalog?.urun(x.urunId)?.ham['calories']),
+              gram: AlerjenSeridi.kaloriOku(_katalog?.urun(x.urunId)?.ham['weight_grams']),
+              gramBirim: _katalog?.urun(x.urunId)?.ham['weight_unit']?.toString());
         }(),
     ];
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
