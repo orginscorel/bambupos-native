@@ -12,6 +12,7 @@ import '../app/hareket.dart';
 import '../app/tema.dart';
 import '../core/api.dart';
 import 'isletme_logosu.dart';
+import 'alerjen.dart';
 import 'capraz_satis.dart';
 import 'cerceve.dart' show kabukTumuAc;
 import 'ekran_klavyesi.dart';
@@ -1388,7 +1389,10 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
               not: x.not.isEmpty ? null : x.not,
               liste: hh ? ((sh?['liste_birim_minor'] as num?)?.toInt() ?? birim) * x.adet : (kmp ? birim * x.adet : null),
               etiket: hh ? 'Happy Hour' : (cp != null ? (sh?['ikram'] == true ? 'İkram · kampanya' : 'Kampanya') : null),
-              alerjen: _alerjenBirles(_katalog?.urun(x.urunId), x.secenekler));
+              alerjen: _alerjenBirles(_katalog?.urun(x.urunId), x.secenekler),
+              kalori: AlerjenSeridi.kaloriOku(_katalog?.urun(x.urunId)?.ham['calories']),
+              gram: AlerjenSeridi.kaloriOku(_katalog?.urun(x.urunId)?.ham['weight_grams']),
+              gramBirim: _katalog?.urun(x.urunId)?.ham['weight_unit']?.toString());
         }(),
     ];
     final ara = kalemler.where((k) => !k.ikram).fold<int>(0, (t, k) => t + k.tutar);
@@ -1850,7 +1854,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     return {
       'tetik': {'ad': p.tetik.ad, 'gorsel': g(p.tetik), 'fiyat_minor': caprazFiyat(p.tetik)},
       'oneriler': [
-        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id), 'teklif': caprazTeklif(p.tetik, o)?.me(), 'allergens': _alerjenUrun(o)},
+        for (final o in p.oneriler) {'urun_id': o.id, 'ad': o.ad, 'gorsel': g(o), 'fiyat_minor': caprazFiyat(o), 'secili': p.secili.value.contains(o.id), 'teklif': caprazTeklif(p.tetik, o)?.me(), 'allergens': _alerjenUrun(o), 'kalori': AlerjenSeridi.kaloriOku(o.ham['calories'])},
       ],
     };
   }
@@ -1911,7 +1915,7 @@ class _TezgahEkraniState extends State<TezgahEkrani> with WidgetsBindingObserver
     if (_musteri.acik.value) _caprazOlay(c.tetik, [o], 'gosterildi', 'musteri_ekrani');
     final g = o.gorsel;
     final t = caprazTeklif(c.tetik, o);
-    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': t?.yeni ?? caprazFiyat(o), 'urun_id': o.id, 'eski_fiyat_minor': t?.eski, 'teklif_metin': t == null ? null : (t.metin ?? t.rozet), 'allergens': _alerjenUrun(o)};
+    return {'ad': o.ad, 'gorsel': g == null ? null : _adres(g), 'fiyat_minor': t?.yeni ?? caprazFiyat(o), 'urun_id': o.id, 'eski_fiyat_minor': t?.eski, 'teklif_metin': t == null ? null : (t.metin ?? t.rozet), 'allergens': _alerjenUrun(o), 'kalori': AlerjenSeridi.kaloriOku(o.ham['calories'])};
   }
 
   // DÜZENLE MODU (web duzenleModu): kalem ikonu açıkken ürüne dokununca satış yerine

@@ -59,8 +59,32 @@ class Alerjen {
 
 /// Satır içi alerjen hapları: [● Süt] [● Gluten]. [baslik] doluysa önde "İçerir" yazısı.
 class AlerjenSeridi extends StatelessWidget {
-  const AlerjenSeridi(this.liste, {super.key, this.boyut = 12, this.baslik, this.koyu = false, this.tekSatir = false});
+  const AlerjenSeridi(this.liste, {super.key, this.boyut = 12, this.baslik, this.koyu = false, this.tekSatir = false, this.kalori, this.gram, this.birim});
   final List<Alerjen> liste;
+
+  /// Ortalama kalori (2026-12-30, katalog `calories` / müşteri ekranı `kalori`): şeridin başında "~105 kcal".
+  final int? kalori;
+
+  /// Gramaj (2026-12-31, katalog `weight_grams` + `weight_unit`): "~105 kcal · 260 ml".
+  final int? gram;
+  final String? birim;
+
+  static int? kaloriOku(Object? v) {
+    final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    return n == null || n < 0 ? null : n;
+  }
+
+  /// Ham kayıttan (katalog ürünü ya da müşteri ekranı satırı) şerit; gösterecek bir şey yoksa null.
+  static Widget? ham(Map? m, {double boyut = 12, String? baslik, bool koyu = false, bool tekSatir = false, EdgeInsets? dolgu, bool gramsiz = false}) {
+    if (m == null) return null;
+    final al = Alerjen.listesi(m['allergens']);
+    final k = kaloriOku(m['calories'] ?? m['kalori']);
+    final g = gramsiz ? null : kaloriOku(m['weight_grams'] ?? m['gram']);
+    final b = '${m['weight_unit'] ?? m['gram_birim'] ?? 'g'}';
+    if (al.isEmpty && k == null && (g == null || g == 0)) return null;
+    final w = AlerjenSeridi(al, boyut: boyut, baslik: al.isEmpty ? null : baslik, koyu: koyu, tekSatir: tekSatir, kalori: k, gram: g == 0 ? null : g, birim: b);
+    return dolgu == null ? w : Padding(padding: dolgu, child: w);
+  }
   final double boyut;
   final String? baslik;
 
@@ -72,7 +96,9 @@ class AlerjenSeridi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (liste.isEmpty) return const SizedBox.shrink();
+    final besin = [if (kalori != null) '~$kalori kcal', if (gram != null && gram! > 0) '$gram ${birim ?? 'g'}'].join(' · ');
+    if (liste.isEmpty && besin.isEmpty) return const SizedBox.shrink();
+    final kh = besin.isEmpty ? null : _kaloriHapi(besin);
     final haplar = [for (final a in liste) AlerjenHapi(a, boyut: boyut, koyu: koyu)];
     final bas = baslik == null
         ? null
@@ -87,7 +113,7 @@ class AlerjenSeridi extends StatelessWidget {
     if (tekSatir) {
       return LayoutBuilder(builder: (_, k) {
         // Kaba sığdırma: hap başına ~ (ad uzunluğu × .62 + 2) × boyut.
-        double w = bas == null ? 0 : boyut * 5.2;
+        double w = (bas == null ? 0 : boyut * 5.2) + (kh == null ? 0 : (besin.length * .58 + 1.8) * boyut + 4);
         final sigan = <Widget>[];
         for (var i = 0; i < liste.length; i++) {
           final hw = (liste[i].ad.length * .56 + 1.9) * boyut + 4;
@@ -99,13 +125,28 @@ class AlerjenSeridi extends StatelessWidget {
           sigan.add(haplar[i]);
         }
         return Row(mainAxisSize: MainAxisSize.min, children: [
+          if (kh != null) Padding(padding: const EdgeInsets.only(right: 6), child: kh),
           ?bas,
           for (final h in sigan) Padding(padding: const EdgeInsets.only(right: 4), child: h),
         ]);
       });
     }
-    return Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [?bas, ...haplar]);
+    return Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [?kh, ?bas, ...haplar]);
   }
+
+  Widget _kaloriHapi(String metin) => Container(
+        padding: EdgeInsets.fromLTRB(boyut * .38, boyut * .14, boyut * .55, boyut * .14),
+        decoration: BoxDecoration(
+          color: koyu ? Colors.white12 : const Color(0xFFFFF7ED),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: const Color(0xFFF97316).withValues(alpha: koyu ? .5 : .35)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.local_fire_department_rounded, size: boyut * 1.05, color: const Color(0xFFEA580C)),
+          SizedBox(width: boyut * .2),
+          Text(metin, style: TextStyle(fontSize: boyut, height: 1.15, fontWeight: FontWeight.w700, color: koyu ? Colors.white : const Color(0xFF9A3412))),
+        ]),
+      );
 
   Widget _artiN(int n) => Container(
         padding: EdgeInsets.symmetric(horizontal: boyut * .45, vertical: boyut * .12),
