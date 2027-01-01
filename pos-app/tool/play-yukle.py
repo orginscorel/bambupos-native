@@ -186,12 +186,48 @@ def durum(s, paketler):
     return 0
 
 
+def kapali(s, paketler):
+    """İç testteki en yeni sürümü kapalı test (alpha) kanalına koyar ve yayına alır (Google incelemesine gider)."""
+    hata = 0
+    for p in paketler:
+        e = None
+        try:
+            e = iste(s, "POST", f"{KOK}/{p}/edits", json={})["id"]
+            ic = iste(s, "GET", f"{KOK}/{p}/edits/{e}/tracks/internal").get("releases", [])
+            if not ic:
+                raise RuntimeError("internal kanalında sürüm yok")
+            en = max(ic, key=lambda r: max(int(v) for v in r.get("versionCodes", ["0"])))
+            yeni = {k: v for k, v in en.items() if k in ("versionCodes", "name", "releaseNotes")}
+            yeni["status"] = "completed"
+            iste(s, "PUT", f"{KOK}/{p}/edits/{e}/tracks/alpha", json={"track": "alpha", "releases": [yeni]})
+            iste(s, "POST", f"{KOK}/{p}/edits/{e}:commit")
+            e = None
+            print(f"TAMAM {p}: kapalı test (alpha) {yeni.get('versionCodes')} yayına alındı")
+        except Exception as ex:  # noqa: BLE001
+            hata = 1
+            print(f"::warning::{p}: {ex}")
+        finally:
+            if e:
+                try:
+                    iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+                except Exception:  # noqa: BLE001
+                    pass
+    return hata
+
+
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla", "gorsel", "durum"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla", "gorsel", "durum", "kapali", "hepsi"):
         raise SystemExit(__doc__)
     s = oturum()
     if sys.argv[1] == "test":
         return test(s, sys.argv[2:])
+    if sys.argv[1] == "kapali":
+        return kapali(s, sys.argv[2:])
+    if sys.argv[1] == "hepsi":  # görsel → iç test → kapalı test, sırayla
+        g = gorsel(s, sys.argv[2])
+        i = ic_yayinla(s, sys.argv[3:])
+        k = kapali(s, sys.argv[3:])
+        return g or i or k
     if sys.argv[1] == "durum":
         return durum(s, sys.argv[2:])
     if sys.argv[1] == "gorsel":
