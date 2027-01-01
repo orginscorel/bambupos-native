@@ -20,6 +20,8 @@ namespace BamBumPos.Connect
         readonly WaitHandle _dur;
         readonly object _ayarKilit = new object();
         CihazAyari _sunucuAyari;          // heartbeat'ten gelen
+        readonly DateTime _baslangic = DateTime.UtcNow;
+        bool _ilkTani;
         InposSdk _sdk;
         Cihaz _cihaz;
         SatisIsleyici _isleyici;
@@ -60,6 +62,31 @@ namespace BamBumPos.Connect
             }
         }
 
+        // 1.1.5: kasada açık başka POS / yazarkasa programları (Kardo vb.) — yönetimde uyarı olarak gösterilir.
+        static readonly System.Text.RegularExpressions.Regex DigerPos = new System.Text.RegularExpressions.Regex(
+            @"^(kardo|exttest|inposgmp3|samba|adisyo|pavo|hugin)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        string[] _digerPos = new string[0];
+        DateTime _digerPosZaman = DateTime.MinValue;
+
+        string[] DigerPosProgramlari()
+        {
+            if ((DateTime.UtcNow - _digerPosZaman).TotalSeconds < 60) return _digerPos;
+            _digerPosZaman = DateTime.UtcNow;
+            try
+            {
+                var adlar = new List<string>();
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                {
+                    try { if (DigerPos.IsMatch(p.ProcessName)) adlar.Add(p.ProcessName); } catch { }
+                    finally { p.Dispose(); }
+                }
+                _digerPos = adlar.GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.Count() > 1 ? g.Key + " ×" + g.Count() : g.Key).OrderBy(x => x).ToArray();
+            }
+            catch (Exception ex) { Gunluk.Yaz("süreç listesi okunamadı: " + ex.Message); }
+            return _digerPos;
+        }
+
         void Heartbeat()
         {
             bool sdk = Durum.O.Oku(x => x.Sdk);
@@ -75,6 +102,7 @@ namespace BamBumPos.Connect
                 { "sdk_version", Durum.O.Oku(x => x.SdkSurum) },
                 { "agent", "bambumpos-connect/" + Program.Surum },
                 { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata ?? x.Asama) },
+                { "diger_pos", DigerPosProgramlari() },
             };
             var govde = new Dictionary<string, object> {
                 { "terminals", new object[] { terminal } },
@@ -90,7 +118,24 @@ namespace BamBumPos.Connect
                 return;
             }
             _sunucuBelirsizDestekli = Js.Bool(Js.Al(y.Govde, "belirsiz_ack"));
-            Durum.O.Guncelle(x => { x.SunucuHata = null; x.SonHeartbeat = DateTime.UtcNow; x.SunucuBelirsizDestekli = _sunucuBelirsizDestekli; });
+            // 1.1.8 YÖNETEN BİLGİSAYAR: ÖKC'yi başka bilgisayar yönetiyorsa bu bilgisayar beklemede (iş almaz).
+            bool yonetmiyor = Js.Bool(Js.Al(y.Govde, "yonetmiyor"));
+            string yoneten = yonetmiyor ? (Js.Str(Js.Al(y.Govde, "yoneten_bilgisayar")) ?? "başka bir bilgisayar") : null;
+            bool oncekiYonetmiyor = Durum.O.Oku(x => x.YonetenBaska != null);
+            if (yonetmiyor != oncekiYonetmiyor)
+                Gunluk.Yaz(yonetmiyor ? "ÖKC'yi " + yoneten + " yönetiyor → bu bilgisayar beklemede" : "ÖKC yönetimi bu bilgisayarda");
+            Durum.O.Guncelle(x => { x.SunucuHata = null; x.SonHeartbeat = DateTime.UtcNow; x.SunucuBelirsizDestekli = _sunucuBelirsizDestekli; x.YonetenBaska = yoneten; });
+
+            // TANI (2027-01-01): sunucu isterse / sık zaman aşımında / açılıştan 90 sn sonra bir kez.
+            try
+            {
+                CihazAyari tAyar; lock (_ayarKilit) tAyar = _sunucuAyari;
+                if (Js.Bool(Js.Al(y.Govde, "log_iste"))) Tani.LogGonder(_sunucu);
+                if (Js.Bool(Js.Al(y.Govde, "tani_iste"))) Tani.Tetikle(_sunucu, "sunucu", tAyar);
+                else if (Tani.OtomatikGerekli()) Tani.Tetikle(_sunucu, "otomatik", tAyar);
+                else if (!_ilkTani && (DateTime.UtcNow - _baslangic).TotalSeconds >= 90) { _ilkTani = true; Tani.Tetikle(_sunucu, "acilis", tAyar); }
+            }
+            catch (Exception ex) { Gunluk.Hata("tanı tetik", ex); }
 
             var secilen = TerminalSec(Js.Liste(Js.Al(y.Govde, "terminals")));
             if (secilen != null)
@@ -266,12 +311,19 @@ namespace BamBumPos.Connect
                 // fiş no karşılaştırması güvenilmez olur → kanıt fırsatı kaçar).
                 if (_defter.Durumda("belirsiz").Count > 0) { try { BelirsizleriIzle(); } catch (Exception ex) { Gunluk.Hata("belirsiz izleme", ex); } }
                 _cihaz.IsBasladi();
-                try { IsIsle(MaliIs.Coz(jd)); }
+                try
+                {
+                    var mis = MaliIs.Coz(jd);
+                    if (mis != null && mis.Komut == "sale") { try { _cihaz.IsOncesiYokla(); } catch (Exception ex) { Gunluk.Hata("satış öncesi yoklama", ex); } }
+                    IsIsle(mis);
+                }
                 finally { _cihaz.IsBitti(); }
                 if (Durdu) return;
             }
 
-            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 10) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
+            // 2027-01-01: belirsiz satış kanıtı 10 sn → 3 sn; "Kontrol et" (jobs yanıtında belirsiz_kontrol) anında.
+            if (Js.Bool(Js.Al(y.Govde, "belirsiz_kontrol"))) _sonIzleme = DateTime.MinValue;
+            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 3) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
             if (Durum.O.Oku(d => d.IslenenIs) == null && _cihaz.Bagli)
                 Durum.O.Guncelle(d => { if (d.Asama != null && d.Asama.StartsWith("Cihaz")) return; d.Asama = null; });
         }

@@ -20,7 +20,7 @@ namespace BamBumPos.Connect
 {
     internal static class Program
     {
-        public const string Surum = "1.1.3";
+        public const string Surum = "1.1.8";
         const string MutexAdi = "BamBumPosConnect_Tek_v1";
         const string DurOlayiAdi = "BamBumPosConnect_Dur_v1";
 
@@ -81,12 +81,17 @@ namespace BamBumPos.Connect
             Gunluk.Yaz("=== BamBumPOS Connect " + Surum + " başladı; sunucu=" + a.Sunucu + " veri=" + a.VeriDizini + " sdk=" + a.SdkDizini
                        + " 64bit=" + Environment.Is64BitProcess + " tuşKilidi=" + a.TusKilidi);
 
+            // 1.1.5 (2027-01-01): Connect ödeme işini bekletmesin — kasada başka programlar (Kardo vb.)
+            // işlemciyi meşgul etse de Windows önce Connect'i çalıştırır.
+            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.High; }
+            catch (Exception ex) { Gunluk.Yaz("öncelik yükseltilemedi: " + ex.Message); }
+
             using (var dur = OlayOlustur())
             {
                 var isci = new Isci(a, dur);
                 var tDurum = new Thread(() => DurumYazici.Calistir(a.VeriDizini, dur)) { IsBackground = true, Name = "durum" };
                 var tHb = new Thread(isci.HeartbeatDongusu) { IsBackground = true, Name = "heartbeat" };
-                var tCihaz = new Thread(isci.CihazDongusu) { IsBackground = false, Name = "cihaz" };
+                var tCihaz = new Thread(isci.CihazDongusu) { IsBackground = false, Name = "cihaz", Priority = ThreadPriority.AboveNormal };
                 tCihaz.SetApartmentState(ApartmentState.STA); // ExtTest UI iş parçacığı gibi; tüm SDK çağrıları burada
                 var tYerel = new Thread(() => { try { YerelKanal.Calistir(dur); } catch (Exception ex) { Gunluk.Hata("yerel kanal", ex); } }) { IsBackground = true, Name = "yerel" };
                 tDurum.Start(); tHb.Start(); tCihaz.Start();

@@ -30,6 +30,42 @@ class MaliDurum extends ChangeNotifier {
   Map<String, dynamic> get connect => _m('connect');
   Map<String, dynamic> get sonFis => _m('son_fis');
   Map<String, dynamic> get bugun => _m('bugun');
+  // BAĞLAR (2027-01-01): ÖKC'yi yöneten bilgisayar, kasa → ÖKC, kısa kopma toleransı.
+  Map<String, dynamic> get baglar => _m('yoneten');
+  List<Map<String, dynamic>> _l(Map<String, dynamic> m, String k) =>
+      (m[k] as List? ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+  List<Map<String, dynamic>> get okcler => _l(baglar, 'okcler');
+  List<Map<String, dynamic>> get bilgisayarlar => _l(baglar, 'bilgisayarlar');
+  List<Map<String, dynamic>> get kasalar => _l(baglar, 'kasalar');
+  int? get buKasa => (baglar['bu_kasa'] as num?)?.toInt();
+  bool get kisaKopma => baglar['kisa_kopma'] == true;
+
+  /// ÖKC'yi yöneten bilgisayarın adı (yoksa null).
+  String? yonetenAdi([Map<String, dynamic>? okc]) {
+    final o = okc ?? (okcler.isEmpty ? null : okcler.first);
+    final id = (o?['yoneten'] as num?)?.toInt();
+    if (id == null) return null;
+    for (final b in bilgisayarlar) {
+      if ((b['id'] as num?)?.toInt() == id) return '${b['ad']}';
+    }
+    return null;
+  }
+
+  /// Bağları kaydeder; girdi: {okc: {id: 'otomatik'|pcId}, kasa: {id: 'otomatik'|'yok'|okcId}, kisa_kopma: bool}.
+  /// Hata metni döner (başarıda null).
+  Future<String?> baglarKaydet(Map<String, dynamic> girdi) async {
+    try {
+      await _api.post('/api/v1/fiscal/yoneten', girdi);
+      await _yenile();
+      notifyListeners();
+      return null;
+    } on ApiHata catch (e) {
+      return e.mesaj;
+    } catch (_) {
+      return 'Kaydedilemedi; bağlantıyı kontrol edin.';
+    }
+  }
+
   List<Map<String, dynamic>> get kisimlar =>
       (veri['kisimlar'] as List? ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
 

@@ -23,6 +23,7 @@ import 'hizli_satis/hs_listeler.dart';
 import 'kasa_ekrani.dart';
 import 'kasa_kapanisi.dart';
 import 'kds_ekrani.dart';
+import 'mali_baglar.dart';
 import 'masa_panosu.dart';
 import 'masalar_ekrani.dart';
 import 'mesailer_ekrani.dart';
@@ -393,6 +394,10 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
     } else if (hazir) {
       balon = 'Bağlı · ${_ecrAd(md.veri['ecr_durum'] ?? s['ecr_state'])}';
       durum = 'iyi';
+    } else if (yerelVar && s['yonetmiyor'] == true) {
+      // 2027-01-01: ÖKC'yi başka bilgisayar yönetiyor → bu bilgisayar beklemede (ödemeler yine alınır).
+      balon = 'Beklemede — mali cihazı ${s['yoneten_bilgisayar'] ?? 'başka bilgisayar'} yönetiyor';
+      durum = 'uyari';
     } else if (yerelVar) {
       balon = yerel.durum;
       durum = yerel.hata != null ? 'kopuk' : 'uyari';
@@ -421,7 +426,7 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
         ('Durum', hazir ? _ecrAd(md.veri['ecr_durum'] ?? s['ecr_state']) : 'Bağlı değil'),
         ('Eşleme adresi', '${c['adres'] ?? (s['ip'] == null ? '—' : '${s['ip']}:${s['port'] ?? ''}')}'),
         ('Yöneten bilgisayar', [
-          if ('${cn['bilgisayar'] ?? ''}'.isNotEmpty) '${cn['bilgisayar']}',
+          if (md.yonetenAdi() case final y?) y else if ('${cn['bilgisayar'] ?? ''}'.isNotEmpty) '${cn['bilgisayar']}',
           if ('${cn['ip'] ?? ''}'.isNotEmpty) '${cn['ip']}',
           md.connectCanli ? 'çevrimiçi' : 'çevrimdışı',
         ].join(' · ')),
@@ -449,6 +454,10 @@ SeritCihaz _maliOgesi(MaliDurum md, MaliCihaz? yerel) {
               mesgul: md.gonderimDegisiyor,
               degis: (v) => unawaited(md.gonderimAyarla(v)),
             )
+          : null,
+      // 2027-01-01: yöneten bilgisayar / kasa → ÖKC bağları (İşletme Yönetimi ile aynı ayar).
+      ikincil: md.gonderimYetki && md.okcler.isNotEmpty
+          ? (ad: 'Bilgisayar ve kasa bağları', ikon: Icons.lan_outlined, bas: (ctx) => maliBaglarPenceresi(ctx, md))
           : null,
       // Bağlı değil ama Windows (Connect) canlı → "Bağlantıyı yenile": cihazı yeniden başlatmadan SDK sıfırlanır.
       eylem: md.gonderim && !hazir && md.connectCanli

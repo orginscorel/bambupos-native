@@ -59,10 +59,21 @@ namespace BamBumPos.Connect
         bool _iptalIstendi;
         bool _iptalBildirildi;
 
+        /// <summary>KONTROL ET (2027-01-01): sunucu iptal yoklamasında "kontrol" derse true olur (tek seferlik).</summary>
+        public static volatile bool KontrolIstendi;
+
+        static bool KontrolAl()
+        {
+            if (!KontrolIstendi) return false;
+            KontrolIstendi = false;
+            Gunluk.Yaz("kasadan kontrol istendi");
+            return true;
+        }
+
         bool KasadanIptal()
         {
             if (_iptalIstendi) return true;
-            if (_iptalSorgu == null || (DateTime.UtcNow - _sonIptalSorgu).TotalSeconds < 1) return false; // 2026-12-09: 3 sn → 1 sn (anında iptal)
+            if (_iptalSorgu == null || (DateTime.UtcNow - _sonIptalSorgu).TotalMilliseconds < 500) return false; // 2027-01-01: 1 sn → 0,5 sn (iptal / Kontrol et anında)
             _sonIptalSorgu = DateTime.UtcNow;
             try { _iptalIstendi = _iptalSorgu(); } catch { _iptalIstendi = false; }
             if (_iptalIstendi) Gunluk.Yaz("kasadan iptal istendi");
@@ -184,7 +195,7 @@ namespace BamBumPos.Connect
 
         public IsSonucu SatisYap(MaliIs job, DefterKaydi kayit, Func<bool> iptalSorgu = null)
         {
-            _iptalSorgu = iptalSorgu; _iptalIstendi = false; _iptalBildirildi = false; _sonIptalSorgu = DateTime.MinValue;
+            _iptalSorgu = iptalSorgu; _iptalIstendi = false; _iptalBildirildi = false; _sonIptalSorgu = DateTime.MinValue; KontrolIstendi = false;
             if (KasadanIptal()) return IsSonucu.Basarisiz(IptalMetni);
             string hata;
             var plan = Planla(job, out hata);
@@ -305,8 +316,18 @@ namespace BamBumPos.Connect
                 if (ecr == Ecr.MainMenu || ecr == Ecr.Idle)
                 {
                     if (!Hata.BaglantiMi(e)) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
-                    e = _s.StartSale(Cihaz.T); // bağlantı koptuysa bir kez daha
-                    if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
+                    // 1.1.6 (Cofil iş#5782): aynı bozuk soketle yeniden denemek ikinci zaman aşımı veriyordu →
+                    // önce bağlantı yenilenir, cihaz durumu yeniden okunur, satış açılmamışsa bir kez daha başlatılır.
+                    Gunluk.Yaz("StartSale: " + Hata.Ad(e) + " → bağlantı yenilenip bir kez daha denenecek");
+                    if (!_c.YenidenBaglan(TimeSpan.FromSeconds(10))) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " / cihaz yeniden bağlanmadı");
+                    e2 = _c.EcrDurum(out ecr);
+                    if (e2 != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("StartSale", e) + " / durum okunamadı");
+                    if (ecr == Ecr.MainMenu || ecr == Ecr.Idle)
+                    {
+                        e = _s.StartSale(Cihaz.T);
+                        if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
+                    }
+                    else if (ecr != Ecr.Sale) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " — " + Ecr.Tr(ecr));
                 }
                 else if (ecr != Ecr.Sale) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " — " + Ecr.Tr(ecr));
                 // ecr == Sale: komut ulaşmış; aşağıda boş satış doğrulanır.
@@ -618,9 +639,18 @@ namespace BamBumPos.Connect
             int ecr = -1, sale = -1;
             while (true)
             {
+                KasadanIptal(); // 2027-01-01: iptal/kontrol yoklaması (0,5 sn aralıkla sunucuya sorar)
                 int e = _c.EcrSatisDurum(out ecr, out sale);
                 if (e != Hata.Yok)
                 {
+                    // KONTROL ET: bağlantı sorunluyken de fiş cihazdan okunmaya çalışılır.
+                    if (KontrolAl())
+                    {
+                        Asama("Kasadan kontrol — fiş cihazdan okunuyor");
+                        var kk = Dogrula(beklenen, kalemSayisi, ref fis);
+                        if (kk.Tur == SonucTuru.Basarili) return Odendi(kk, "kasadan kontrol (bağlantı sorunlu)");
+                        Asama("Kontrol: fiş henüz doğrulanamadı — bekleniyor");
+                    }
                     // Cihaz fiş basarken / bankayla konuşurken geç yanıt verebilir: EcrSatisDurum zaten yeniden
                     // bağlanır; burada SonucBaglantiToleransSn boyunca sormaya devam edilir.
                     if (kopmaBasi == DateTime.MinValue) kopmaBasi = DateTime.UtcNow;
@@ -642,6 +672,18 @@ namespace BamBumPos.Connect
                 bool kartta = (ecr == Ecr.Sale && sale == Satis.WaitingForTransactionCompleted)
                               || ecr == Ecr.InsertedCardCheck || ecr == Ecr.PaymentApplicationActive
                               || ecr == Ecr.MealcardApplicationSelection || ecr == Ecr.SaleWithCardPaymentCanceled;
+
+                // KONTROL ET: kart POS'ta işlenirken okunmaz (satış sürüyor); aksi hâlde fiş hemen doğrulanır.
+                if (KontrolAl())
+                {
+                    if (kartta || girdiBekliyor) Asama(kartta ? "Kontrol: kart işlemi POS'ta sürüyor" : "Kontrol: ödeme henüz tamamlanmadı");
+                    else
+                    {
+                        Asama("Kasadan kontrol — fiş cihazdan okunuyor");
+                        var kk = Dogrula(beklenen, kalemSayisi, ref fis);
+                        if (kk.Tur == SonucTuru.Basarili) return Odendi(kk, "kasadan kontrol (" + Ecr.Ad(ecr) + ")");
+                    }
+                }
 
                 // ERKEN ONAY: ödeme tam ve fiş birebir → hemen ödendi (fiş/nüsha basımı arka planda sürer).
                 if (!girdiBekliyor && !kartta && (DateTime.UtcNow - sonKanit).TotalMilliseconds >= KanitAraligiMs)

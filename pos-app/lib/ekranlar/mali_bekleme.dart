@@ -19,12 +19,16 @@ import 'ortak.dart';
 /// v3 (2026-12-08): 20 sn geri sayım; süre dolunca "Sonlandır / Beklemeye devam / Kapat" ama yoklama
 /// SÜRER (POS'un onayı/reddi/iptali sonradan gelse de anında yansır). Her an "İşlemi iptal et":
 /// POST payments/{id}/mali-sonlandir → ödeme ALINMADI sayılır, Connect cihazdaki satışı iptal eder.
+/// v4 (2027-01-01, web MaliBekleme.vue v4 ile birebir): tek kart, ortada canlı görsel (kart → POS /
+/// yazarkasadan çıkan fiş), büyük tutar, tek durum satırı, tam genişlik şerit + düğmeler. 20 sn sayaç
+/// kalktı: yoklama 10 dk sürer; "Kontrol et" Connect'e cihazdan HEMEN doğrulat der; 5 sn sonra
+/// "Fiş no ile bitir" (sunucu fiş no'yu denetler); başarıda 0,4 sn'de kapanır.
 enum MaliSonuc { basarili, red, gecikti }
 
 const _sureSn = 20;
-const _gecikmeMetni = 'Mali cihaz $_sureSn sn içinde yanıt vermedi. POS\'ta işlem sürüyorsa bekleyebilirsiniz; sonuç gelince '
+const _gecikmeMetni = 'Mali cihaz uzun süredir yanıt vermiyor. POS\'ta işlem sürüyorsa bekleyebilirsiniz; sonuç gelince '
     'bu pencere kendiliğinden güncellenir. Müşteri ödemediyse "Sonlandır" deyin: ödeme alınmadı sayılır, yeniden alabilirsiniz.';
-const _gecikmeFisMetni = 'Mali cihaz $_sureSn sn içinde yanıt vermedi. Bekleyebilir ya da "Sonlandır" ile fiş basımını iptal edebilirsiniz; '
+const _gecikmeFisMetni = 'Mali cihaz uzun süredir yanıt vermiyor. Bekleyebilir ya da "Sonlandır" ile fiş basımını iptal edebilirsiniz; '
     'ödeme kayıtları değişmez.';
 
 Future<({MaliSonuc sonuc, String? mesaj})> maliBeklemeAc(
@@ -87,14 +91,20 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
   static const _sure = Duration(seconds: _sureSn);
   static const _tavan = Duration(minutes: 10);
   late DateTime _bitis = DateTime.now().add(_sure);
-  late final DateTime _sonYoklama = DateTime.now().add(_tavan);
+  /// BAĞLANTI YENİLEME (2027-01-01, Cofil; web MaliBekleme.vue ile aynı): Connect ÖKC'ye yeniden
+  /// bağlanırken fiş çoğu zaman BASILMIŞTIR → sayaç dolmaz (en çok 120 sn) ve "iptal etmeyin" uyarısı.
+  final DateTime _acilis = DateTime.now();
+  static final _yenilemeRe = RegExp(r'yeniden bağlan|bağlantı yenileniyor|yanıtı bekleniyor', caseSensitive: false);
+  bool get _yenileniyor => _sonuc == null && !_fisKipi && _asama != 'kuyrukta' && _yenilemeRe.hasMatch(_yerelAsama ?? _talimat ?? '');
+  late DateTime _sonYoklama = DateTime.now().add(_tavan);
   bool _mesgul = false;
   bool _iptalOnay = false;
   late final List<int> _kalan = widget.isId != null ? [-1] : [...widget.idler];
   bool get _fisKipi => widget.isId != null;
-  late final AnimationController _don = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
-  // Halka 20 sn boyunca tek parça akar (setState adımlarıyla değil → kayma yok).
-  late final AnimationController _geri = AnimationController(vsync: this, duration: _sure)..forward();
+  late final AnimationController _don = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+  bool _kontrol = false;
+  bool _elle = false;
+  String? _elleHata;
   MaliSonuc? _sonuc;
   String? _mesaj;
   String _asama = 'kuyrukta';
@@ -164,12 +174,10 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
         son = sn;
         setState(() {});
       }
-      // Süre doldu: seçenekleri göster, yoklama arka planda sürer.
-      if (mounted && _sonuc == null && _kalan.isNotEmpty && DateTime.now().isAfter(_bitis)) {
-        setState(() {
-          _sonuc = MaliSonuc.gecikti;
-          _mesaj = _fisKipi ? _gecikmeFisMetni : _gecikmeMetni;
-        });
+      // v4: sayaç yok — süre yalnız "Kapat" bağlantısını (20 sn) açar; "gecikti" 10 dk tavanda.
+      if (_yenileniyor && DateTime.now().difference(_acilis) < const Duration(seconds: 120)) {
+        final enAz = DateTime.now().add(const Duration(seconds: 8));
+        if (_bitis.isBefore(enAz)) _bitis = enAz;
       }
     });
     unawaited(_yokla());
@@ -181,7 +189,6 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     _kapandi = true;
     _saat?.cancel();
     _don.dispose();
-    _geri.dispose();
     _fisGiris.dispose();
     super.dispose();
   }
@@ -262,7 +269,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
       _asama = 'tamam';
       _karar = false;
       _bitir(MaliSonuc.basarili, null);
-      await Future<void>.delayed(const Duration(milliseconds: 900)); // 2026-12-09: 1,6 sn → 0,9 sn
+      await Future<void>.delayed(const Duration(milliseconds: 400)); // v4: 0,9 sn → 0,4 sn
       if (mounted) Navigator.of(context).pop((sonuc: MaliSonuc.basarili, mesaj: _fis));
     } else {
       _bitir(MaliSonuc.gecikti, _fisKipi ? _gecikmeFisMetni : _gecikmeMetni);
@@ -343,10 +350,47 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
   void _devam() {
     setState(() {
       _bitis = DateTime.now().add(_sure);
+      _sonYoklama = DateTime.now().add(_tavan);
       _sonuc = null;
       _mesaj = null;
     });
-    _geri.forward(from: 0);
+    if (_kalan.isNotEmpty) unawaited(_yokla());
+  }
+
+  /// KONTROL ET (2027-01-01): Connect cihazdan fişi hemen okur (fiş kesildiyse satış kendiliğinden
+  /// biter); ardından sunucu beklemeden yoklanır.
+  Future<void> _kontrolEt() async {
+    if (_kontrol || _mesgul) return;
+    setState(() => _kontrol = true);
+    if (!_fisKipi) {
+      for (final id in [..._kalan]) {
+        try {
+          await widget.api.post('/api/v1/payments/$id/mali-kontrol', const {});
+        } on ApiHata catch (_) {}
+      }
+    }
+    _durtAt();
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    _durtAt();
+    if (mounted) setState(() => _kontrol = false);
+  }
+
+  /// FİŞ NO İLE BİTİR (2027-01-01): POS'ta fiş çıktı ama sonuç gelmedi → fiş no ile "alındı".
+  Future<void> _elleBitir() async {
+    final no = int.tryParse(_fisGiris.text.replaceAll(RegExp(r'\D'), ''));
+    if (no == null || no <= 0 || _mesgul) return;
+    setState(() { _mesgul = true; _elleHata = null; });
+    try {
+      for (final id in [..._kalan]) {
+        final r = await widget.api.post('/api/v1/payments/$id/mali-karar', {'karar': 'alindi', 'fis_no': no});
+        final p = (r is Map && r['payment'] is Map) ? r['payment'] as Map : const {};
+        if ('${p['status'] ?? ''}' == 'succeeded') _kalan.remove(id);
+      }
+      if (mounted) setState(() { _mesgul = false; _elle = false; });
+      _durtAt();
+    } on ApiHata catch (e) {
+      if (mounted) setState(() { _mesgul = false; _elleHata = e.mesaj; });
+    }
   }
 
   void _bitir(MaliSonuc s, String? m) {
@@ -363,7 +407,7 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     // 2026-12-09: başarısız / iptal → pencere kendiliğinden kapanır (kasa meşgul edilmez);
     // deneme ödeme geçmişinde "Başarısız" kalır, kasiyer gerekirse yeniden Kart'a basar.
     if (s == MaliSonuc.red) {
-      Future<void>.delayed(const Duration(milliseconds: 3500), () {
+      Future<void>.delayed(const Duration(milliseconds: 2500), () {
         if (mounted && !_kapandi && _sonuc == MaliSonuc.red && Navigator.of(context).canPop()) {
           _kapandi = true;
           Navigator.of(context).pop((sonuc: MaliSonuc.red, mesaj: _mesaj));
@@ -378,238 +422,204 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
     return '₺$b,${s[1]}';
   }
 
-  // ÖDEME PENCERESİ v2 (2026-12-24, onaylı tasarım; web MaliBekleme.vue ile birebir) — yalnız görünüm.
-  // 620 px; üst şerit (cihaz + bağlantı noktası + yöntem), solda başlık + büyük tutar, sağda 104 px
-  // sayaç halkası / durum simgesi, 3 adım, talimat, yardım metni, karar kutusu, alt düğme alanı.
+  bool get _nakit => RegExp('nakit', caseSensitive: false).hasMatch(_yontem ?? '');
+
+  // ÖDEME PENCERESİ v4 (2027-01-01; web MaliBekleme.vue v4 ile birebir) — yalnız görünüm.
   @override
   Widget build(BuildContext context) {
-    final kalanMs = _bitis.difference(DateTime.now()).inMilliseconds.clamp(0, _sure.inMilliseconds);
-    final kalanSn = (kalanMs / 1000).ceil();
-    // "Tüm animasyonlar kapalı" / cihazda hareket azaltma: halka saniyede bir adım, nabız durağan.
     final hareketsiz = Hareket.yok || Hareket.kapali(context);
     final ekran = MediaQuery.sizeOf(context);
     final dar = ekran.width < 520;
-    final kisa = ekran.height < 700; // 1024×600 gibi kısa ekran: boşluklar daralır
-    final (c, cZemin, baslik) = switch (_sonuc) {
-      null => (Renk.marka, Renk.markaAcik, _fisKipi ? 'Mali fiş basılıyor' : 'Mali cihazda ödeme bekleniyor'),
-      MaliSonuc.basarili => (Renk.basari, Renk.basariZemin, _fisKipi ? 'Mali fiş kesildi' : 'Ödeme başarılı'),
-      MaliSonuc.red => (Renk.hata, Renk.hataZemin, _fisKipi ? 'Fiş basılamadı' : 'Ödeme alınamadı'),
-      MaliSonuc.gecikti => (Renk.uyari, Renk.uyariZemin, 'Mali cihaz yanıtı gecikti'),
+    final kisa = ekran.height < 700;
+    final gecen = DateTime.now().difference(_acilis).inSeconds;
+    final karar = _karar && !_fisKipi && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
+    final bekliyor = _sonuc == null;
+    final elleAcik = _elle && bekliyor && !karar;
+    final c = switch (_sonuc) {
+      null => karar ? Renk.uyari : Renk.marka,
+      MaliSonuc.basarili => Renk.basari,
+      MaliSonuc.red => Renk.hata,
+      MaliSonuc.gecikti => Renk.uyari,
     };
-    final yatay = dar ? 18.0 : 28.0;
-    final halkaBoy = dar ? 84.0 : (kisa ? 80.0 : 104.0);
-
-    // Adımlar (mevcut 3 adım ve metinleri)
-    final sira = switch (_asama) { 'kuyrukta' => 0, 'cihazda' || 'dogrulaniyor' => 1, 'tamam' => 3, _ => 1 };
-    final adimlar = [
-      ('İletildi', 'BamBumPOS → Windows', sira > 0 ? 'bitti' : 'aktif'),
-      ('Cihazda', _asama == 'dogrulaniyor' ? 'Doğrulanıyor' : 'Fiş / kart', sira > 1 ? 'bitti' : (sira == 1 ? (_sonuc == MaliSonuc.red ? 'hata' : 'aktif') : 'bekliyor')),
-      ('Fiş kesildi', _fis ?? 'Mali fiş', sira >= 3 ? 'bitti' : 'bekliyor'),
-    ];
-    final talimat = _sonuc != null
+    final cZemin = switch (_sonuc) {
+      null => karar ? Renk.uyariZemin : Renk.markaAcik,
+      MaliSonuc.basarili => Renk.basariZemin,
+      MaliSonuc.red => Renk.hataZemin,
+      MaliSonuc.gecikti => Renk.uyariZemin,
+    };
+    final talimat = !bekliyor
         ? null
         : (_yerelAsama ?? _talimat ?? (_asama == 'kuyrukta' ? (_cihazBagli ? 'Satış mali cihaza iletiliyor…' : 'Mali cihaz bağlantısı bekleniyor…') : null));
-    final kararAcik = _karar && !_fisKipi && (_sonuc == null || _sonuc == MaliSonuc.gecikti);
+    final anaMetin = karar
+        ? (_fisTahmini != null ? '$_fisTahmini numaralı fiş çıktı mı?' : 'Mali fiş çıktı mı?')
+        : elleAcik
+            ? "POS'tan çıkan fişin numarasını yazın"
+            : switch (_sonuc) {
+                MaliSonuc.basarili => _fisKipi ? 'Mali fiş kesildi' : 'Ödeme alındı',
+                MaliSonuc.red => _fisKipi ? 'Fiş basılamadı' : 'Ödeme alınamadı',
+                MaliSonuc.gecikti => 'Mali cihaz yanıtı gecikti',
+                null => talimat ?? (_fisKipi ? 'Mali fiş basılıyor' : 'Ödeme bekleniyor'),
+              };
+    final String? yardim = karar
+        ? 'Cihazın sonucu alınamadı. POS cihazına ve slibe bakıp seçin.'
+        : elleAcik
+            ? (_elleHata ?? 'Fişteki F numarası (ör. F15 → 15). Sistem fişi doğrular ve satışı bitirir.')
+            : switch (_sonuc) {
+                MaliSonuc.basarili => _fis != null ? 'Fiş $_fis' : null,
+                MaliSonuc.red => '${_mesaj ?? ''} ${_fisKipi ? 'Ödeme kayıtları değişmedi.' : 'Ödeme alınmadı, adisyon açık.'}'.trim(),
+                MaliSonuc.gecikti => _mesaj,
+                null => talimat != null ? (_fisKipi ? 'Fiş mali cihazda basılıyor.' : 'Ödeme mali cihazda bekleniyor.') : widget.aciklama,
+              };
+    final yardimHata = _sonuc == MaliSonuc.red || (elleAcik && _elleHata != null);
     final kapat = _mesgul ? null : () => Navigator.of(context).pop((sonuc: MaliSonuc.gecikti, mesaj: _mesaj));
 
-    // ---- Üst şerit
-    final ust = Container(
-      padding: EdgeInsets.symmetric(horizontal: dar ? 16 : 28, vertical: dar ? 12 : (kisa ? 10 : 16)),
-      decoration: BoxDecoration(color: Renk.zemin, border: Border(bottom: BorderSide(color: Renk.cizgi))),
+    // ---- Görsel: canlı kart / fiş ya da durum simgesi
+    final animBoy = kisa ? 88.0 : 120.0;
+    Widget gorsel;
+    if (bekliyor && !karar) {
+      final kart = !_fisKipi && !_nakit;
+      gorsel = SizedBox(
+        width: animBoy,
+        height: animBoy,
+        child: hareketsiz
+            ? CustomPaint(painter: _Canli(kart: kart, t: kart ? .5 : .75, c: c))
+            : AnimatedBuilder(animation: _don, builder: (_, _) => CustomPaint(painter: _Canli(kart: kart, t: _don.value, c: c))),
+      );
+    } else {
+      gorsel = Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(color: cZemin, shape: BoxShape.circle),
+        child: Icon(
+          karar || _sonuc == MaliSonuc.gecikti ? Icons.schedule_rounded : (_sonuc == MaliSonuc.basarili ? Icons.check_rounded : Icons.close_rounded),
+          size: 34,
+          color: c,
+        ),
+      );
+    }
+
+    final ust = Padding(
+      padding: EdgeInsets.fromLTRB(dar ? 18 : 28, 16, dar ? 18 : 28, 0),
       child: Row(children: [
         Expanded(
-          child: Row(children: [
-        Icon(Icons.receipt_long_outlined, size: 18, color: Renk.soluk),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text('Mali cihaz · İnPOS',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: dar ? 12.5 : 13.5, fontWeight: FontWeight.w600, color: Renk.ikinci)),
+          child: Text((_yontem ?? (_fisKipi ? 'Mali fiş' : 'Ödeme')).toUpperCase(),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: .8, color: Renk.yazi)),
         ),
-        const SizedBox(width: 8),
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _cihazBagli ? Renk.basari : Renk.uyari,
-            boxShadow: [BoxShadow(color: (_cihazBagli ? Renk.basari : Renk.uyari).withValues(alpha: .2), spreadRadius: 3)],
-          ),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: _cihazBagli && !_yenileniyor ? Renk.basari : Renk.uyari),
         ),
+        const SizedBox(width: 8),
+        Text(_yenileniyor ? 'Bağlantı yenileniyor' : (_cihazBagli ? 'İnPOS bağlı' : 'İnPOS bekleniyor'),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Renk.soluk)),
+      ]),
+    );
+
+    final govde = Padding(
+      padding: EdgeInsets.fromLTRB(dar ? 18 : 32, kisa ? 12 : 20, dar ? 18 : 32, kisa ? 16 : 26),
+      child: Column(children: [
+        gorsel,
+        if (_tutar != null) ...[
+          SizedBox(height: kisa ? 10 : 16),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_tl(_tutar!),
+                style: TextStyle(
+                    fontSize: dar ? 40 : (kisa ? 44 : 52), fontWeight: FontWeight.w700, height: 1.05, letterSpacing: -1, color: Renk.yazi,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        ],
+        if (widget.altBaslik != null) ...[
+          const SizedBox(height: 4),
+          Text(widget.altBaslik!, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Renk.ikinci)),
+        ],
+        SizedBox(height: kisa ? 8 : 12),
+        Text(anaMetin,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: dar ? 19 : (kisa ? 19 : 22), fontWeight: FontWeight.w700, height: 1.3, color: _sonuc == null && !karar ? Renk.yazi : c)),
+        if (yardim != null && yardim.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(yardim,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, height: 1.5, color: yardimHata ? Renk.hata : Renk.ikinci, fontWeight: yardimHata ? FontWeight.w600 : FontWeight.w400)),
+        ],
+        if ((karar && _fisTahmini == null) || elleAcik) ...[
+          const SizedBox(height: 14),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Fiş no', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Renk.ikinci)),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 140,
+              height: 52,
+              child: TextField(
+                controller: _fisGiris,
+                autofocus: elleAcik,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                textAlignVertical: TextAlignVertical.center,
+                maxLength: 6,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => elleAcik ? _elleBitir() : null,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Renk.yazi),
+                decoration: InputDecoration(
+                  counterText: '',
+                  hintText: 'ör. 18',
+                  isDense: true,
+                  filled: true,
+                  fillColor: Renk.yuzey,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.cizgiKoyu, width: 1.5)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c, width: 2)),
+                ),
+              ),
+            ),
           ]),
-        ),
-        if (_yontem != null) ...[
-          const SizedBox(width: 12),
-          Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(color: Renk.yuzey, borderRadius: BorderRadius.circular(999), border: Border.all(color: Renk.cizgi)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(RegExp('nakit', caseSensitive: false).hasMatch(_yontem!) ? Icons.payments_outlined : Icons.credit_card_rounded, size: 18, color: Renk.marka),
-              const SizedBox(width: 8),
-              Text(_yontem!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Renk.yazi)),
-            ]),
-          ),
         ],
       ]),
     );
 
-    // ---- Halka / durum simgesi
-    final halka = SizedBox(
-      width: halkaBoy,
-      height: halkaBoy,
-      child: Stack(alignment: Alignment.center, children: [
-        Container(decoration: BoxDecoration(color: cZemin, shape: BoxShape.circle)),
-        if (_sonuc == null) ...[
-          Positioned.fill(
-            child: hareketsiz
-                ? CustomPaint(painter: _Halka(oran: kalanSn / _sureSn, renk: c))
-                : AnimatedBuilder(
-                    animation: _geri,
-                    builder: (_, _) => CustomPaint(painter: _Halka(oran: 1 - _geri.value, renk: c)),
-                  ),
-          ),
-          // Sabit genişlikli rakamlar: 20 → 9 geçişinde yazı kaymaz.
-          Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Text('$kalanSn',
-                style: TextStyle(fontSize: dar ? 26 : (kisa ? 28 : 32), fontWeight: FontWeight.w800, color: c, height: 1, letterSpacing: -.6, fontFeatures: const [FontFeature.tabularFigures()])),
-            const SizedBox(width: 2),
-            Text('sn', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c, height: 1)),
-          ]),
-        ] else
-          Icon(
-            _sonuc == MaliSonuc.basarili ? Icons.check_rounded : (_sonuc == MaliSonuc.gecikti ? Icons.schedule_rounded : Icons.close_rounded),
-            size: dar || kisa ? 40 : 50,
-            color: c,
-          ),
-      ]),
-    );
-
-    // ---- Kahraman: başlık + tutar | halka
-    final kahraman = Row(children: [
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(baslik,
-              style: TextStyle(fontSize: dar ? 16 : 18, fontWeight: FontWeight.w700, height: 1.3, color: _sonuc == null ? Renk.ikinci : c)),
-          if (_tutar != null) ...[
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(_tl(_tutar!),
-                  style: TextStyle(
-                      fontSize: dar ? 38 : (kisa ? 40 : 48), fontWeight: FontWeight.w800, height: 1.05, letterSpacing: -1.1, color: Renk.yazi,
-                      fontFeatures: const [FontFeature.tabularFigures()])),
-            ),
-          ],
-          if (widget.altBaslik != null) ...[
-            const SizedBox(height: 6),
-            Text(widget.altBaslik!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Renk.ikinci)),
-          ],
-        ]),
-      ),
-      const SizedBox(width: 20),
-      halka,
-    ]);
-
-    // ---- Metin
-    final Widget metin = switch (_sonuc) {
-      MaliSonuc.red => Text.rich(
-          TextSpan(style: TextStyle(fontSize: kisa ? 14 : 15, height: kisa ? 1.45 : 1.6, color: Renk.yazi), children: [
-            TextSpan(text: _mesaj ?? '', style: TextStyle(color: Renk.hata, fontWeight: FontWeight.w600)),
-            const TextSpan(text: '\n'),
-            TextSpan(
-              text: _fisKipi
-                  ? 'Ödeme kayıtları değişmedi; tekrar deneyebilirsiniz.'
-                  : 'Ödeme alınmadı, adisyon açık. Tekrar denemek için yeniden Kart\'a basın — kartı POS cihazından ayrıca çekmeyin.',
-              style: TextStyle(fontWeight: FontWeight.w600, color: Renk.ikinci),
-            ),
-          ]),
-        ),
-      _ => Text(
-          switch (_sonuc) {
-            null => widget.aciklama,
-            MaliSonuc.basarili => '${_fisKipi ? 'Adisyon fişlendi' : 'Mali fiş kesildi'}${_fis != null ? ' · $_fis' : ''}. Pencere kapanıyor…',
-            _ => _mesaj ?? '',
-          },
-          style: TextStyle(fontSize: kisa ? 14 : 15, height: kisa ? 1.45 : 1.6, color: Renk.ikinci),
-        ),
-    };
-
-    // ---- Ek kutu: karar / iptal açıklaması
-    Widget ek = const SizedBox.shrink();
-    if (kararAcik) {
-      ek = Container(
-        width: double.infinity,
-        margin: EdgeInsets.only(top: kisa ? 10 : 18),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(14), border: Border.all(color: Renk.uyariKenar)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Cihazın sonucu alınamadı', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Renk.uyari)),
-          const SizedBox(height: 6),
-          Text.rich(
-            TextSpan(children: [
-              const TextSpan(text: 'POS cihazına ve slibe bakın: '),
-              TextSpan(text: _fisTahmini != null ? '$_fisTahmini numaralı fiş' : 'mali fiş', style: const TextStyle(fontWeight: FontWeight.w700)),
-              const TextSpan(text: ' çıktı mı?'),
-            ]),
-            style: TextStyle(fontSize: 15, height: 1.55, color: Renk.yazi),
-          ),
-          if (_fisTahmini == null) ...[
-            const SizedBox(height: 12),
-            Row(children: [
-              Text('Fiş no', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Renk.ikinci)),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 120,
-                height: 48,
-                child: TextField(
-                  controller: _fisGiris,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  textAlignVertical: TextAlignVertical.center,
-                  maxLength: 6,
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Renk.yazi),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: 'ör. 18',
-                    isDense: true,
-                    filled: true,
-                    fillColor: Renk.yuzey,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.uyariKenar, width: 1.5)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Renk.uyari, width: 2)),
-                  ),
-                ),
-              ),
-            ]),
-          ],
-        ]),
-      );
-    } else if (_sonuc == null && _iptalOnay && !_fisKipi) {
-      ek = _IptalBilgi(gecikti: false, kisa: kisa);
-    } else if (_sonuc == MaliSonuc.gecikti && !_fisKipi) {
-      ek = _IptalBilgi(gecikti: true, kisa: kisa);
+    // ---- Tam genişlik şerit
+    Widget? serit;
+    if (_yenileniyor && !_fisKipi && bekliyor) {
+      serit = _Serit(zemin: Renk.uyariZemin, kenar: Renk.uyariKenar, kalin: 'Fiş basılmış olabilir — işlemi iptal etmeyin.', metin: ' Sonuç birkaç saniye içinde gelir.');
+    } else if (bekliyor && _iptalOnay && !_fisKipi) {
+      serit = _Serit(zemin: Renk.hataZemin, kenar: Renk.hataKenar, kalin: 'İptal edilsin mi?', metin: ' Cihazdaki satış iptal edilir, ödeme alınmaz ve adisyon açık kalır.');
     }
 
     // ---- Alt düğmeler
-    Widget ikili(Widget a, Widget b) => dar
-        ? Column(children: [a, const SizedBox(height: 12), b])
-        : Row(children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
+    Widget ikili(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
     Widget? alt;
     if (_sonuc == MaliSonuc.red) {
-      alt = _Dugme(metin: 'Tamam', tur: _DugmeTuru.tehlike, onTap: () => Navigator.of(context).pop((sonuc: _sonuc!, mesaj: _mesaj)));
-    } else if (kararAcik) {
+      alt = _Dugme(metin: 'Tamam', tur: _DugmeTuru.ana, onTap: () => Navigator.of(context).pop((sonuc: _sonuc!, mesaj: _mesaj)));
+    } else if (karar) {
       alt = Column(children: [
         ikili(
-          _Dugme(metin: 'Fiş çıktı — ödeme alındı', tur: _DugmeTuru.yesil, onTap: _mesgul ? null : () => _kararVer('alindi')),
-          _Dugme(metin: 'Fiş çıkmadı — alınmadı', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : () => _kararVer('alinmadi')),
+          _Dugme(metin: 'Fiş çıktı — alındı', tur: _DugmeTuru.yesil, onTap: _mesgul ? null : () => _kararVer('alindi')),
+          _Dugme(metin: 'Fiş çıkmadı', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : () => _kararVer('alinmadi')),
         ),
-        const SizedBox(height: 12),
         _Bag(metin: 'Kapat — sonra karar vereceğim', onTap: kapat),
       ]);
-    } else if (_sonuc == null) {
+    } else if (elleAcik) {
+      final dolu = _fisGiris.text.replaceAll(RegExp(r'\D'), '').isNotEmpty;
+      alt = ikili(
+        _Dugme(metin: 'Vazgeç', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _elle = false)),
+        _Dugme(metin: _mesgul ? 'Doğrulanıyor…' : 'Fişle bitir', tur: _DugmeTuru.yesil, onTap: _mesgul || !dolu ? null : _elleBitir),
+      );
+    } else if (bekliyor) {
       alt = !_iptalOnay
-          ? _Dugme(metin: 'İşlemi iptal et', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = true))
+          ? Column(children: [
+              ikili(
+                _Dugme(metin: _kontrol ? 'Kontrol ediliyor…' : 'Kontrol et', tur: _DugmeTuru.ana, onTap: _mesgul || _kontrol ? null : _kontrolEt),
+                _Dugme(metin: _fisKipi ? 'Sonlandır' : 'İşlemi iptal et', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = true)),
+              ),
+              if (!_fisKipi && gecen >= 5)
+                _Bag(
+                  metin: "POS'ta fiş çıktı ama pencere kapanmadı mı? Fiş no ile bitir",
+                  onTap: _mesgul ? null : () => setState(() { _elle = true; _elleHata = null; _fisGiris.clear(); }),
+                ),
+              if (gecen >= _sureSn) _Bag(metin: 'Kapat — işlem arka planda sürsün', onTap: kapat),
+            ])
           : ikili(
               _Dugme(metin: 'Vazgeç', tur: _DugmeTuru.ikincil, onTap: _mesgul ? null : () => setState(() => _iptalOnay = false)),
               _Dugme(metin: _mesgul ? 'İptal ediliyor…' : 'Evet, iptal et', tur: _DugmeTuru.tehlike, onTap: _mesgul ? null : _sonlandir),
@@ -620,36 +630,9 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
           _Dugme(metin: 'Beklemeye devam', tur: _DugmeTuru.ana, onTap: _mesgul ? null : _devam),
           _Dugme(metin: 'Kapat', tur: _DugmeTuru.ikincil, onTap: kapat),
         ),
-        const SizedBox(height: 12),
-        _Dugme(metin: _mesgul ? 'İptal ediliyor…' : (_fisKipi ? 'Sonlandır' : 'İşlemi iptal et'), tur: _DugmeTuru.tehlikeInce, onTap: _mesgul ? null : _sonlandir),
+        _Bag(metin: _mesgul ? 'İptal ediliyor…' : (_fisKipi ? 'Sonlandır' : 'İşlemi iptal et'), tehlike: true, onTap: _mesgul ? null : _sonlandir),
       ]);
     }
-
-    final govde = Padding(
-      padding: EdgeInsets.fromLTRB(yatay, kisa ? 16 : (dar ? 20 : 24), yatay, 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        kahraman,
-        SizedBox(height: kisa ? 12 : 24),
-        _Adimlar(adimlar: adimlar, renk: c, zemin: cZemin, dar: dar),
-        if (talimat != null)
-          Container(
-            margin: EdgeInsets.only(top: kisa ? 12 : 22),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(color: Renk.markaAcik, borderRadius: BorderRadius.circular(14), border: Border.all(color: Renk.markaKenar)),
-            child: Row(children: [
-              if (hareketsiz)
-                _nokta(_markaMurekkep)
-              else
-                FadeTransition(opacity: Tween(begin: 1.0, end: .35).animate(CurvedAnimation(parent: _don, curve: const _Gidip())), child: _nokta(_markaMurekkep)),
-              const SizedBox(width: 12),
-              Expanded(child: Text(talimat, style: TextStyle(fontSize: dar ? 16 : 17, fontWeight: FontWeight.w700, height: 1.35, color: _markaMurekkep))),
-            ]),
-          ),
-        SizedBox(height: kisa ? 10 : 18),
-        metin,
-        ek,
-      ]),
-    );
 
     return PopScope(
       canPop: false,
@@ -658,114 +641,131 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
         surfaceTintColor: Colors.transparent,
         insetPadding: EdgeInsets.all(dar || kisa ? 12 : 16),
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(dar ? 20 : 24), side: BorderSide(color: Renk.cizgi)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Renk.cizgi)),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
+          constraints: const BoxConstraints(maxWidth: 560),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(height: 6, color: c),
             ust,
-            // Yükseklik yetmezse yalnız içerik kayar; düğmeler hep görünür.
             Flexible(child: SingleChildScrollView(child: govde)),
+            ?serit,
             if (alt != null)
               Container(
-                margin: EdgeInsets.only(top: kisa ? 8 : 20),
-                padding: EdgeInsets.fromLTRB(yatay, kisa ? 12 : (dar ? 16 : 20), yatay, kisa ? 14 : (dar ? 18 : 24)),
+                padding: EdgeInsets.fromLTRB(dar ? 18 : 28, kisa ? 12 : 16, dar ? 18 : 28, kisa ? 14 : 20),
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
                 child: alt,
               )
             else
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
           ]),
         ),
       ),
     );
   }
-
-  /// Talimat yazısı rengi (web --brand-ink).
-  Color get _markaMurekkep => koyuTema.value ? Renk.vurgu : Renk.markaKoyu;
-
-  Widget _nokta(Color r) => Container(width: 10, height: 10, decoration: BoxDecoration(color: r, shape: BoxShape.circle));
 }
 
-/// Nabız: 0 → 1 → 0 (web `mb2-nb` 1,8 sn ease-in-out).
-class _Gidip extends Curve {
-  const _Gidip();
-  @override
-  double transformInternal(double t) => Curves.easeInOut.transform(t < .5 ? t * 2 : (1 - t) * 2);
-}
-
-/// Üç adım: İletildi → Cihazda → Fiş kesildi; aralarda bağlantı çizgisi.
-class _Adimlar extends StatelessWidget {
-  const _Adimlar({required this.adimlar, required this.renk, required this.zemin, required this.dar});
-  final List<(String, String, String)> adimlar;
-  final Color renk;
-  final Color zemin;
-  final bool dar;
+/// Tam genişlik uyarı şeridi (web .mb3-serit).
+class _Serit extends StatelessWidget {
+  const _Serit({required this.zemin, required this.kenar, required this.kalin, required this.metin});
+  final Color zemin, kenar;
+  final String kalin, metin;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (_, k) {
-      final w = k.maxWidth / adimlar.length;
-      return Stack(children: [
-        for (var i = 1; i < adimlar.length; i++)
-          Positioned(
-            top: 15,
-            left: w * (i - .5) + 22,
-            width: w - 44,
-            child: Container(height: 2, decoration: BoxDecoration(color: adimlar[i - 1].$3 == 'bitti' ? Renk.basari : Renk.cizgi, borderRadius: BorderRadius.circular(2))),
-          ),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final (i, a) in adimlar.indexed) Expanded(child: _adim(i, a)),
-        ]),
-      ]);
-    });
-  }
-
-  Widget _adim(int i, (String, String, String) a) {
-    final (ad, alt, d) = a;
-    final yesil = koyuTema.value ? const Color(0xFF16A34A) : const Color(0xFF15803D);
-    final (zeminN, yaziN, kenar) = switch (d) {
-      'bitti' => (yesil, Colors.white, Colors.transparent),
-      'aktif' => (Renk.yuzey, renk, renk),
-      'hata' => (const Color(0xFFDC2626), Colors.white, Colors.transparent),
-      _ => (Renk.ic, Renk.soluk, Colors.transparent),
-    };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Column(children: [
-        Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: zeminN,
-            shape: BoxShape.circle,
-            border: Border.all(color: kenar, width: 2),
-            boxShadow: d == 'aktif' ? [BoxShadow(color: zemin, spreadRadius: 4)] : null,
-          ),
-          child: d == 'bitti'
-              ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
-              : Text(d == 'hata' ? '!' : '${i + 1}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: yaziN, height: 1)),
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+        decoration: BoxDecoration(color: zemin, border: Border.symmetric(horizontal: BorderSide(color: kenar))),
+        child: Text.rich(
+          TextSpan(children: [TextSpan(text: kalin, style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: metin)]),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14.5, height: 1.45, color: Renk.yazi),
         ),
-        const SizedBox(height: 8),
-        Text(ad,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: dar ? 13.5 : 14.5, fontWeight: d == 'bekliyor' ? FontWeight.w600 : FontWeight.w700, color: d == 'bekliyor' ? Renk.soluk : Renk.yazi)),
-        const SizedBox(height: 2),
-        Text(alt,
-            textAlign: TextAlign.center,
-            maxLines: dar ? 2 : 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: dar ? 12 : 13, color: Renk.soluk, height: 1.3)),
-      ]),
-    );
-  }
+      );
 }
 
-enum _DugmeTuru { ana, ikincil, tehlike, tehlikeInce, yesil }
+/// CANLI GÖRSEL (web .mb3-anim ile aynı, 120×120 tuval): kart → POS'a yaklaşır + temassız dalga;
+/// nakit/fiş → yazarkasadan fiş çıkar + yanıp sönen ışık. Yalnız çizim (yerleşim değişmez).
+class _Canli extends CustomPainter {
+  _Canli({required this.kart, required this.t, required this.c});
+  final bool kart;
+  final double t; // 0..1 döngü
+  final Color c;
 
-/// Alt alan düğmesi: 56 px, 14 px köşe; dokunma Dokun ile (animasyonsuz modda çıplak dokunma).
+  static double _e(double x) => Curves.easeInOutCubic.transform(x.clamp(0.0, 1.0));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 120;
+    canvas.scale(s);
+    final govde = Paint()..color = Renk.yazi;
+    final ekran = Paint()..color = c.withValues(alpha: .9);
+    RRect rr(double x, double y, double w, double h, double r) => RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r));
+    if (kart) {
+      canvas.drawRRect(rr(40, 46, 42, 66, 8), govde);
+      canvas.drawRRect(rr(46, 52, 30, 20, 3), ekran);
+      final tus = Paint()..color = Renk.yuzey.withValues(alpha: .7);
+      for (final y in [82.0, 91.0, 100.0]) {
+        for (final x in [51.0, 61.0, 71.0]) {
+          canvas.drawCircle(Offset(x, y), 2.6, tus);
+        }
+      }
+      // Dalga: %40'a kadar görünmez, %55'te en parlak, %80'de söner.
+      for (final (i, r) in [(0, 9.0), (1, 14.0)].indexed) {
+        final tt = (t - r.$1 * .075).clamp(0.0, 1.0);
+        final o = tt < .4 ? 0.0 : (tt < .55 ? (tt - .4) / .15 * .9 : (tt < .8 ? .9 * (1 - (tt - .55) / .25) : 0.0));
+        if (o <= 0) continue;
+        final p = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..color = c.withValues(alpha: o);
+        canvas.drawArc(Rect.fromCircle(center: Offset(61, 30 + r.$2 * .9 - (i == 0 ? 0 : 0)), radius: r.$2), math.pi * 1.25, math.pi * .5, false, p);
+      }
+      // Kart: yukarıda eğik (−8°) → %45–60 POS'a değer → geri.
+      final k = t < .45 ? _e(t / .45) : (t < .6 ? 1.0 : 1 - _e((t - .6) / .4));
+      final dy = -10 + 26 * k;
+      final aci = (-8 + 8 * k) * math.pi / 180;
+      canvas.save();
+      canvas.translate(61, 23 + dy);
+      canvas.rotate(aci);
+      canvas.translate(-61, -23);
+      canvas.drawRRect(rr(34, 6, 54, 34, 5), Paint()..color = c);
+      canvas.drawRect(const Rect.fromLTWH(34, 13, 54, 6), Paint()..color = Color.lerp(c, Colors.black, .35)!);
+      canvas.drawRRect(rr(40, 26, 9, 7, 1.5), Paint()..color = const Color(0xFFF4C95D));
+      canvas.restore();
+    } else {
+      // Fiş: %0–70 yukarı çıkar, sonra bekler.
+      final dy = 62 * (1 - _e(t / .7));
+      canvas.save();
+      canvas.clipRect(const Rect.fromLTWH(0, 0, 120, 74));
+      canvas.translate(0, dy);
+      canvas.drawRect(const Rect.fromLTWH(38, 14, 44, 60), Paint()..color = Renk.yuzey);
+      canvas.drawRect(const Rect.fromLTWH(38, 14, 44, 60), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Renk.cizgiKoyu);
+      final satir = Paint()
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..color = Renk.soluk;
+      for (final (y, w) in [(24.0, 30.0), (32.0, 22.0), (40.0, 30.0), (48.0, 16.0), (60.0, 30.0)]) {
+        canvas.drawLine(Offset(45, y), Offset(45 + w, y), satir);
+      }
+      canvas.restore();
+      canvas.drawRRect(rr(22, 70, 76, 34, 8), govde);
+      canvas.drawRRect(rr(32, 72, 56, 4, 2), Paint()..color = Color.lerp(Renk.yazi, Colors.black, .6)!);
+      canvas.drawRRect(rr(30, 86, 26, 10, 3), ekran);
+      final led = (math.sin(t * math.pi * 2 * 1.33) + 1) / 2; // ~1,2 sn nabız
+      canvas.drawCircle(const Offset(82, 91), 4, Paint()..color = Renk.basari.withValues(alpha: .35 + .65 * led));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Canli o) => o.t != t || o.kart != kart || o.c != c;
+}
+
+enum _DugmeTuru { ana, ikincil, tehlike, yesil }
+
+/// Alt alan düğmesi: 58 px, 14 px köşe (web .mb3-b).
 class _Dugme extends StatelessWidget {
   const _Dugme({required this.metin, required this.tur, required this.onTap});
   final String metin;
@@ -774,16 +774,13 @@ class _Dugme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final k = koyuTema.value;
-    final kirmizi = k ? const Color(0xFFF58B8B) : const Color(0xFFC81E1E);
     final (zemin, yazi, kenar) = switch (tur) {
-      _DugmeTuru.ana => (k ? const Color(0xFF5B55F0) : const Color(0xFF4F46E5), Colors.white, Colors.transparent),
-      _DugmeTuru.yesil => (k ? const Color(0xFF16A34A) : const Color(0xFF15803D), Colors.white, Colors.transparent),
-      _DugmeTuru.tehlike => (const Color(0xFFDC2626), Colors.white, Colors.transparent),
-      _DugmeTuru.tehlikeInce => (Renk.yuzey, kirmizi, Color.alphaBlend(kirmizi.withValues(alpha: .4), Renk.cizgi)),
-      _DugmeTuru.ikincil => (Renk.yuzey, Renk.yazi, Renk.cizgi),
+      _DugmeTuru.ana => (Renk.marka, Renk.durumUstu, Colors.transparent),
+      _DugmeTuru.yesil => (Renk.basari, Renk.durumUstu, Colors.transparent),
+      _DugmeTuru.tehlike => (Renk.hata, Renk.durumUstu, Colors.transparent),
+      _DugmeTuru.ikincil => (Renk.yuzey, Renk.yazi, Renk.cizgiKoyu),
     };
-    final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: kenar));
+    final sekil = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: kenar, width: 1.5));
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: Material(
@@ -795,10 +792,10 @@ class _Dugme extends StatelessWidget {
           onTap: onTap,
           customBorder: sekil,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             alignment: Alignment.center,
-            child: Text(metin, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: yazi, height: 1.25)),
+            child: Text(metin, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: yazi, height: 1.25)),
           ),
         ),
       ),
@@ -806,14 +803,16 @@ class _Dugme extends StatelessWidget {
   }
 }
 
-/// Altı çizili bağlantı düğmesi ("Kapat — sonra karar vereceğim").
+/// Altı çizili bağlantı düğmesi (tam genişlik).
 class _Bag extends StatelessWidget {
-  const _Bag({required this.metin, required this.onTap});
+  const _Bag({required this.metin, required this.onTap, this.tehlike = false});
   final String metin;
   final VoidCallback? onTap;
+  final bool tehlike;
 
   @override
   Widget build(BuildContext context) {
+    final r = tehlike ? Renk.hata : Renk.ikinci;
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: Material(
@@ -822,73 +821,12 @@ class _Bag extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.only(top: 6),
             alignment: Alignment.center,
-            child: Text(metin,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Renk.ikinci, decoration: TextDecoration.underline, decorationColor: Renk.ikinci)),
+            child: Text(metin, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: r, decoration: TextDecoration.underline, decorationColor: r)),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Halka extends CustomPainter {
-  _Halka({required this.oran, required this.renk});
-  final double oran;
-  final Color renk;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Web: r=49 / 104 kutu, 6 px çizgi.
-    final s = size.width / 104;
-    final r = Rect.fromCircle(center: size.center(Offset.zero), radius: 49 * s);
-    final iz = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6 * s
-      ..color = renk.withValues(alpha: .16);
-    final dolu = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6 * s
-      ..strokeCap = StrokeCap.round
-      ..color = renk;
-    canvas.drawArc(r, 0, math.pi * 2, false, iz);
-    if (oran > 0) canvas.drawArc(r, -math.pi / 2, math.pi * 2 * oran.clamp(0.0, 1.0), false, dolu);
-  }
-
-  @override
-  bool shouldRepaint(_Halka o) => o.oran != oran || o.renk != renk;
-}
-
-/// "İşlemi iptal et" ne yapar — kasiyer bilerek bassın (2026-12-09).
-class _IptalBilgi extends StatelessWidget {
-  const _IptalBilgi({required this.gecikti, this.kisa = false});
-  final bool gecikti;
-  final bool kisa;
-
-  @override
-  Widget build(BuildContext context) {
-    final k = TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi);
-    return Container(
-      width: double.infinity,
-      margin: EdgeInsets.only(top: kisa ? 10 : 16),
-      padding: EdgeInsets.symmetric(horizontal: 14, vertical: kisa ? 10 : 12),
-      decoration: BoxDecoration(color: Renk.zemin, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
-      child: Text.rich(
-        TextSpan(style: TextStyle(fontSize: kisa ? 13.5 : 14, height: kisa ? 1.45 : 1.55, color: Renk.ikinci), children: gecikti
-            ? [
-                TextSpan(text: 'İşlemi iptal et: ', style: k),
-                const TextSpan(text: 'cihazdaki satış iptal edilir, ödeme alınmaz. '),
-                TextSpan(text: 'Beklemeye devam: ', style: k),
-                const TextSpan(text: "POS'ta işlem sürüyorsa sonucu bekler."),
-              ]
-            : [
-                TextSpan(text: 'İşlemi iptal et: ', style: k),
-                const TextSpan(text: 'cihazdaki satış iptal edilir, bu ödeme '),
-                TextSpan(text: 'alınmaz', style: k),
-                const TextSpan(text: " ve adisyon açık kalır. Müşteri başka yöntemle (ör. nakit) ödeyecekse kullanın. Kart POS'ta okunuyorsa POS cihazında da iptal edin."),
-              ]),
       ),
     );
   }

@@ -67,6 +67,10 @@ namespace BamBumPos.Connect
 
         static string Kisalt(string s, int n) { return s == null ? "" : (s.Length <= n ? s : s.Substring(0, n)); }
 
+        public HttpYanit Tani(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/tani", govde); }
+        /// <summary>connect.log yükleme (2027-01-01): yönetimden "connect.log'u getir".</summary>
+        public HttpYanit Log(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/log", govde); }
+
         public HttpYanit Heartbeat(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/heartbeat", govde); }
 
         /// <summary>İş çek. bekleSn &gt; 0: UZUN YOKLAMA (2026-12-09) — sunucu iş gelene kadar en çok bu kadar bekletir,
@@ -90,6 +94,8 @@ namespace BamBumPos.Connect
                 {
                     if (!r.IsSuccessStatusCode) return false;
                     var g = Js.Sozluk(Js.Oku(r.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
+                    // KONTROL ET (2027-01-01): kasiyer "Kontrol et" dedi → satış işleyicisi cihazdan hemen doğrular.
+                    if (Js.Bool(Js.Al(g, "kontrol"))) SatisIsleyici.KontrolIstendi = true;
                     return Js.Bool(Js.Al(g, "iptal"));
                 }
             }

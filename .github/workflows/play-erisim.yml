@@ -4,6 +4,12 @@
 name: Play erişim testi
 on:
   workflow_dispatch:
+    inputs:
+      islem:
+        description: 'test (salt okur) ya da ic-yayinla (internal en yeni sürüm → yayında)'
+        default: test
+        type: choice
+        options: [test, ic-yayinla]
 permissions:
   contents: read
 jobs:
@@ -16,4 +22,4 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           python3 -m pip install -q google-auth requests
-          python3 pos-app/tool/play-yukle.py test com.bambumpos.pos com.bambumpos.patron com.bambumpos.personel
+          python3 pos-app/tool/play-yukle.py "${{ inputs.islem || 'test' }}" com.bambumpos.pos com.bambumpos.patron com.bambumpos.personel

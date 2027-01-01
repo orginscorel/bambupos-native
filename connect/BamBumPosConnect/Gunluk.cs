@@ -20,8 +20,11 @@ namespace BamBumPos.Connect
             _yol = Path.Combine(veriDizini, "connect.log");
         }
 
+        public static string Yol { get { return _yol; } }
+
         public static void Yaz(string m)
         {
+            try { Tani.GunlukSatiri(m); } catch { }
             var satir = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " [" + System.Threading.Thread.CurrentThread.ManagedThreadId + "] " + m;
             lock (Kilit)
             {
