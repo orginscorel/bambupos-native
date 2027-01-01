@@ -87,6 +87,11 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
   static const _sure = Duration(seconds: _sureSn);
   static const _tavan = Duration(minutes: 10);
   late DateTime _bitis = DateTime.now().add(_sure);
+  /// BAĞLANTI YENİLEME (2027-01-01, Cofil; web MaliBekleme.vue ile aynı): Connect ÖKC'ye yeniden
+  /// bağlanırken fiş çoğu zaman BASILMIŞTIR → sayaç dolmaz (en çok 120 sn) ve "iptal etmeyin" uyarısı.
+  final DateTime _acilis = DateTime.now();
+  static final _yenilemeRe = RegExp(r'yeniden bağlan|bağlantı yenileniyor|yanıtı bekleniyor', caseSensitive: false);
+  bool get _yenileniyor => _sonuc == null && !_fisKipi && _asama != 'kuyrukta' && _yenilemeRe.hasMatch(_yerelAsama ?? _talimat ?? '');
   late final DateTime _sonYoklama = DateTime.now().add(_tavan);
   bool _mesgul = false;
   bool _iptalOnay = false;
@@ -163,6 +168,10 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
       if (mounted && _sonuc == null && sn != son) {
         son = sn;
         setState(() {});
+      }
+      if (_yenileniyor && DateTime.now().difference(_acilis) < const Duration(seconds: 120)) {
+        final enAz = DateTime.now().add(const Duration(seconds: 8));
+        if (_bitis.isBefore(enAz)) _bitis = enAz;
       }
       // Süre doldu: seçenekleri göster, yoklama arka planda sürer.
       if (mounted && _sonuc == null && _kalan.isNotEmpty && DateTime.now().isAfter(_bitis)) {
@@ -584,6 +593,22 @@ class _MaliBeklemeState extends State<_MaliBekleme> with TickerProviderStateMixi
             ]),
           ],
         ]),
+      );
+    } else if (_yenileniyor) {
+      ek = Container(
+        width: double.infinity,
+        margin: EdgeInsets.only(top: kisa ? 10 : 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: Renk.uyariZemin, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.uyariKenar)),
+        child: Text.rich(
+          const TextSpan(children: [
+            TextSpan(text: 'Mali cihazla bağlantı yenileniyor. ', style: TextStyle(fontWeight: FontWeight.w700)),
+            TextSpan(text: 'Fiş basılmış olabilir — '),
+            TextSpan(text: 'işlemi iptal etmeyin', style: TextStyle(fontWeight: FontWeight.w700)),
+            TextSpan(text: ', sonuç birkaç saniye içinde gelir.'),
+          ]),
+          style: TextStyle(fontSize: 14.5, height: 1.5, color: Renk.yazi),
+        ),
       );
     } else if (_sonuc == null && _iptalOnay && !_fisKipi) {
       ek = _IptalBilgi(gecikti: false, kisa: kisa);
