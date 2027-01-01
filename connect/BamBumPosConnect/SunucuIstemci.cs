@@ -67,6 +67,8 @@ namespace BamBumPos.Connect
 
         static string Kisalt(string s, int n) { return s == null ? "" : (s.Length <= n ? s : s.Substring(0, n)); }
 
+        public HttpYanit Tani(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/tani", govde); }
+
         public HttpYanit Heartbeat(object govde) { return Gonder(HttpMethod.Post, "api/v1/fiscal/agent/heartbeat", govde); }
 
         /// <summary>İş çek. bekleSn &gt; 0: UZUN YOKLAMA (2026-12-09) — sunucu iş gelene kadar en çok bu kadar bekletir,

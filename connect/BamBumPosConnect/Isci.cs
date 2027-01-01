@@ -20,6 +20,8 @@ namespace BamBumPos.Connect
         readonly WaitHandle _dur;
         readonly object _ayarKilit = new object();
         CihazAyari _sunucuAyari;          // heartbeat'ten gelen
+        readonly DateTime _baslangic = DateTime.UtcNow;
+        bool _ilkTani;
         InposSdk _sdk;
         Cihaz _cihaz;
         SatisIsleyici _isleyici;
@@ -91,6 +93,16 @@ namespace BamBumPos.Connect
             }
             _sunucuBelirsizDestekli = Js.Bool(Js.Al(y.Govde, "belirsiz_ack"));
             Durum.O.Guncelle(x => { x.SunucuHata = null; x.SonHeartbeat = DateTime.UtcNow; x.SunucuBelirsizDestekli = _sunucuBelirsizDestekli; });
+
+            // TANI (2027-01-01): sunucu isterse / sık zaman aşımında / açılıştan 90 sn sonra bir kez.
+            try
+            {
+                CihazAyari tAyar; lock (_ayarKilit) tAyar = _sunucuAyari;
+                if (Js.Bool(Js.Al(y.Govde, "tani_iste"))) Tani.Tetikle(_sunucu, "sunucu", tAyar);
+                else if (Tani.OtomatikGerekli()) Tani.Tetikle(_sunucu, "otomatik", tAyar);
+                else if (!_ilkTani && (DateTime.UtcNow - _baslangic).TotalSeconds >= 90) { _ilkTani = true; Tani.Tetikle(_sunucu, "acilis", tAyar); }
+            }
+            catch (Exception ex) { Gunluk.Hata("tanı tetik", ex); }
 
             var secilen = TerminalSec(Js.Liste(Js.Al(y.Govde, "terminals")));
             if (secilen != null)
