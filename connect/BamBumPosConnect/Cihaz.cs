@@ -15,7 +15,9 @@ namespace BamBumPos.Connect
 {
     internal sealed class Cihaz
     {
-        public const uint T = 5000;          // ExtTest: private UInt32 timeout = 5000
+        // 1.1.6: 5 → 10 sn. Cofil log: m530 yoğunken (kart/banka, fiş) 5 sn'de yanıtlamıyor; zaman aşımı soketi
+        // bozup 2,5 sn yeniden bağlanma + tekrar ekliyordu. Geç gelen yanıtı beklemek her zaman daha hızlı.
+        public const uint T = 10000;
         const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
         const uint KontrolZamanAsimi = 5000; // ExtTest durum sorgularında 5000 ms (1 sn m530'da yetmiyor)
         const int BostaKontrolSn = 10;       // 1.1.5: boşta bağlantı yoklaması (kılavuz: 700 ms–1 dk arası)
@@ -327,7 +329,7 @@ namespace BamBumPos.Connect
             if (_c == null || !_bagli) return;
             if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < 3) return;
             int ecr, sale;
-            int e = _sdk.EcrSaleState(T, out ecr, out sale);
+            int e = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
             if (e == Hata.Yok && ecr != Ecr.Initialization) { _sonKontrol = DateTime.UtcNow; DurumYaz(ecr, sale); TusPolitikasi(ecr); return; }
             Gunluk.Yaz("satış öncesi yoklama: " + (e == Hata.Yok ? "Initialization" : Hata.Ad(e)) + " → yeniden bağlanma (en çok 10 sn)");
             if (Hata.BaglantiMi(e) || e == Hata.Yok) YenidenBaglan(TimeSpan.FromSeconds(10));

@@ -316,8 +316,18 @@ namespace BamBumPos.Connect
                 if (ecr == Ecr.MainMenu || ecr == Ecr.Idle)
                 {
                     if (!Hata.BaglantiMi(e)) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
-                    e = _s.StartSale(Cihaz.T); // bağlantı koptuysa bir kez daha
-                    if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
+                    // 1.1.6 (Cofil iş#5782): aynı bozuk soketle yeniden denemek ikinci zaman aşımı veriyordu →
+                    // önce bağlantı yenilenir, cihaz durumu yeniden okunur, satış açılmamışsa bir kez daha başlatılır.
+                    Gunluk.Yaz("StartSale: " + Hata.Ad(e) + " → bağlantı yenilenip bir kez daha denenecek");
+                    if (!_c.YenidenBaglan(TimeSpan.FromSeconds(10))) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " / cihaz yeniden bağlanmadı");
+                    e2 = _c.EcrDurum(out ecr);
+                    if (e2 != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("StartSale", e) + " / durum okunamadı");
+                    if (ecr == Ecr.MainMenu || ecr == Ecr.Idle)
+                    {
+                        e = _s.StartSale(Cihaz.T);
+                        if (e != Hata.Yok) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e));
+                    }
+                    else if (ecr != Ecr.Sale) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " — " + Ecr.Tr(ecr));
                 }
                 else if (ecr != Ecr.Sale) return IsSonucu.Basarisiz(_c.HataMetni("Satış başlatılamadı", e) + " — " + Ecr.Tr(ecr));
                 // ecr == Sale: komut ulaşmış; aşağıda boş satış doğrulanır.
