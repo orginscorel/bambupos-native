@@ -7,6 +7,7 @@ import '../../core/durum.dart';
 import '../../core/tema.dart';
 import '../../ortak/form.dart';
 import '../../ortak/ortak.dart';
+import 'stok_islem.dart';
 import 'tedarik_ortak.dart';
 
 /// STOK: GET /api/v1/tedarik/stok?depo=&durum=(''|uyari)&ara=
@@ -123,6 +124,10 @@ class _StokEkraniState extends State<StokEkrani> {
           ),
           ),
         ]),
+        if (v != null && (TedarikDurum.durum.value?.b('islem') ?? false)) ...[
+          const SizedBox(height: 10),
+          const BilgiNotu('Stok eklemek, düşmek, saymak ya da fire yazmak için kaleme dokunun.', ikon: Icons.touch_app_outlined),
+        ],
         const SizedBox(height: 12),
         if (v == null && _hata != null)
           PaKart(child: HataDurum(hata: _hata!, yenile: _yukle))
@@ -140,7 +145,15 @@ class _StokEkraniState extends State<StokEkrani> {
           AnimatedOpacity(
             opacity: _yukleniyor ? .55 : 1,
             duration: Hareket.kisa,
-            child: SatirGrubu([for (final s in liste) StokSatiri(s)]),
+            child: SatirGrubu([
+              for (final s in liste)
+                InkWell(
+                  onTap: () async {
+                    if (await stokKalemAc(context, s)) _yukle();
+                  },
+                  child: StokSatiri(s),
+                ),
+            ]),
           ),
         if (liste.length >= 500)
           Padding(

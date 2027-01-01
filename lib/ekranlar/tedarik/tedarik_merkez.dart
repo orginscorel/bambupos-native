@@ -119,7 +119,14 @@ class _TedarikMerkeziState extends State<TedarikMerkezi> {
       if (_hata != null)
         b(BilgiNotu('Güncellenemedi: ${_hata is ApiHata ? (_hata as ApiHata).mesaj : _hata}', ikon: Icons.wifi_off_rounded, renk: r.eksi)),
       b(_AlisKapagi(k: k, aylar: v.l('aylar'), gecikmisAdet: gecikmisAdet)),
-      if (TedarikDurum.yaz) b(GradDugme(yazi: 'Fatura ekle', ikon: Icons.document_scanner_rounded, onTap: () => faturaEkleBaslat(context))),
+      if (TedarikDurum.yaz)
+        b(Row(children: [
+          Expanded(child: GradDugme(yazi: 'Fatura ekle', ikon: Icons.document_scanner_rounded, onTap: () => faturaEkleBaslat(context))),
+          if (TedarikDurum.durum.value?.b('islem') ?? false) ...[
+            const SizedBox(width: 10),
+            Expanded(child: YumusakDugme(yazi: 'Stok işlemi', ikon: Icons.playlist_add_check_rounded, yukseklik: 54, onTap: () => git(context, const StokEkrani()))),
+          ],
+        ])),
       b(IkiliIzgara(children: [
         BaglantiKutusu(
           ikon: Icons.receipt_long_rounded,

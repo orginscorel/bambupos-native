@@ -237,7 +237,25 @@ class DemoTedarik {
         'acik': true, 'gor': true, 'yaz': true, 'odeme': true, 'okuma': true, 'en_cok_mb': 15,
         'turler': {'fatura': 'Alış faturası', 'irsaliyeli_fatura': 'İrsaliyeli fatura', 'irsaliye': 'İrsaliye'},
         'odeme_sekilleri': {'cash': 'Nakit (kasadan)', 'credit_card': 'Kart', 'transfer': 'Havale/EFT', 'other': 'Diğer'},
+        'islem': true, 'fire': true,
+        'fire_sebepleri': {'dokuldu': 'Döküldü / düştü', 'bozuldu': 'Bozuldu', 'skt': 'Son kullanma tarihi geçti', 'kirildi': 'Kırıldı / hasar', 'diger': 'Diğer'},
       });
+    }
+
+    // STOK İŞLEMLERİ (2027-01-01): demo kipinde kalem geçmişi + işlem (kalıcı değil).
+    if (x == 'kalem' && y != null) {
+      final k = _stok().firstWhere((s) => '${s['id']}' == y, orElse: () => _stok().first);
+      return (200, {
+        'kalem': k,
+        'depolar': [for (final d in _depolar) {...d, 'miktar': d['varsayilan'] == true ? k['miktar'] : '0', 'miktar_milli': d['varsayilan'] == true ? k['miktar_milli'] : 0}],
+        'hareketler': [
+          {'id': 3, 'tur': 'Reçete tüketimi', 'yon': -1, 'miktar': '−0,4 ${k['birim']}', 'zaman': '${DateFormat('dd.MM').format(g)} 09:00', 'depo': _depolar.first['ad'], 'kim': null, 'aciklama': 'Satış tüketimi (günlük)'},
+          {'id': 2, 'tur': 'Alış', 'yon': 1, 'miktar': '+5 ${k['birim']}', 'zaman': '${DateFormat('dd.MM').format(g.subtract(const Duration(days: 2)))} 14:20', 'depo': _depolar.first['ad'], 'kim': 'Demo Patron', 'aciklama': 'Alış faturası'},
+        ],
+      });
+    }
+    if (x == 'hareket' && m == 'POST') {
+      return (200, {'ok': true, 'degisim': true, 'mesaj': 'Demo: işlem kaydedildi (gerçek stok değişmedi).'});
     }
 
     if (x == 'ozet') {

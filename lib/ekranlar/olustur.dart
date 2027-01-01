@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/bicim.dart';
 import '../core/canli.dart';
 import '../core/tema.dart';
 import '../ortak/form.dart';
@@ -10,6 +11,7 @@ import 'gorevler.dart';
 import 'mesai.dart';
 import 'tedarik/fatura_ekle.dart' show faturaEkleBaslat;
 import 'tedarik/tedarik_merkez.dart' show TedarikMerkezi;
+import 'tedarik/stok.dart' show StokEkrani;
 import 'tedarik/tedarik_ortak.dart' show TedarikDurum;
 import 'vardiya.dart';
 
@@ -44,11 +46,13 @@ class OlusturSayfasi extends StatelessWidget {
               nav.pop();
               faturaEkleBaslat(ctx);
             }),
+          if (TedarikDurum.durum.value?.b('islem') ?? false)
+            _Eylem(Icons.playlist_add_check_rounded, 'Stok işlemi', 'Ekle, düş, say, fire', Marka.zumrut, false, () => ac(const StokEkrani())),
           if (TedarikDurum.gorunur)
             _Eylem(Icons.inventory_2_rounded, 'Stok & Tedarik', 'Faturalar, tedarikçi borcu, stok', Marka.mavi, false, () => ac(const TedarikMerkezi())),
           _Eylem(Icons.insights_rounded, 'Analiz panosu', 'Grafikli satış, gider, kâr-zarar', Marka.gok, false, () => ac(const AnalizEkrani())),
-          _Eylem(Icons.add_task_rounded, 'Görev oluştur', 'Kişi, öncelik, son tarih', Marka.mor, gorevKilit, () => ac(const GorevFormu())),
-          _Eylem(Icons.more_time_rounded, 'Vardiya planla', 'Şablonla hızlı ekle', Marka.mavi, vardiyaKilit, () {
+          _Eylem(Icons.add_task_rounded, 'Görev oluştur', 'Bir ya da birkaç kişiye', Marka.mor, gorevKilit, () => ac(const GorevFormu())),
+          _Eylem(Icons.more_time_rounded, 'Vardiya planla', 'Birkaç kişi × birkaç gün', Marka.mavi, vardiyaKilit, () {
             final ctx = nav.context;
             nav.pop();
             vardiyaFormuAc(ctx);

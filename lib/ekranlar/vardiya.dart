@@ -133,6 +133,44 @@ class _VardiyaEkraniState extends State<VardiyaEkrani> {
     if (ok == true) _yukle();
   }
 
+  /// HAFTAYI KOPYALA (2027-01-01): gösterilen haftanın vardiyaları bir sonraki haftaya aynı saatlerle.
+  /// Hedef haftada aynı kişinin çakışan vardiyası varsa o kayıt atlanır (sunucu denetler).
+  Future<void> _haftayiKopyala(List<Vardiya> hafta) async {
+    if (!_yonetir || hafta.isEmpty) return;
+    final hedefBas = _hafta.add(const Duration(days: 7));
+    final ok = await onayIste(context,
+        baslik: 'Gelecek haftaya kopyalansın mı?',
+        mesaj: '${hafta.length} vardiya ${Bicim.aralik(hedefBas, hedefBas.add(const Duration(days: 6)))} haftasına aynı saatlerle eklenir. '
+            'Çakışan ya da izinli günler atlanır; personele bildirim gider.',
+        evet: 'Kopyala');
+    if (!ok || !mounted) return;
+    setState(() => _yukleniyor = true);
+    var tamam = 0, atla = 0;
+    for (final v in hafta) {
+      try {
+        await Uyg.api.post('/api/v1/shifts/shifts', {
+          'branch_id': 0,
+          'user_id': v.kisi,
+          'starts_at': utcIso(v.bas.add(const Duration(days: 7))),
+          'ends_at': utcIso(v.son.add(const Duration(days: 7))),
+          'break_min': v.mola,
+          'note': v.ham.s('note').isEmpty ? null : v.ham.s('note'),
+        });
+        tamam++;
+      } on ApiHata catch (e) {
+        if (e.yetkiYok) {
+          bildir('Yetkiniz yok', mesaj: 'Vardiya planlamak için "Personel yönet" yetkisi gerekir.', tur: BildirimTur.uyari);
+          break;
+        }
+        atla++;
+      }
+    }
+    if (!mounted) return;
+    bildir('$tamam vardiya kopyalandı', mesaj: atla > 0 ? '$atla vardiya çakışma/izin nedeniyle atlandı' : 'Personele bildirim gitti',
+        tur: tamam > 0 ? BildirimTur.basari : BildirimTur.uyari);
+    _haftaKaydir(1);
+  }
+
   List<Map<String, dynamic>> _kisiler(List<Vardiya> hafta) {
     final ids = hafta.map((v) => v.kisi).toSet();
     final meta = Canli.personel;
@@ -187,6 +225,10 @@ class _VardiyaEkraniState extends State<VardiyaEkrani> {
             const SizedBox(height: 12),
             Belirme(sira: 2, child: _matris(gunler, hafta)),
             const SizedBox(height: 12),
+            if (_yonetir && hafta.isNotEmpty) ...[
+              YumusakDugme(yazi: 'Bu haftayı gelecek haftaya kopyala', ikon: Icons.copy_all_rounded, onTap: () => _haftayiKopyala(hafta)),
+              const SizedBox(height: 12),
+            ],
             BilgiNotu(_yonetir
                 ? 'Eklediğiniz, değiştirdiğiniz ya da sildiğiniz vardiya personelin telefonuna sesli bildirimle gider.'
                 : 'Vardiyaları görebilirsiniz; planlamak için "Personel yönet" yetkisi gerekir.'),
@@ -553,7 +595,103 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
   bool _mesgul = false;
   String? _hata;
 
+  /// ÇOKLU SEÇİM (2027-01-01): yeni vardiyada birkaç kişi × birkaç gün tek seferde.
+  late final Set<int> _kisiler = {?(widget.vardiya == null ? widget.kisi : null)};
+  late final Set<DateTime> _gunler = {_gun};
+
   bool get _duzenle => widget.vardiya != null;
+
+  DateTime _gunSade(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  (DateTime, DateTime) _araligi(DateTime gun) {
+    final a = DateTime(gun.year, gun.month, gun.day, _bas.hour, _bas.minute);
+    var b = DateTime(gun.year, gun.month, gun.day, _son.hour, _son.minute);
+    if (!b.isAfter(a)) b = b.add(const Duration(days: 1));
+    return (a, b);
+  }
+
+  String _ad(int id) {
+    for (final p in Canli.personel) {
+      if (p.i('id') == id) return p.s('name');
+    }
+    return '';
+  }
+
+  /// Yeni vardiya(lar): her kişi × her gün için ayrı kayıt; çakışanlar bir kez sorulur.
+  Future<void> _cokluKaydet() async {
+    if (_kisiler.isEmpty) {
+      setState(() => _hata = 'Vardiyayı kime vereceğinizi seçin (birden çok kişi seçebilirsiniz).');
+      return;
+    }
+    if (_gunler.isEmpty) {
+      setState(() => _hata = 'En az bir gün seçin.');
+      return;
+    }
+    setState(() {
+      _mesgul = true;
+      _hata = null;
+    });
+    final gunler = _gunler.toList()..sort();
+    final isler = [for (final k in _kisiler) for (final g in gunler) (k, g)];
+    var tamam = 0;
+    var atlanan = 0;
+    final cakisan = <(int, DateTime)>[];
+    String? sonHata;
+    Future<void> gonder((int, DateTime) is_, {bool cakismaKabul = false}) async {
+      final (a, b) = _araligi(is_.$2);
+      try {
+        final r = await Uyg.api.post('/api/v1/shifts/shifts', {
+          'branch_id': 0,
+          'user_id': is_.$1,
+          'starts_at': utcIso(a),
+          'ends_at': utcIso(b),
+          'break_min': _mola,
+          'note': _not.text.trim().isEmpty ? null : _not.text.trim(),
+          if (cakismaKabul) 'allow_overlap': true,
+          if (_tekrar > 0) 'repeat_weeks': _tekrar,
+        });
+        tamam++;
+        if (r is Map && r['skipped'] is List) atlanan += (r['skipped'] as List).length;
+      } on ApiHata catch (e) {
+        if (e.kod == 422 && e.mesaj.contains('başka vardiyası') && !cakismaKabul) {
+          cakisan.add(is_);
+        } else {
+          if (e.yetkiYok) Canli.vardiyaYetki.value = Yetki.yok;
+          sonHata = e.yetkiYok ? 'Vardiya planlama yetkiniz yok ("Personel yönet").' : e.mesaj;
+        }
+      }
+    }
+
+    for (final is_ in isler) {
+      await gonder(is_);
+      if (sonHata != null && tamam == 0) break;
+    }
+    if (cakisan.isNotEmpty && mounted) {
+      final adlar = cakisan.map((c) => '${_ad(c.$1).split(' ').first} ${Bicim.gunAyKisa(c.$2)}').take(4).join(', ');
+      final ok = await onayIste(context,
+          baslik: '${cakisan.length} vardiya çakışıyor',
+          mesaj: '$adlar${cakisan.length > 4 ? '…' : ''} bu saatlerde başka vardiyada. Bunlar da eklensin mi?',
+          evet: 'Yine de ekle');
+      if (ok) {
+        for (final c in cakisan) {
+          await gonder(c, cakismaKabul: true);
+        }
+      }
+    }
+    if (!mounted) return;
+    if (tamam > 0) {
+      HapticFeedback.mediumImpact();
+      bildir(tamam == 1 ? 'Vardiya planlandı' : '$tamam vardiya planlandı',
+          mesaj: '${_kisiler.length} kişi · ${gunler.length} gün · ${saatYaz(_bas)}–${saatYaz(_son)} · personele bildirim gitti'
+              '${atlanan > 0 ? ' · $atlanan tekrar atlandı (izin/çakışma)' : ''}');
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _mesgul = false;
+      _hata = sonHata ?? (cakisan.isNotEmpty ? 'Çakışan vardiyalar eklenmedi.' : 'Vardiya eklenemedi.');
+    });
+  }
 
   @override
   void dispose() {
@@ -650,6 +788,44 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
     }
   }
 
+  bool _seciliKisi(int id) => _duzenle ? _kisi == id : _kisiler.contains(id);
+
+  void _kisiDokun(int id) {
+    if (_duzenle) {
+      _kisi = id;
+      return;
+    }
+    if (!_kisiler.remove(id)) _kisiler.add(id);
+    _kisi = _kisiler.isEmpty ? null : _kisiler.first;
+  }
+
+  void _gunDokun(DateTime g, {bool tek = false}) {
+    if (tek) {
+      _gun = g;
+      return;
+    }
+    if (_gunler.contains(g)) {
+      if (_gunler.length > 1) _gunler.remove(g);
+    } else {
+      _gunler.add(g);
+    }
+    _gun = (_gunler.toList()..sort()).first;
+  }
+
+  /// Hazır gün kümeleri: bu hafta içi (kalan), gelecek hafta içi, 7 gün.
+  List<(String, List<DateTime>)> _hazirGunler() {
+    final n = _gunSade(DateTime.now());
+    final pzt = n.subtract(Duration(days: n.weekday - 1));
+    final buHafta = [for (var i = 0; i < 5; i++) pzt.add(Duration(days: i))].where((g) => !g.isBefore(n)).toList();
+    final gelecek = [for (var i = 7; i < 12; i++) pzt.add(Duration(days: i))];
+    final yedi = [for (var i = 0; i < 7; i++) n.add(Duration(days: i))];
+    return [
+      if (buHafta.isNotEmpty) ('Bu hafta içi', buHafta),
+      ('Gelecek hafta içi', gelecek),
+      ('7 gün', yedi),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = context.pa;
@@ -659,7 +835,9 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
     final kisiler = Canli.personel;
     return AltSayfa(
       baslik: _duzenle ? 'Vardiyayı düzenle' : 'Vardiya planla',
-      alt: _kisi == null ? 'Kişi, gün ve saat seçin' : '$_kisiAdi · ${Bicim.gunAdi(_gun)} ${Bicim.gunAy(_gun)}',
+      alt: _duzenle
+          ? '$_kisiAdi · ${Bicim.gunAdi(_gun)} ${Bicim.gunAy(_gun)}'
+          : (_kisiler.isEmpty ? 'Bir ya da birkaç kişi ve gün seçin' : '${_kisiler.length} kişi · ${_gunler.length} gün'),
       ikon: Icons.more_time_rounded,
       dugmeler: Row(children: [
         if (_duzenle) ...[
@@ -671,11 +849,32 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
           ),
           const SizedBox(width: 8),
         ],
-        Expanded(child: KaydetDugmesi(yazi: _duzenle ? 'Kaydet' : 'Planla ve bildir', ikon: Icons.send_rounded, mesgul: _mesgul, onPressed: _kaydet)),
+        Expanded(
+          child: KaydetDugmesi(
+            yazi: _duzenle
+                ? 'Kaydet'
+                : (_kisiler.length * _gunler.length > 1 ? '${_kisiler.length * _gunler.length} vardiya planla' : 'Planla ve bildir'),
+            ikon: Icons.send_rounded,
+            mesgul: _mesgul,
+            onPressed: _duzenle ? _kaydet : _cokluKaydet,
+          ),
+        ),
       ]),
       children: [
         if (!_duzenle || kisiler.isNotEmpty) ...[
-          const AlanBasligi('KİŞİ'),
+          AlanBasligi(_duzenle ? 'KİŞİ' : 'KİŞİ · birden çok seçilebilir',
+              sag: _duzenle || kisiler.length < 2
+                  ? null
+                  : TextButton(
+                      onPressed: () => setState(() {
+                        if (_kisiler.length == kisiler.length) {
+                          _kisiler.clear();
+                        } else {
+                          _kisiler.addAll(kisiler.map((p) => p.i('id')));
+                        }
+                      }),
+                      child: Text(_kisiler.length == kisiler.length ? 'Seçimi kaldır' : 'Hepsini seç'),
+                    )),
           if (kisiler.isEmpty)
             Text('Personel listesi alınamadı.', style: TextStyle(color: r.silik))
           else
@@ -686,18 +885,18 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: Semantics(
-                      selected: _kisi == p.i('id'),
+                      selected: _seciliKisi(p.i('id')),
                       child: Basilir(
-                        onTap: () => setState(() => _kisi = p.i('id')),
+                        onTap: () => setState(() => _kisiDokun(p.i('id'))),
                         etiket: p.s('name'),
                         child: AnimatedContainer(
                           duration: Hareket.kapali(context) ? Duration.zero : Hareket.kisa,
                           width: 70,
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           decoration: BoxDecoration(
-                            color: _kisi == p.i('id') ? r.birincilYumusak : Colors.transparent,
+                            color: _seciliKisi(p.i('id')) ? r.birincilYumusak : Colors.transparent,
                             borderRadius: Marka.yaricap,
-                            border: Border.all(color: _kisi == p.i('id') ? r.birincil : Colors.transparent, width: 1.5),
+                            border: Border.all(color: _seciliKisi(p.i('id')) ? r.birincil : Colors.transparent, width: 1.5),
                           ),
                           child: Column(children: [
                             Avatar(p.s('name'), boyut: 38),
@@ -711,10 +910,10 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
               ]),
             ),
         ],
-        AlanBasligi('GÜN', sag: TextButton.icon(
+        AlanBasligi(_duzenle ? 'GÜN' : 'GÜN · birden çok seçilebilir', sag: TextButton.icon(
           onPressed: () async {
             final g = await gunSec(context, _gun, ilkGun: DateTime.now().subtract(const Duration(days: 60)));
-            if (g != null) setState(() => _gun = g);
+            if (g != null) setState(() => _gunDokun(_gunSade(g), tek: _duzenle));
           },
           icon: const Icon(Icons.edit_calendar_rounded, size: 18),
           label: Text('${Bicim.gunKisa[_gun.weekday - 1]} ${Bicim.gunAyKisa(_gun)}'),
@@ -730,13 +929,29 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
                   padding: const EdgeInsets.only(right: 6),
                   child: SecimCipi(
                     yazi: i == 0 ? 'Bugün' : i == 1 ? 'Yarın' : '${Bicim.gunKisa[g.weekday - 1]} ${g.day}',
-                    secili: g == _gun,
-                    onTap: () => setState(() => _gun = g),
+                    secili: _duzenle ? g == _gun : _gunler.contains(g),
+                    onTap: () => setState(() => _gunDokun(g, tek: _duzenle)),
                   ),
                 );
               }),
           ]),
         ),
+        if (!_duzenle) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (ad, gunler) in _hazirGunler())
+              ActionChip(
+                avatar: const Icon(Icons.date_range_rounded, size: 16),
+                label: Text(ad),
+                onPressed: () => setState(() {
+                  _gunler
+                    ..clear()
+                    ..addAll(gunler);
+                  _gun = gunler.first;
+                }),
+              ),
+          ]),
+        ],
         const AlanBasligi('HIZLI ŞABLON'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final s in _sablonlar)
@@ -781,7 +996,7 @@ class _VardiyaFormuState extends State<_VardiyaFormu> {
           const AlanBasligi('TEKRAR'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (t, ad) in const [(0, 'Tek sefer'), (1, '2 hafta'), (3, '4 hafta'), (7, '8 hafta')])
-              SecimCipi(yazi: ad, alt: t == 0 ? null : 'her ${Bicim.gunKisa[_gun.weekday - 1]}', secili: _tekrar == t, onTap: () => setState(() => _tekrar = t)),
+              SecimCipi(yazi: ad, alt: t == 0 ? null : (_gunler.length > 1 ? 'aynı günlerde' : 'her ${Bicim.gunKisa[_gun.weekday - 1]}'), secili: _tekrar == t, onTap: () => setState(() => _tekrar = t)),
           ]),
         ],
         const AlanBasligi('NOT'),

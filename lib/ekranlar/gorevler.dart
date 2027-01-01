@@ -635,6 +635,18 @@ class _GorevFormuState extends State<GorevFormu> {
   String? _hata;
   String _kisiAra = '';
 
+  /// ÇOKLU ATAMA (2027-01-01): yeni görevde birkaç kişi seçilebilir; her birine ayrı görev açılır.
+  late final Set<int> _kisiler = {?(widget.gorev == null ? widget.kisi : null)};
+
+  static const _hazirBasliklar = [
+    'Depo sayımı yap',
+    'Temizlik kontrolü',
+    'Kasa sayımı',
+    'Eksik malzeme siparişi ver',
+    'Vitrin / tezgâh düzeni',
+    'Son kullanma tarihlerini kontrol et',
+  ];
+
   bool get _duzenle => widget.gorev != null;
 
   @override
@@ -682,8 +694,8 @@ class _GorevFormuState extends State<GorevFormu> {
       setState(() => _hata = 'Görev başlığı yazın.');
       return;
     }
-    if (!_duzenle && _kisi == null && !_herkes) {
-      setState(() => _hata = 'Görevi kime vereceğinizi seçin.');
+    if (!_duzenle && _kisiler.isEmpty && !_herkes) {
+      setState(() => _hata = 'Görevi kime vereceğinizi seçin (birden çok kişi seçebilirsiniz).');
       return;
     }
     setState(() {
@@ -699,12 +711,17 @@ class _GorevFormuState extends State<GorevFormu> {
     try {
       if (_duzenle) {
         await Uyg.api.put('/api/v1/tasks/${widget.gorev!.i('id')}', govde);
-      } else {
-        govde['assigned_to_id'] = _herkes ? null : _kisi;
+      } else if (_herkes) {
+        govde['assigned_to_id'] = null;
         await Uyg.api.post('/api/v1/tasks', govde);
+      } else {
+        for (final k in _kisiler) {
+          await Uyg.api.post('/api/v1/tasks', {...govde, 'assigned_to_id': k});
+        }
       }
       HapticFeedback.mediumImpact();
-      bildir(_duzenle ? 'Görev güncellendi' : 'Görev atandı', mesaj: _duzenle ? baslik : '$baslik · ${_kisiAdi ?? 'Herkes'} bildirim alacak');
+      bildir(_duzenle ? 'Görev güncellendi' : (_kisiler.length > 1 ? '${_kisiler.length} kişiye görev verildi' : 'Görev atandı'),
+          mesaj: _duzenle ? baslik : '$baslik · ${_herkes ? 'Herkes' : _kisiler.length > 1 ? '${_kisiler.length} kişi' : _kisiAdi ?? ''} bildirim alacak');
       await Canli.gorevleriTazele();
       if (mounted) Navigator.of(context).pop(true);
     } on ApiHata catch (e) {
@@ -721,8 +738,9 @@ class _GorevFormuState extends State<GorevFormu> {
   }
 
   String? get _kisiAdi {
+    final id = _duzenle ? _kisi : (_kisiler.isEmpty ? null : _kisiler.first);
     for (final p in Canli.gorevPersonel.value) {
-      if (p.i('id') == _kisi) return p.s('name');
+      if (p.i('id') == id) return p.s('name');
     }
     return widget.gorev?.m('assigned_to').s('name');
   }
@@ -746,6 +764,22 @@ class _GorevFormuState extends State<GorevFormu> {
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
             decoration: const InputDecoration(labelText: 'Ne yapılacak?', hintText: 'Örn. Depo sayımını yap', prefixIcon: Icon(Icons.assignment_rounded)),
           ),
+          if (!_duzenle)
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _baslik,
+              builder: (_, t, _) => t.text.trim().isNotEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final h in _hazirBasliklar)
+                          ActionChip(
+                            label: Text(h),
+                            onPressed: () => _baslik.text = h,
+                          ),
+                      ]),
+                    ),
+            ),
           TextField(
             controller: _aciklama,
             minLines: 2,
@@ -754,7 +788,9 @@ class _GorevFormuState extends State<GorevFormu> {
             decoration: const InputDecoration(labelText: 'Açıklama (isteğe bağlı)', hintText: 'Ayrıntı, not, kontrol listesi…', alignLabelWithHint: true),
           ),
           if (!_duzenle) ...[
-            AlanBasligi('KİME', sag: Text(_herkes ? 'Herkes' : _kisiAdi ?? 'Seçilmedi', style: TextStyle(color: r.birincil, fontWeight: FontWeight.w700, fontSize: 12.5))),
+            AlanBasligi('KİME · birden çok seçilebilir',
+                sag: Text(_herkes ? 'Herkes' : _kisiler.length > 1 ? '${_kisiler.length} kişi' : _kisiAdi ?? 'Seçilmedi',
+                    style: TextStyle(color: r.birincil, fontWeight: FontWeight.w700, fontSize: 12.5))),
             ValueListenableBuilder<List<Map<String, dynamic>>>(
               valueListenable: Canli.gorevPersonel,
               builder: (_, kisiler, _) => _kisiSecimi(kisiler),
@@ -800,7 +836,11 @@ class _GorevFormuState extends State<GorevFormu> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + MediaQuery.viewInsetsOf(context).bottom),
-          child: KaydetDugmesi(yazi: _duzenle ? 'Değişiklikleri kaydet' : 'Görevi ata', ikon: Icons.send_rounded, mesgul: _mesgul, onPressed: _kaydet),
+          child: KaydetDugmesi(
+              yazi: _duzenle ? 'Değişiklikleri kaydet' : (_kisiler.length > 1 ? '${_kisiler.length} kişiye ata' : 'Görevi ata'),
+              ikon: Icons.send_rounded,
+              mesgul: _mesgul,
+              onPressed: _kaydet),
         ),
       ),
     );
@@ -834,16 +874,18 @@ class _GorevFormuState extends State<GorevFormu> {
           onTap: () => setState(() {
             _herkes = true;
             _kisi = null;
+            _kisiler.clear();
           }),
         ),
         for (final p in liste)
           _KisiCipi(
             ad: p.s('name', '—'),
             alt: p.s('position'),
-            secili: !_herkes && _kisi == p.i('id'),
+            secili: !_herkes && _kisiler.contains(p.i('id')),
             onTap: () => setState(() {
               _herkes = false;
-              _kisi = p.i('id');
+              if (!_kisiler.remove(p.i('id'))) _kisiler.add(p.i('id'));
+              _kisi = _kisiler.isEmpty ? null : _kisiler.first;
             }),
           ),
       ]),

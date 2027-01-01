@@ -11,6 +11,7 @@ import '../core/guncelleme.dart';
 import '../core/tema.dart';
 import '../core/uygulama_simgesi.dart';
 import '../ortak/ortak.dart';
+import 'ara.dart';
 import 'bildirim_tercih.dart';
 import 'bildirimler.dart';
 import '../core/canli.dart';
@@ -74,7 +75,10 @@ class _DahaFazlaEkraniState extends State<DahaFazlaEkrani> {
     final ad = Uyg.ad;
     return PaSayfa(
       baslik: 'Daha fazla',
-      sag: const ZilDugmesi(),
+      sag: Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(tooltip: 'Ara', onPressed: () => aramaAc(context), icon: const Icon(Icons.search_rounded)),
+        const ZilDugmesi(),
+      ]),
       altBosluk: 90,
       children: [
         Belirme(

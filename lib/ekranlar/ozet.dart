@@ -21,6 +21,8 @@ import 'gorevler.dart';
 import 'kabuk.dart';
 import 'rapor.dart';
 import 'tedarik/tedarik_merkez.dart' show TedarikOzetKarti;
+import 'tedarik/tedarik_ortak.dart' show FiltreSeridi;
+import 'ara.dart';
 import '../core/raporlar.dart';
 
 /// ÖZET (patron panosu): GET /api/v1/boss/overview + bugün için
@@ -39,6 +41,10 @@ class OzetEkrani extends StatefulWidget {
 
 class _OzetEkraniState extends State<OzetEkrani> {
   Donem _donem = Donem.hazir(DonemTur.bugun);
+
+  /// SADE ÖZET (2027-01-01): bölümler konu konu; uzun tek liste yerine sekme.
+  /// 0 Genel · 1 Satış · 2 Kasa · 3 Ekip & stok.
+  int _bolum = 0;
   Map<String, dynamic>? _veri;
   List<Map<String, dynamic>>? _gorevler;
   List<Map<String, dynamic>>? _geciken;
@@ -221,6 +227,13 @@ class _OzetEkraniState extends State<OzetEkrani> {
                       Expanded(
                         child: DonemSecici(secili: _donem, degisti: _donemSec),
                       ),
+                      const SizedBox(width: 8),
+                      // HIZLI ARAMA (2027-01-01): ekran, rapor, personel, stok.
+                      IconButton.filledTonal(
+                        tooltip: 'Ara',
+                        onPressed: () => aramaAc(context),
+                        icon: const Icon(Icons.search_rounded),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -329,18 +342,37 @@ class _OzetEkraniState extends State<OzetEkrani> {
             ),
           ),
         ),
-      b(_KpiIzgara(v: v)),
-      b(_HedefKarti(v: v, dun: bugun ? _dun : null, donem: _donem)),
-      b(AnalizGirisKarti(kucuk: true, onTap: () => git(context, const AnalizEkrani()))),
-      if (akis.isNotEmpty) b(_DurumAkisi(akis)),
-      if (bugun) ..._kiyasGrafikleri(v, b),
-      if (bugun && _gorevler != null) b(_BugunGorevler(_gorevler!)),
-      ..._grafikler(v, b, saatlikVar: bugun && _dun != null),
-      ..._dagilimlar(v, b),
-      ..._para(v, b),
-      // STOK & TEDARİK (eklenti açıksa): açık borç · gecikmiş · kritik stok.
-      Belirme(sira: sira++, child: const TedarikOzetKarti()),
-      ..._ekipVeDiger(v, b, bugun),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: FiltreSeridi<int>(
+          secenekler: const [
+            (0, 'Genel', Icons.dashboard_rounded),
+            (1, 'Satış', Icons.trending_up_rounded),
+            (2, 'Kasa', Icons.account_balance_wallet_rounded),
+            (3, 'Ekip & stok', Icons.groups_rounded),
+          ],
+          secili: _bolum,
+          degisti: (i) => setState(() => _bolum = i),
+        ),
+      ),
+      if (_bolum == 0) ...[
+        b(_KpiIzgara(v: v)),
+        b(_HedefKarti(v: v, dun: bugun ? _dun : null, donem: _donem)),
+        if (akis.isNotEmpty) b(_DurumAkisi(akis)),
+        if (bugun && _gorevler != null) b(_BugunGorevler(_gorevler!)),
+        if (bugun) ..._kiyasGrafikleri(v, b),
+        b(AnalizGirisKarti(kucuk: true, onTap: () => git(context, const AnalizEkrani()))),
+      ],
+      if (_bolum == 1) ...[
+        ..._grafikler(v, b, saatlikVar: bugun && _dun != null),
+        ..._dagilimlar(v, b),
+      ],
+      if (_bolum == 2) ..._para(v, b),
+      if (_bolum == 3) ...[
+        // STOK & TEDARİK (eklenti açıksa): açık borç · gecikmiş · kritik stok.
+        Belirme(sira: sira++, child: const TedarikOzetKarti()),
+        ..._ekipVeDiger(v, b, bugun),
+      ],
     ];
   }
 
