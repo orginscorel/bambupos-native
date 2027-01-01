@@ -18,6 +18,7 @@ namespace BamBumPos.Connect
         public const uint T = 5000;          // ExtTest: private UInt32 timeout = 5000
         const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
         const uint KontrolZamanAsimi = 5000; // ExtTest durum sorgularında 5000 ms (1 sn m530'da yetmiyor)
+        const int BostaKontrolSn = 10;       // 1.1.5: boşta bağlantı yoklaması (kılavuz: 700 ms–1 dk arası)
 
         readonly InposSdk _sdk;
         readonly Ayarlar _ayar;
@@ -153,7 +154,7 @@ namespace BamBumPos.Connect
             try { _sdk.CloseAll(); } catch { }
             _bagli = false;
             _kilitIstendi = false;
-            Thread.Sleep(1500);
+            Thread.Sleep(500); // 1.1.5: 1,5 sn → 0,5 sn (cihaz yeni sokete kendiliğinden bağlanır)
             bool ok = Baglan(TimeSpan.FromSeconds(20));
             if (ok) { _kopmaBasi = DateTime.MinValue; _ardisikKontrolHatasi = 0; }
             else Durum.O.Hata("Bağlantı yenilendi ama cihaz bağlanmadı. Cihazda İnPOS uygulamasının açık ve aynı ağda olduğunu kontrol edin (bilgisayar " + _c.DinlemeIp + ":" + _c.Port + ").");
@@ -192,7 +193,8 @@ namespace BamBumPos.Connect
                 if (Baglan(TimeSpan.FromSeconds(1))) _kopmaBasi = DateTime.MinValue;
                 return;
             }
-            if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < 30) return;
+            // 1.1.5: boşta 30 sn → 10 sn: kopmuş bağlantı satış gelmeden, boşta fark edilip yenilenir.
+            if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < BostaKontrolSn) return;
             _sonKontrol = DateTime.UtcNow;
             int ecr, sale;
             int e = _sdk.EcrSaleState(KontrolZamanAsimi, out ecr, out sale);
@@ -210,7 +212,7 @@ namespace BamBumPos.Connect
                 // Cihaz meşgul (fiş/menü/rapor) olabilir: çalışan bağlantıyı hemen kapatmak cihazın
                 // yeniden bağlanmasını gerektirir (m530'da uzun sürebilir). 10 sn sonra tekrar sorulur.
                 Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " (" + _ardisikKontrolHatasi + "/3) — 10 sn sonra yeniden sorulacak");
-                _sonKontrol = DateTime.UtcNow.AddSeconds(-20);
+                _sonKontrol = DateTime.UtcNow.AddSeconds(-(BostaKontrolSn - 5));
                 return;
             }
             if (Hata.BaglantiMi(e))
@@ -313,6 +315,22 @@ namespace BamBumPos.Connect
         {
             _odemeAsamasi = true;
             TusPolitikasi(Durum.O.Oku(d => d.EcrState));
+        }
+
+        /// <summary>
+        /// 1.1.5 SATIŞ ÖNCESİ YOKLAMA (salt-okur): bağlantı birkaç saniyedir sınanmadıysa önce durum sorulur.
+        /// Ölü bağlantı satış komutunun ortasında (5 sn zaman aşımı + yeniden bağlanma) değil, burada yenilenir.
+        /// Cihaz hiç bağlı değilse mevcut akış (satış işleyicisinin bağlantı beklemesi) aynen çalışır.
+        /// </summary>
+        public void IsOncesiYokla()
+        {
+            if (_c == null || !_bagli) return;
+            if ((DateTime.UtcNow - _sonKontrol).TotalSeconds < 3) return;
+            int ecr, sale;
+            int e = _sdk.EcrSaleState(T, out ecr, out sale);
+            if (e == Hata.Yok && ecr != Ecr.Initialization) { _sonKontrol = DateTime.UtcNow; DurumYaz(ecr, sale); TusPolitikasi(ecr); return; }
+            Gunluk.Yaz("satış öncesi yoklama: " + (e == Hata.Yok ? "Initialization" : Hata.Ad(e)) + " → yeniden bağlanma (en çok 10 sn)");
+            if (Hata.BaglantiMi(e) || e == Hata.Yok) YenidenBaglan(TimeSpan.FromSeconds(10));
         }
 
         public void IsBasladi()

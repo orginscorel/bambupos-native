@@ -62,6 +62,31 @@ namespace BamBumPos.Connect
             }
         }
 
+        // 1.1.5: kasada açık başka POS / yazarkasa programları (Kardo vb.) — yönetimde uyarı olarak gösterilir.
+        static readonly System.Text.RegularExpressions.Regex DigerPos = new System.Text.RegularExpressions.Regex(
+            @"^(kardo|exttest|inposgmp3|samba|adisyo|pavo|hugin)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        string[] _digerPos = new string[0];
+        DateTime _digerPosZaman = DateTime.MinValue;
+
+        string[] DigerPosProgramlari()
+        {
+            if ((DateTime.UtcNow - _digerPosZaman).TotalSeconds < 60) return _digerPos;
+            _digerPosZaman = DateTime.UtcNow;
+            try
+            {
+                var adlar = new List<string>();
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                {
+                    try { if (DigerPos.IsMatch(p.ProcessName)) adlar.Add(p.ProcessName); } catch { }
+                    finally { p.Dispose(); }
+                }
+                _digerPos = adlar.GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.Count() > 1 ? g.Key + " ×" + g.Count() : g.Key).OrderBy(x => x).ToArray();
+            }
+            catch (Exception ex) { Gunluk.Yaz("süreç listesi okunamadı: " + ex.Message); }
+            return _digerPos;
+        }
+
         void Heartbeat()
         {
             bool sdk = Durum.O.Oku(x => x.Sdk);
@@ -77,6 +102,7 @@ namespace BamBumPos.Connect
                 { "sdk_version", Durum.O.Oku(x => x.SdkSurum) },
                 { "agent", "bambumpos-connect/" + Program.Surum },
                 { "sdk_ok", sdk }, { "mesaj", Durum.O.Oku(x => x.SdkMesaj ?? x.SonHata ?? x.Asama) },
+                { "diger_pos", DigerPosProgramlari() },
             };
             var govde = new Dictionary<string, object> {
                 { "terminals", new object[] { terminal } },
@@ -279,7 +305,12 @@ namespace BamBumPos.Connect
                 // fiş no karşılaştırması güvenilmez olur → kanıt fırsatı kaçar).
                 if (_defter.Durumda("belirsiz").Count > 0) { try { BelirsizleriIzle(); } catch (Exception ex) { Gunluk.Hata("belirsiz izleme", ex); } }
                 _cihaz.IsBasladi();
-                try { IsIsle(MaliIs.Coz(jd)); }
+                try
+                {
+                    var mis = MaliIs.Coz(jd);
+                    if (mis != null && mis.Komut == "sale") { try { _cihaz.IsOncesiYokla(); } catch (Exception ex) { Gunluk.Hata("satış öncesi yoklama", ex); } }
+                    IsIsle(mis);
+                }
                 finally { _cihaz.IsBitti(); }
                 if (Durdu) return;
             }
