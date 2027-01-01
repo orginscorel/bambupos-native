@@ -198,11 +198,11 @@ def kapali(s, paketler):
                 raise RuntimeError("internal kanalında sürüm yok")
             en = max(ic, key=lambda r: max(int(v) for v in r.get("versionCodes", ["0"])))
             yeni = {k: v for k, v in en.items() if k in ("versionCodes", "name", "releaseNotes")}
-            yeni["status"] = "completed"
+            yeni["status"] = "draft"  # taslak uygulamada yalnız draft; Console'dan "İncelemeye gönder"
             iste(s, "PUT", f"{KOK}/{p}/edits/{e}/tracks/alpha", json={"track": "alpha", "releases": [yeni]})
             iste(s, "POST", f"{KOK}/{p}/edits/{e}:commit")
             e = None
-            print(f"TAMAM {p}: kapalı test (alpha) {yeni.get('versionCodes')} yayına alındı")
+            print(f"TAMAM {p}: kapalı test (alpha) {yeni.get('versionCodes')} taslak olarak kondu")
         except Exception as ex:  # noqa: BLE001
             hata = 1
             print(f"::warning::{p}: {ex}")
