@@ -7,6 +7,9 @@ basılmaz. Gerekenler: pip install google-auth requests
   python3 play-yukle.py yukle <paket> <dosya.aab> [kanal=internal] [not]
       edits.insert → bundles.upload → tracks.update (status=draft) → edits.commit
       Yalnız iç test / kapalı test kanalları kabul edilir; production ASLA.
+  python3 play-yukle.py ic-yayinla <paket> [<paket> ...]
+      İç test (internal) kanalındaki EN YENİ sürümü taslaktan yayına alır (status=completed).
+      Yalnız internal; kapalı test/production'a dokunmaz.
   python3 play-yukle.py test <paket> [<paket> ...]
       edits.insert → tracks.list → edits.delete (hiçbir şey kaydedilmez).
 
@@ -90,12 +93,45 @@ def yukle(s, paket, aab, kanal="internal", notu=""):
         raise
 
 
+def ic_yayinla(s, paketler):
+    hata = 0
+    for p in paketler:
+        e = None
+        try:
+            e = iste(s, "POST", f"{KOK}/{p}/edits", json={})["id"]
+            t = iste(s, "GET", f"{KOK}/{p}/edits/{e}/tracks/internal")
+            surumler = t.get("releases", [])
+            if not surumler:
+                raise RuntimeError("internal kanalında sürüm yok")
+            en = max(surumler, key=lambda r: max(int(v) for v in r.get("versionCodes", ["0"])))
+            if en.get("status") == "completed":
+                iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+                print(f"TAMAM {p}: internal zaten yayında {en.get('versionCodes')}")
+                continue
+            yeni = {k: v for k, v in en.items() if k in ("versionCodes", "name", "releaseNotes")}
+            yeni["status"] = "completed"
+            iste(s, "PUT", f"{KOK}/{p}/edits/{e}/tracks/internal", json={"track": "internal", "releases": [yeni]})
+            iste(s, "POST", f"{KOK}/{p}/edits/{e}:commit")
+            print(f"TAMAM {p}: internal yayına alındı {yeni.get('versionCodes')}")
+        except Exception as ex:  # noqa: BLE001
+            hata = 1
+            print(f"::warning::{p}: {ex}")
+            if e:
+                try:
+                    iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+                except Exception:  # noqa: BLE001
+                    pass
+    return hata
+
+
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla"):
         raise SystemExit(__doc__)
     s = oturum()
     if sys.argv[1] == "test":
         return test(s, sys.argv[2:])
+    if sys.argv[1] == "ic-yayinla":
+        return ic_yayinla(s, sys.argv[2:])
     try:
         yukle(s, sys.argv[2], sys.argv[3], *(sys.argv[4:6]))
         return 0
