@@ -92,6 +92,8 @@ namespace BamBumPos.Connect
                 {
                     if (!r.IsSuccessStatusCode) return false;
                     var g = Js.Sozluk(Js.Oku(r.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
+                    // KONTROL ET (2027-01-01): kasiyer "Kontrol et" dedi → satış işleyicisi cihazdan hemen doğrular.
+                    if (Js.Bool(Js.Al(g, "kontrol"))) SatisIsleyici.KontrolIstendi = true;
                     return Js.Bool(Js.Al(g, "iptal"));
                 }
             }

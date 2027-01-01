@@ -283,7 +283,9 @@ namespace BamBumPos.Connect
                 if (Durdu) return;
             }
 
-            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 10) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
+            // 2027-01-01: belirsiz satış kanıtı 10 sn → 3 sn; "Kontrol et" (jobs yanıtında belirsiz_kontrol) anında.
+            if (Js.Bool(Js.Al(y.Govde, "belirsiz_kontrol"))) _sonIzleme = DateTime.MinValue;
+            if ((DateTime.UtcNow - _sonIzleme).TotalSeconds >= 3) { _sonIzleme = DateTime.UtcNow; BelirsizleriIzle(); }
             if (Durum.O.Oku(d => d.IslenenIs) == null && _cihaz.Bagli)
                 Durum.O.Guncelle(d => { if (d.Asama != null && d.Asama.StartsWith("Cihaz")) return; d.Asama = null; });
         }
