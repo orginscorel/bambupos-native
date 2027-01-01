@@ -118,7 +118,13 @@ namespace BamBumPos.Connect
                 return;
             }
             _sunucuBelirsizDestekli = Js.Bool(Js.Al(y.Govde, "belirsiz_ack"));
-            Durum.O.Guncelle(x => { x.SunucuHata = null; x.SonHeartbeat = DateTime.UtcNow; x.SunucuBelirsizDestekli = _sunucuBelirsizDestekli; });
+            // 1.1.8 YÖNETEN BİLGİSAYAR: ÖKC'yi başka bilgisayar yönetiyorsa bu bilgisayar beklemede (iş almaz).
+            bool yonetmiyor = Js.Bool(Js.Al(y.Govde, "yonetmiyor"));
+            string yoneten = yonetmiyor ? (Js.Str(Js.Al(y.Govde, "yoneten_bilgisayar")) ?? "başka bir bilgisayar") : null;
+            bool oncekiYonetmiyor = Durum.O.Oku(x => x.YonetenBaska != null);
+            if (yonetmiyor != oncekiYonetmiyor)
+                Gunluk.Yaz(yonetmiyor ? "ÖKC'yi " + yoneten + " yönetiyor → bu bilgisayar beklemede" : "ÖKC yönetimi bu bilgisayarda");
+            Durum.O.Guncelle(x => { x.SunucuHata = null; x.SonHeartbeat = DateTime.UtcNow; x.SunucuBelirsizDestekli = _sunucuBelirsizDestekli; x.YonetenBaska = yoneten; });
 
             // TANI (2027-01-01): sunucu isterse / sık zaman aşımında / açılıştan 90 sn sonra bir kez.
             try

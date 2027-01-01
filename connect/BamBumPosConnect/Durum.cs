@@ -41,6 +41,8 @@ namespace BamBumPos.Connect
         public bool SunucuBelirsizDestekli;
         /// <summary>Yerel kanal portu (127.0.0.1) — 0: kapalı.</summary>
         public int YerelPort;
+        /// <summary>1.1.8: ÖKC'yi başka bilgisayar yönetiyor (sunucu heartbeat'te bildirir) → o bilgisayarın adı; null: bu bilgisayar yönetiyor.</summary>
+        public string YonetenBaska;
         /// <summary>Son işin sonucu sunucuya ulaştı mı (ack). Uygulama bunu görünce sunucuya hemen sorar.</summary>
         public bool SonIsAck;
         public List<Dictionary<string, object>> Kisimlar = new List<Dictionary<string, object>>();
@@ -83,6 +85,8 @@ namespace BamBumPos.Connect
                     { "islenen_is", IslenenIs },
                     { "asama", Asama },
                     { "yerel_port", YerelPort == 0 ? (object)null : YerelPort },
+                    { "yonetmiyor", YonetenBaska != null },
+                    { "yoneten_bilgisayar", YonetenBaska },
                     { "tuslar_kilitli", TuslarKilitli },
                     { "kisimlar", Kisimlar },
                     { "sunucu", new Dictionary<string, object> { { "son_heartbeat", Iso(SonHeartbeat) }, { "hata", SunucuHata }, { "belirsiz_ack", SunucuBelirsizDestekli } } },

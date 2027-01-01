@@ -683,6 +683,7 @@ class SeritCihaz {
     this.ayrintilar = const [],
     this.eylem,
     this.anahtar,
+    this.ikincil,
     this.dinle,
     this.canli,
   });
@@ -701,6 +702,9 @@ class SeritCihaz {
 
   /// Kutunun altındaki düğme (ör. "Şimdi tara", "Ekranı aç").
   final ({String ad, VoidCallback bas, bool kapat})? eylem;
+
+  /// Kutunun altında ikinci, sade düğme (ör. mali cihaz "Bilgisayar ve kasa bağları"); kutuyu kapatıp pencere açar.
+  final ({String ad, IconData ikon, void Function(BuildContext ctx) bas})? ikincil;
 
   /// Kutuda aç/kapa anahtarı (ör. mali cihaz "Satışları mali cihaza gönder").
   final ({String ad, String? alt, bool deger, bool mesgul, ValueChanged<bool> degis})? anahtar;
@@ -1704,6 +1708,18 @@ Future<void> cihazAyrintiAc(BuildContext context, SeritCihaz c) {
                           e.bas();
                         },
                         child: Text(x.eylem!.ad),
+                      ),
+                    ],
+                    if (x.ikincil case final k?) ...[
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: () {
+                          final ust = Navigator.of(ctx, rootNavigator: true).context;
+                          Navigator.pop(ctx);
+                          k.bas(ust);
+                        },
+                        icon: Icon(k.ikon, size: 18),
+                        label: Text(k.ad),
                       ),
                     ],
                   ],
