@@ -17,10 +17,12 @@ namespace BamBumPos.Connect
     {
         // 1.1.6: 5 → 10 sn. Cofil log: m530 yoğunken (kart/banka, fiş) 5 sn'de yanıtlamıyor; zaman aşımı soketi
         // bozup 2,5 sn yeniden bağlanma + tekrar ekliyordu. Geç gelen yanıtı beklemek her zaman daha hızlı.
-        public const uint T = 10000;
+        // 1.1.7: 10 → 5 sn geri. Cofil 1.1.6 log'u: cihaz geç değil HİÇ yanıt vermiyor (ÖKC soketi kopmuş);
+        // uzun bekleme yalnız kopmayı geç fark ettiriyordu.
+        public const uint T = 5000;
         const uint InitZamanAsimi = 700;     // ExtTest: Initialize(..., 700)
         const uint KontrolZamanAsimi = 5000; // ExtTest durum sorgularında 5000 ms (1 sn m530'da yetmiyor)
-        const int BostaKontrolSn = 10;       // 1.1.5: boşta bağlantı yoklaması (kılavuz: 700 ms–1 dk arası)
+        const int BostaKontrolSn = 5;        // 1.1.7: 10 → 5 sn (kopan bağlantı satış gelmeden yenilensin)       // 1.1.5: boşta bağlantı yoklaması (kılavuz: 700 ms–1 dk arası)
 
         readonly InposSdk _sdk;
         readonly Ayarlar _ayar;
@@ -209,12 +211,13 @@ namespace BamBumPos.Connect
                 if ((DateTime.UtcNow - _sonKisimOkuma).TotalSeconds >= 30 && (ecr == Ecr.MainMenu || ecr == Ecr.Idle)) KisimlariOku();
                 return;
             }
-            if (Hata.BaglantiMi(e) && ++_ardisikKontrolHatasi < 3)
+            if (Hata.BaglantiMi(e) && ++_ardisikKontrolHatasi < 2)
             {
                 // Cihaz meşgul (fiş/menü/rapor) olabilir: çalışan bağlantıyı hemen kapatmak cihazın
                 // yeniden bağlanmasını gerektirir (m530'da uzun sürebilir). 10 sn sonra tekrar sorulur.
-                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " (" + _ardisikKontrolHatasi + "/3) — 10 sn sonra yeniden sorulacak");
-                _sonKontrol = DateTime.UtcNow.AddSeconds(-(BostaKontrolSn - 5));
+                // 1.1.7: 3 deneme/10 sn → 2 deneme/2 sn: kopan soket satış gelmeden (boşta) yenilenir.
+                Gunluk.Yaz("bağlantı kontrolü: " + Hata.Ad(e) + " (" + _ardisikKontrolHatasi + "/2) — 2 sn sonra yeniden sorulacak");
+                _sonKontrol = DateTime.UtcNow.AddSeconds(-(BostaKontrolSn - 2));
                 return;
             }
             if (Hata.BaglantiMi(e))
