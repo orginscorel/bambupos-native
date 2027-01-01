@@ -244,7 +244,22 @@ class DemoTedarik {
 
     // STOK İŞLEMLERİ (2027-01-01): demo kipinde kalem geçmişi + işlem (kalıcı değil).
     if (x == 'kalem' && y != null) {
-      final k = _stok().firstWhere((s) => '${s['id']}' == y, orElse: () => _stok().first);
+      final k0 = _stok().firstWhere((s) => '${s['id']}' == y, orElse: () => _stok().first);
+      final kl = k0['birim'] == 'kg' || k0['birim'] == 'lt';
+      final pm = k0['birim'] == 'lt' ? 1000 : (k0['birim'] == 'kg' ? 1000 : 0);
+      final k = {
+        ...k0,
+        'alt_birim': kl ? (k0['birim'] == 'kg' ? 'g' : 'ml') : null,
+        'alt_carpan': kl ? 1000 : null,
+        'adet_miktar': kl,
+        'giris_birim': kl ? (k0['birim'] == 'kg' ? 'g' : 'ml') : k0['birim'],
+        if (pm > 0) ...{
+          'paket_adi': k0['birim'] == 'lt' ? 'şişe' : 'paket',
+          'paket_tanim': '1 ${k0['birim'] == 'lt' ? 'şişe' : 'paket'} = $pm ${k0['birim'] == 'kg' ? 'g' : 'ml'}',
+          'paket_milli': pm,
+          'paket_miktar': '1',
+        },
+      };
       return (200, {
         'kalem': k,
         'depolar': [for (final d in _depolar) {...d, 'miktar': d['varsayilan'] == true ? k['miktar'] : '0', 'miktar_milli': d['varsayilan'] == true ? k['miktar_milli'] : 0}],

@@ -47,7 +47,9 @@ class _StokKalemState extends State<_StokKalem> {
   StokIslem? _islem;
   final _miktar = TextEditingController();
   final _aciklama = TextEditingController();
-  bool _paket = false;
+  String _kip = 'ana'; // ana (kg/lt/adet) | alt (g/ml) | paket (şişe/koli) | her (N adet × her biri)
+  final _herBiri = TextEditingController();
+  String _herBirim = 'alt'; // alt (g/ml) | ana (kg/lt)
   int? _depo;
   String _sebep = 'dokuldu';
   bool _mesgul = false;
@@ -80,6 +82,7 @@ class _StokKalemState extends State<_StokKalem> {
   @override
   void dispose() {
     _miktar.dispose();
+    _herBiri.dispose();
     _aciklama.dispose();
     super.dispose();
   }
@@ -101,6 +104,84 @@ class _StokKalemState extends State<_StokKalem> {
 
   String get _birim => _kalem.s('birim');
   String get _paketAdi => _kalem.s('paket_adi');
+  String get _altBirim => _kalem.s('alt_birim');
+  bool get _adetMiktar => _kalem.b('adet_miktar');
+  String get _girisBirim => _kalem.s('giris_birim', _birim);
+
+  /// "1 şişe = 750 ml" → "750 ml"
+  String get _paketBoyu {
+    final t = _kalem.s('paket_tanim');
+    return t.contains(' = ') ? t.split(' = ').last : '${_kalem.s('paket_miktar')} $_birim';
+  }
+
+  String get _sonEk => switch (_kip) {
+        'alt' => _altBirim,
+        'paket' => _paketAdi,
+        'her' => 'adet',
+        _ => _birim,
+      };
+
+  static double? _sayi(String t) {
+    var g = t.trim();
+    if (g.isEmpty) return null;
+    if (g.contains(',')) g = g.replaceAll('.', '').replaceAll(',', '.');
+    return double.tryParse(g);
+  }
+
+  static String _ondalik(num v) {
+    var t = v.toStringAsFixed(3).replaceAll('.', ',');
+    if (t.contains(',')) t = t.replaceFirst(RegExp(r',?0+$'), '');
+    return t;
+  }
+
+  /// Girilen miktarın taban birimdeki milli karşılığı (sunucuyla aynı hesap); hesaplanamazsa null.
+  int? get _toplamMilli {
+    final v = _sayi(_miktar.text);
+    if (v == null || v < 0) return null;
+    switch (_kip) {
+      case 'alt':
+        final c = _kalem.i('alt_carpan');
+        return c > 0 ? (v * 1000 / c).round() : null;
+      case 'paket':
+        final pm = _kalem.i('paket_milli');
+        return pm > 0 ? (v * pm).round() : null;
+      case 'her':
+        final h = _sayi(_herBiri.text);
+        if (h == null || h <= 0) return null;
+        final tek = _herBirim == 'alt' ? h.round() : (h * 1000).round();
+        return (v * tek).round();
+      default:
+        return (v * 1000).round();
+    }
+  }
+
+  String _milliYaz(int m) {
+    final p = _kalem.i('paket_milli');
+    final ana = '${_ondalik(m / 1000)} $_birim';
+    if (p > 0 && m >= p) {
+      final tam = m ~/ p, kalan = m - tam * p;
+      final kYaz = kalan == 0 ? '' : ' + ${_birim == 'kg' || _birim == 'lt' ? '$kalan $_girisBirim' : '${_ondalik(kalan / 1000)} $_birim'}';
+      return '$ana ($tam $_paketAdi$kYaz)';
+    }
+    return ana;
+  }
+
+  /// Kaydetmeden önce ne işleneceğini gösterir: "Toplam 1,25 kg" / sayımda fark.
+  String? get _onizleme {
+    final m = _toplamMilli;
+    if (m == null || _islem == null) return null;
+    if (_islem == StokIslem.sayim) {
+      final depolar = _v?.l('depolar') ?? const <Map<String, dynamic>>[];
+      final d = depolar.where((x) => x.i('id') == _depo).firstOrNull;
+      if (d == null) return 'Gerçek miktar: ${_milliYaz(m)}';
+      final fark = m - d.i('miktar_milli');
+      if (fark == 0) return 'Sistemdeki miktarla aynı; değişiklik olmaz.';
+      return 'Sistemde ${_ondalik(d.i('miktar_milli') / 1000)} $_birim → ${_ondalik(m / 1000)} $_birim (${fark > 0 ? '+' : '−'}${_ondalik(fark.abs() / 1000)} $_birim)';
+    }
+    if (_kip == 'ana' && _kalem.i('paket_milli') <= 0) return null;
+    final isaret = switch (_islem!) { StokIslem.giris => '+', _ => '−' };
+    return 'İşlenecek: $isaret${_milliYaz(m)}';
+  }
 
   String? get _aciklamaIpucu => switch (_islem) {
         StokIslem.giris => 'Neden? örn. marketten alındı, devir',
@@ -126,6 +207,10 @@ class _StokKalemState extends State<_StokKalem> {
       setState(() => _alanHata = 'Miktarı yazın');
       return;
     }
+    if (_kip == 'her' && _herBiri.text.trim().isEmpty) {
+      setState(() => _alanHata = 'Her birinin miktarını yazın (örn. 250 $_girisBirim)');
+      return;
+    }
     if ((islem == StokIslem.giris || islem == StokIslem.dusur) && a.isEmpty) {
       setState(() => _alanHata = 'Nedenini kısaca yazın');
       return;
@@ -139,7 +224,9 @@ class _StokKalemState extends State<_StokKalem> {
         'islem': islem.kod,
         'item_id': _id,
         'miktar': m,
-        if (_paket) 'paket': true,
+        'birim': _kip,
+        if (_kip == 'paket') 'paket': true,
+        if (_kip == 'her') ...{'her_biri': _herBiri.text.trim(), 'her_birim': _herBirim},
         if (a.isNotEmpty) 'aciklama': a,
         if (islem != StokIslem.fire && _depo != null) 'warehouse_id': _depo,
         if (islem == StokIslem.fire) 'sebep': _sebep,
@@ -155,7 +242,8 @@ class _StokKalemState extends State<_StokKalem> {
         _islem = null;
         _miktar.clear();
         _aciklama.clear();
-        _paket = false;
+        _herBiri.clear();
+        _kip = 'ana';
       });
       _yukle();
     } on ApiHata catch (e) {
@@ -200,7 +288,7 @@ class _StokKalemState extends State<_StokKalem> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(color: r.ic, borderRadius: BorderRadius.circular(10), border: Border.all(color: r.kenar)),
-                  child: Text('${d.s('ad')}: ${d.s('miktar', '0')} ${k.s('birim')}', style: TextStyle(fontSize: 12.5, color: r.soluk, fontWeight: FontWeight.w600)),
+                  child: Text('${d.s('ad')}: ${d.s('miktar', '0')} ${k.s('birim')}${d.s('paket').isNotEmpty ? ' · ${d.s('paket')}' : ''}', style: TextStyle(fontSize: 12.5, color: r.soluk, fontWeight: FontWeight.w600)),
                 ),
             ]),
             const SizedBox(height: 14),
@@ -253,26 +341,46 @@ class _StokKalemState extends State<_StokKalem> {
           ]),
           const SizedBox(height: 12),
         ],
+        if (_altBirim.isNotEmpty || _paketAdi.isNotEmpty || _adetMiktar) ...[
+          const AlanBasligi('Nasıl gireceksiniz?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            SecimCipi(yazi: _birim, secili: _kip == 'ana', onTap: () => setState(() => _kip = 'ana')),
+            if (_altBirim.isNotEmpty) SecimCipi(yazi: _altBirim, secili: _kip == 'alt', onTap: () => setState(() => _kip = 'alt')),
+            if (_paketAdi.isNotEmpty) SecimCipi(yazi: '$_paketAdi ($_paketBoyu)', secili: _kip == 'paket', onTap: () => setState(() => _kip = 'paket')),
+            if (_adetMiktar) SecimCipi(yazi: 'Adet × miktar', secili: _kip == 'her', onTap: () => setState(() => _kip = 'her')),
+          ]),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: _miktar,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-          onChanged: (_) {
-            if (_alanHata != null) setState(() => _alanHata = null);
-          },
+          onChanged: (_) => setState(() => _alanHata = null),
           decoration: InputDecoration(
-            labelText: _miktarEtiketi,
-            suffixText: _paket ? _paketAdi : _birim,
+            labelText: _kip == 'her' ? '$_miktarEtiketi (adet)' : _miktarEtiketi,
+            suffixText: _sonEk,
             prefixIcon: Icon(islem.ikon),
           ),
         ),
-        if (_paketAdi.isNotEmpty) ...[
+        if (_kip == 'her') ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _herBiri,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            onChanged: (_) => setState(() => _alanHata = null),
+            decoration: InputDecoration(labelText: 'Her biri', hintText: 'örn. 250', suffixText: _herBirim == 'alt' ? _girisBirim : _birim),
+          ),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
-            SecimCipi(yazi: _birim, secili: !_paket, onTap: () => setState(() => _paket = false)),
-            SecimCipi(yazi: '$_paketAdi (${_kalem.s('paket_miktar')} $_birim)', secili: _paket, onTap: () => setState(() => _paket = true)),
+            SecimCipi(yazi: _girisBirim, secili: _herBirim == 'alt', onTap: () => setState(() => _herBirim = 'alt')),
+            SecimCipi(yazi: _birim, secili: _herBirim == 'ana', onTap: () => setState(() => _herBirim = 'ana')),
           ]),
+        ],
+        if (_onizleme != null) ...[
+          const SizedBox(height: 8),
+          Text(_onizleme!, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: r.birincil)),
         ],
         const SizedBox(height: 12),
         TextField(
@@ -356,7 +464,10 @@ class _HareketSatiri extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 10),
-        Text(h.s('miktar'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: arti ? r.arti : r.eksi)),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(h.s('miktar'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: arti ? r.arti : r.eksi)),
+          if (h.s('paket').isNotEmpty) Text(h.s('paket'), style: TextStyle(color: r.silik, fontSize: 11.5)),
+        ]),
       ]),
     );
   }
