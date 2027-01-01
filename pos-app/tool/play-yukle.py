@@ -159,12 +159,41 @@ def gorsel(s, kok):
     return hata
 
 
+def durum(s, paketler):
+    """Salt okur: mağaza kaydı, iletişim, görsel sayıları, kanallar (edit silinir)."""
+    for p in paketler:
+        e = None
+        try:
+            e = iste(s, "POST", f"{KOK}/{p}/edits", json={})["id"]
+            det = iste(s, "GET", f"{KOK}/{p}/edits/{e}/details")
+            print(f"== {p} details: dil={det.get('defaultLanguage')} eposta={'var' if det.get('contactEmail') else 'YOK'} site={det.get('contactWebsite') or 'YOK'} tel={'var' if det.get('contactPhone') else 'yok'}")
+            for l in iste(s, "GET", f"{KOK}/{p}/edits/{e}/listings").get("listings", []):
+                dil = l["language"]
+                print(f"   listing {dil}: baslik={l.get('title')!r} kisa={len(l.get('shortDescription') or '')} tam={len(l.get('fullDescription') or '')}")
+                for tur in ("icon", "featureGraphic", "phoneScreenshots", "sevenInchScreenshots", "tenInchScreenshots"):
+                    n = len(iste(s, "GET", f"{KOK}/{p}/edits/{e}/listings/{dil}/{tur}").get("images", []))
+                    print(f"     {tur}: {n}")
+            for t in iste(s, "GET", f"{KOK}/{p}/edits/{e}/tracks").get("tracks", []):
+                print("   kanal", t["track"], [(r.get("status"), r.get("versionCodes"), r.get("name"), bool(r.get("releaseNotes"))) for r in t.get("releases", [])])
+        except Exception as ex:  # noqa: BLE001
+            print(f"::warning::{p}: {ex}")
+        finally:
+            if e:
+                try:
+                    iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+                except Exception:  # noqa: BLE001
+                    pass
+    return 0
+
+
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla", "gorsel"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla", "gorsel", "durum"):
         raise SystemExit(__doc__)
     s = oturum()
     if sys.argv[1] == "test":
         return test(s, sys.argv[2:])
+    if sys.argv[1] == "durum":
+        return durum(s, sys.argv[2:])
     if sys.argv[1] == "gorsel":
         return gorsel(s, sys.argv[2])
     if sys.argv[1] == "ic-yayinla":

@@ -9,7 +9,7 @@ on:
         description: 'test (salt okur) ya da ic-yayinla (internal en yeni sürüm → yayında)'
         default: test
         type: choice
-        options: [test, ic-yayinla, gorsel]
+        options: [test, durum, ic-yayinla, gorsel]
 permissions:
   contents: read
 jobs:
