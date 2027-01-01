@@ -98,6 +98,7 @@ namespace BamBumPos.Connect
             try
             {
                 CihazAyari tAyar; lock (_ayarKilit) tAyar = _sunucuAyari;
+                if (Js.Bool(Js.Al(y.Govde, "log_iste"))) Tani.LogGonder(_sunucu);
                 if (Js.Bool(Js.Al(y.Govde, "tani_iste"))) Tani.Tetikle(_sunucu, "sunucu", tAyar);
                 else if (Tani.OtomatikGerekli()) Tani.Tetikle(_sunucu, "otomatik", tAyar);
                 else if (!_ilkTani && (DateTime.UtcNow - _baslangic).TotalSeconds >= 90) { _ilkTani = true; Tani.Tetikle(_sunucu, "acilis", tAyar); }

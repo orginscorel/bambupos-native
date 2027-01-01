@@ -78,6 +78,58 @@ namespace BamBumPos.Connect
             t.Start();
         }
 
+        static int _logCalisiyor;
+
+        /// <summary>CONNECT.LOG GÖNDER (2027-01-01): yönetim istediğinde günlük (gzip+base64) sunucuya yüklenir.
+        /// Güncel dosya 2 MB'den küçükse bir önceki (connect.1.log) de başa eklenir. Salt-okur.</summary>
+        public static void LogGonder(SunucuIstemci sunucu)
+        {
+            if (Interlocked.CompareExchange(ref _logCalisiyor, 1, 0) != 0) return;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    Gunluk.Yaz("connect.log yönetimden istendi — gönderiliyor");
+                    var yol = Gunluk.Yol;
+                    byte[] ham;
+                    using (var ms = new MemoryStream())
+                    {
+                        var onceki = yol == null ? null : yol.Replace("connect.log", "connect.1.log");
+                        var fi = yol == null ? null : new FileInfo(yol);
+                        if (onceki != null && File.Exists(onceki) && (fi == null || !fi.Exists || fi.Length < 2L * 1024 * 1024))
+                            DosyaEkle(ms, onceki);
+                        if (fi != null && fi.Exists) DosyaEkle(ms, yol);
+                        ham = ms.ToArray();
+                    }
+                    byte[] gz;
+                    using (var ms = new MemoryStream())
+                    {
+                        using (var z = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal, true)) z.Write(ham, 0, ham.Length);
+                        gz = ms.ToArray();
+                    }
+                    var govde = new Dictionary<string, object>
+                    {
+                        { "surum", Program.Surum },
+                        { "bilgisayar", Environment.MachineName },
+                        { "boyut", ham.Length },
+                        { "gz", Convert.ToBase64String(gz) },
+                    };
+                    var y = sunucu.Log(govde);
+                    Gunluk.Yaz("connect.log gönderildi: " + (y.Basarili ? "ok" : y.Hata) + " · " + (ham.Length / 1024) + " KB");
+                }
+                catch (Exception ex) { Gunluk.Hata("connect.log gönderimi", ex); }
+                finally { Interlocked.Exchange(ref _logCalisiyor, 0); }
+            });
+            t.IsBackground = true; t.Name = "log"; t.Priority = ThreadPriority.BelowNormal;
+            t.Start();
+        }
+
+        static void DosyaEkle(MemoryStream hedef, string yol)
+        {
+            using (var f = new FileStream(yol, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                f.CopyTo(hedef);
+        }
+
         // ------------------------------------------------------------------
 
         sealed class Surec { public int Pid; public string Ad; public string Yol; public string Komut; }
