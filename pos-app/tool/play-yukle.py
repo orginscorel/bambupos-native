@@ -10,6 +10,8 @@ basılmaz. Gerekenler: pip install google-auth requests
   python3 play-yukle.py ic-yayinla <paket> [<paket> ...]
       İç test (internal) kanalındaki EN YENİ sürümü taslaktan yayına alır (status=completed).
       Yalnız internal; kapalı test/production'a dokunmaz.
+  python3 play-yukle.py gorsel <klasör>
+      <klasör>/<paket>/{icon,featureGraphic}.png → tüm mağaza dillerinde o görsel türünü değiştirir.
   python3 play-yukle.py test <paket> [<paket> ...]
       edits.insert → tracks.list → edits.delete (hiçbir şey kaydedilmez).
 
@@ -124,12 +126,47 @@ def ic_yayinla(s, paketler):
     return hata
 
 
+def gorsel(s, kok):
+    hata = 0
+    for p in sorted(os.listdir(kok)):
+        d = os.path.join(kok, p)
+        if not os.path.isdir(d):
+            continue
+        e = None
+        try:
+            e = iste(s, "POST", f"{KOK}/{p}/edits", json={})["id"]
+            diller = [x["language"] for x in iste(s, "GET", f"{KOK}/{p}/edits/{e}/listings").get("listings", [])] or ["tr-TR"]
+            for f in sorted(os.listdir(d)):
+                tur = os.path.splitext(f)[0]
+                if tur not in ("icon", "featureGraphic"):
+                    continue
+                for dil in diller:
+                    iste(s, "DELETE", f"{KOK}/{p}/edits/{e}/listings/{dil}/{tur}")
+                    with open(os.path.join(d, f), "rb") as fh:
+                        iste(s, "POST", f"{YUKLE}/{p}/edits/{e}/listings/{dil}/{tur}?uploadType=media",
+                             data=fh, headers={"Content-Type": "image/png"})
+                    print(f"yüklendi: {p} {dil} {tur}")
+            iste(s, "POST", f"{KOK}/{p}/edits/{e}:commit")
+            print(f"TAMAM {p}: görseller kaydedildi ({', '.join(diller)})")
+        except Exception as ex:  # noqa: BLE001
+            hata = 1
+            print(f"::warning::{p}: {ex}")
+            if e:
+                try:
+                    iste(s, "DELETE", f"{KOK}/{p}/edits/{e}")
+                except Exception:  # noqa: BLE001
+                    pass
+    return hata
+
+
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("yukle", "test", "ic-yayinla", "gorsel"):
         raise SystemExit(__doc__)
     s = oturum()
     if sys.argv[1] == "test":
         return test(s, sys.argv[2:])
+    if sys.argv[1] == "gorsel":
+        return gorsel(s, sys.argv[2])
     if sys.argv[1] == "ic-yayinla":
         return ic_yayinla(s, sys.argv[2:])
     try:
