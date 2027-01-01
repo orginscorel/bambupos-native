@@ -158,7 +158,11 @@ namespace BamBumPos.Connect
             // ÖKC IP'si: bizim porta gelen kurulu bağlantının uzak ucu
             var okcBag = tcp.Where(x => x.YerelPort == port && x.Durum == "ESTABLISHED").ToList();
             var okcIpler = okcBag.Select(x => x.UzakIp).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
-            if (okcBag.Count == 0) bulgular.Add("UYARI: Şu an ÖKC ile kurulu TCP bağlantısı yok (" + port + ").");
+            // 1.1.6: kurulu bağlantı yoksa (tanı yeniden bağlanma anına denk gelmiş olabilir) ÖKC IP'si
+            // aynı porttaki kapanmış/bekleyen bağlantılardan bulunur → ping yine yapılır.
+            if (okcIpler.Count == 0)
+                okcIpler = tcp.Where(x => x.YerelPort == port && !string.IsNullOrEmpty(x.UzakIp) && x.Durum != "LISTENING").Select(x => x.UzakIp).Distinct().ToList();
+            if (okcBag.Count == 0) bulgular.Add("UYARI: Tanı anında ÖKC ile kurulu TCP bağlantısı yoktu (" + port + "); yeniden bağlanma anına denk gelmiş olabilir.");
             if (okcBag.Count > 1) bulgular.Add("UYARI: " + port + " portunda " + okcBag.Count + " kurulu bağlantı var (" + string.Join(", ", okcBag.Select(x => x.Uzak + "→" + ad(x.Pid))) + ").");
             foreach (var b in okcBag.Where(x => x.Pid != benimPid))
                 bulgular.Add("KRİTİK: ÖKC bağlantısı (" + b.Uzak + ") BAŞKA programa gitmiş: " + ad(b.Pid) + " (pid " + b.Pid + ").");
@@ -243,8 +247,15 @@ namespace BamBumPos.Connect
             catch (Exception ex) { son = "günlük okunamadı: " + ex.Message; }
             if (zaman > 0 || yeniden > 0)
                 bulgular.Add("BİLGİ: Son 60 dk: " + zaman + " soket zaman aşımı, " + yeniden + " yeniden bağlanma, " + endSale + " EndSale hatası.");
-            if (bulgular.All(b => !b.StartsWith("KRİTİK")) && zaman > 0)
-                bulgular.Add("SONUÇ: Bilgisayarda çakışan program bulunamadı; kopmalar ağ kaynaklı görünüyor (ÖKC Wi-Fi / modem). Ping sonuçlarına bakın.");
+            if (bulgular.All(b => !b.StartsWith("KRİTİK")) && (zaman > 0 || yeniden > 0))
+            {
+                bool agKotu = bulgular.Any(b => b.Contains("bağlantısı kötü"));
+                bulgular.Add(agKotu
+                    ? "SONUÇ: Bilgisayarda çakışan program yok; ağda kayıp/gecikme var (ÖKC Wi-Fi / modem). Ping sonuçlarına bakın."
+                    : okcIpler.Count > 0
+                        ? "SONUÇ: Bilgisayarda çakışan program yok, ağ temiz (ÖKC ping kayıpsız). Zaman aşımları ÖKC'nin meşgulken (kart/banka, fiş basımı) geç yanıt vermesinden."
+                        : "SONUÇ: Bilgisayarda çakışan program yok; ÖKC IP'si tanı anında bulunamadı, ÖKC ping'i yapılamadı.");
+            }
 
             ham.AppendLine("== Connect " + Program.Surum + " · neden: " + neden + " · pid " + benimPid + " · port " + port + " · dinleme " + (ayar == null ? "-" : ayar.DinlemeIp) + " · sicil " + (ayar == null ? "-" : ayar.SeriNo));
             ham.AppendLine("== Windows " + Environment.OSVersion + " · 64bit OS " + Environment.Is64BitOperatingSystem + " · açık kalma " + TimeSpan.FromMilliseconds(Environment.TickCount & int.MaxValue).ToString(@"d\.hh\:mm") + " · kullanıcı " + Environment.UserName + " · makine " + Environment.MachineName);
